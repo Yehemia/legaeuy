@@ -1,0 +1,168 @@
+/* Selaruang Design Tokens (DESIGN.md)
+ * Supports two verified WCAG AA themes:
+ * - darkLiquidGlass (default)
+ * - cleanAiryLight
+ */
+
+:root {
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui,
+    -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+
+  /* Fluid type scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: clamp(1.25rem, 1.8vw, 1.5rem);
+  --text-hero: clamp(1.75rem, 3vw, 2.35rem);
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Radius scale (R-11: deliberate hierarchy, no uniform pills) */
+  --radius-panel: 18px;
+  --radius-card: 12px;
+  --radius-control: 10px;
+  --radius-badge: 6px;
+
+  /* Motion (MOTION 1: functional feedback only) */
+  --motion-fast: 150ms ease-out;
+
+  /* Layout dimensions */
+  --rail-width: 64px;
+  --safety-panel-width: 344px;
+  --target-min: 44px;
+}
+
+:root,
+[data-theme="darkLiquidGlass"] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-canvas: #0b0f17;
+  --bg-card: #131a26;
+  --bg-card-elevated: #182233;
+  --bg-card-hover: #1b273b;
+  --bg-row-selected: #172736;
+  --bg-input: #0e1420;
+
+  /* Liquid Glass surfaces (R-10: only for IconRail, SafetyPanel, active modal) */
+  --bg-glass-scrim: rgba(20, 30, 46, 0.84);
+  --bg-glass-fallback: #141e2e;
+  --glass-border: rgba(148, 163, 184, 0.24);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --glass-backdrop: blur(20px) saturate(145%);
+
+  /* Selective elevation shadows (R-12: only SafetyPanel & modal) */
+  --shadow-elevated: 0 16px 40px rgba(2, 6, 14, 0.52);
+
+  /* Text hierarchy (WCAG AA verified >= 4.5:1) */
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  /* Primary accent (Clear Teal) */
+  --accent-primary: #2dd4bf;
+  --accent-primary-hover: #5eead4;
+  --accent-primary-active: #14b8a6;
+  --accent-primary-text: #042f2e;
+  --accent-subtle: rgba(45, 212, 191, 0.14);
+  --accent-border: rgba(45, 212, 191, 0.42);
+
+  /* Borders & interactive edges (WCAG 1.4.11 >= 3:1 for controls) */
+  --border-subtle: rgba(148, 163, 184, 0.18);
+  --border-control: #526580;
+  --border-strong: rgba(148, 163, 184, 0.36);
+
+  /* Safety semantics (3-signal badges) */
+  --safe-text: #5eead4;
+  --safe-bg: #0f292a;
+  --safe-border: #1d5e5a;
+
+  --check-text: #fde68a;
+  --check-bg: #2b2110;
+  --check-border: #785820;
+
+  --locked-text: #fda4af;
+  --locked-bg: #2d1520;
+  --locked-border: #882d4d;
+
+  /* Danger action */
+  --danger-text: #fda4af;
+  --danger-bg: #2d1520;
+  --danger-bg-hover: #3f1b2b;
+  --danger-border: #9f1239;
+
+  /* Keyboard focus ring (8.15:1 on #131A26) */
+  --focus-ring: #38bdf8;
+}
+
+[data-theme="cleanAiryLight"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-canvas: #f3f5f8;
+  --bg-card: #ffffff;
+  --bg-card-elevated: #f8fafc;
+  --bg-card-hover: #eef2f6;
+  --bg-row-selected: #e6f4f2;
+  --bg-input: #ffffff;
+
+  /* Liquid Glass surfaces (R-10) */
+  --bg-glass-scrim: rgba(255, 255, 255, 0.86);
+  --bg-glass-fallback: #ffffff;
+  --glass-border: rgba(20, 23, 31, 0.14);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --glass-backdrop: blur(20px) saturate(145%);
+
+  /* Selective elevation shadows (R-12) */
+  --shadow-elevated: 0 14px 32px rgba(15, 23, 42, 0.1);
+
+  /* Text hierarchy (WCAG AA verified >= 4.5:1) */
+  --text-primary: #14171f;
+  --text-secondary: #475569;
+  --text-muted: #526075;
+
+  /* Primary accent (Deep Clear Teal) */
+  --accent-primary: #0f766e;
+  --accent-primary-hover: #115e59;
+  --accent-primary-active: #134e4a;
+  --accent-primary-text: #ffffff;
+  --accent-subtle: rgba(15, 118, 110, 0.1);
+  --accent-border: rgba(15, 118, 110, 0.36);
+
+  /* Borders & interactive edges */
+  --border-subtle: rgba(20, 23, 31, 0.11);
+  --border-control: #64748b;
+  --border-strong: rgba(20, 23, 31, 0.24);
+
+  /* Safety semantics */
+  --safe-text: #115e59;
+  --safe-bg: #e6f7f4;
+  --safe-border: #6bc4b6;
+
+  --check-text: #92400e;
+  --check-bg: #fef3c7;
+  --check-border: #d9a043;
+
+  --locked-text: #9f1239;
+  --locked-bg: #ffe4e6;
+  --locked-border: #e16e84;
+
+  /* Danger action */
+  --danger-text: #9f1239;
+  --danger-bg: #ffe4e6;
+  --danger-bg-hover: #fecdd3;
+  --danger-border: #be123c;
+
+  /* Keyboard focus ring (4.10:1 on #FFFFFF) */
+  --focus-ring: #0284c7;
+}
