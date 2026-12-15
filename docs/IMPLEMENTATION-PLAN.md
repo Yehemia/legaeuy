@@ -15,7 +15,7 @@ Dokumen ini menjadi peta eksekusi bertahap untuk membangun **Selaruang** (Tauri 
 - [x] **Fase 0:** Peta Rencana, Scaffold Tauri v2, Kontrak IPC, & Penyimpanan Atomik
 - [x] **Fase 1:** Penjelajah NTFS Aman (`scanner/walker.rs`)
 - [x] **Fase 2:** Indeks Aplikasi Aktif & Mesin Klasifikasi Keamanan (`classifier/`)
-- [ ] **Fase 3:** Pemindai Sampah Allowlist, Pipa Duplikat 3 Tahap BLAKE3, & Orkestrator (`scanner/`)
+- [x] **Fase 3:** Pemindai Sampah Allowlist, Pipa Duplikat 3 Tahap BLAKE3, & Orkestrator (`scanner/`)
 - [ ] **Fase 4:** Eksekutor Pembersihan Aman, COM `IFileOperation`, UAC, & IPC Lengkap (`cleaner/` + `commands.rs`)
 - [ ] **Fase 5:** Sistem Desain Visual, Shell 3 Kolom, Panel Keamanan, & Store (Frontend Fondasi)
 - [ ] **Fase 6:** Layar Fitur Lengkap, Daftar Tervirtualisasi, & Modal Konfirmasi (Frontend Views)

@@ -1,1 +1,702 @@
+pub mod duplicates;
+pub mod junk;
 pub mod walker;
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use sysinfo::{ProcessesToUpdate, System};
+use uuid::Uuid;
+
+use crate::classifier::app_registry::AppIndex;
+use crate::classifier::downloads_inspect::{is_archive_or_image, is_installer_extension};
+use crate::classifier::rules::{match_system_lock, ClassificationEnv};
+use crate::classifier::{classify_item, ClassifyInput};
+use crate::models::{
+    FindingCategory, SafetyLevel, ScanItem, ScanMode, ScanProgressEvent, ScanResultPayload,
+    StartScanRequest,
+};
+
+use duplicates::{find_duplicates, DuplicateCandidate};
+use junk::{scan_junk, JunkScanOptions};
+use walker::{
+    directory_physical_size, is_cloud_placeholder, is_path_under_root, is_reparse_point,
+    normalize_path_key, physical_file_size, walk_safe, WalkOptions,
+};
+
+const PROGRESS_THROTTLE_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Throttles `scan://progress` notifications to at most once every 100 ms per phase.
+#[derive(Debug)]
+pub struct ProgressThrottle {
+    interval: Duration,
+    last_emit: Option<Instant>,
+    last_phase: String,
+}
+
+impl ProgressThrottle {
+    pub fn new(interval: Duration) -> Self {
+        Self {
+            interval,
+            last_emit: None,
+            last_phase: String::new(),
+        }
+    }
+
+    pub fn should_emit(&mut self, phase: &str) -> bool {
+        let now = Instant::now();
+        let phase_changed = self.last_phase != phase;
+        let due = self
+            .last_emit
+            .map(|prev| now.duration_since(prev) >= self.interval)
+            .unwrap_or(true);
+        if phase_changed || due {
+            self.last_emit = Some(now);
+            self.last_phase.clear();
+            self.last_phase.push_str(phase);
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Active running scan handle stored inside [`ScanSessionCache`].
+#[derive(Debug)]
+struct ActiveScan {
+    scan_id: String,
+    cancel_token: Arc<AtomicBool>,
+}
+
+/// Verified in-memory snapshot of the latest completed scan, used by `cleaner/` in Fase 4
+/// so the backend never trusts raw paths from the frontend.
+#[derive(Debug, Clone)]
+pub struct CachedScanSession {
+    pub scan_id: String,
+    pub payload: ScanResultPayload,
+    pub items_by_id: HashMap<String, ScanItem>,
+    pub duplicate_group_members: HashMap<String, Vec<String>>,
+    pub item_to_duplicate_group: HashMap<String, String>,
+}
+
+impl CachedScanSession {
+    pub fn from_payload(payload: ScanResultPayload) -> Self {
+        let mut items_by_id = HashMap::new();
+        let mut duplicate_group_members = HashMap::new();
+        let mut item_to_duplicate_group = HashMap::new();
+
+        for item in &payload.junk_items {
+            items_by_id.insert(item.id.clone(), item.clone());
+        }
+        for item in &payload.large_and_app_items {
+            items_by_id.insert(item.id.clone(), item.clone());
+        }
+        for group in &payload.duplicate_groups {
+            let mut member_ids = Vec::with_capacity(group.members.len());
+            for member in &group.members {
+                member_ids.push(member.id.clone());
+                items_by_id.insert(member.id.clone(), member.clone());
+                item_to_duplicate_group.insert(member.id.clone(), group.group_id.clone());
+            }
+            duplicate_group_members.insert(group.group_id.clone(), member_ids);
+        }
+
+        Self {
+            scan_id: payload.scan_id.clone(),
+            payload,
+            items_by_id,
+            duplicate_group_members,
+            item_to_duplicate_group,
+        }
+    }
+}
+
+/// Thread-safe coordinator for active scan cancellation and completed scan result caching.
+#[derive(Debug, Default)]
+pub struct ScanSessionCache {
+    active: Option<ActiveScan>,
+    latest: Option<CachedScanSession>,
+}
+
+impl ScanSessionCache {
+    pub fn begin_scan(&mut self) -> Result<(String, Arc<AtomicBool>), String> {
+        if let Some(ref running) = self.active {
+            return Err(format!(
+                "Pemindaian lain ({}) masih berjalan. Batalkan terlebih dahulu sebelum memulai scan baru.",
+                running.scan_id
+            ));
+        }
+        let scan_id = Uuid::new_v4().to_string();
+        let token = Arc::new(AtomicBool::new(false));
+        self.active = Some(ActiveScan {
+            scan_id: scan_id.clone(),
+            cancel_token: Arc::clone(&token),
+        });
+        Ok((scan_id, token))
+    }
+
+    pub fn cancel_scan(&mut self, scan_id: &str) -> Result<(), String> {
+        if let Some(ref running) = self.active {
+            if running.scan_id == scan_id {
+                running.cancel_token.store(true, Ordering::Relaxed);
+                return Ok(());
+            }
+        }
+        Err("Tidak ada pemindaian aktif dengan ID tersebut.".to_string())
+    }
+
+    pub fn finish_scan(&mut self, scan_id: &str, payload: ScanResultPayload) {
+        if self
+            .active
+            .as_ref()
+            .map(|a| a.scan_id == scan_id)
+            .unwrap_or(false)
+        {
+            self.active = None;
+        }
+        self.latest = Some(CachedScanSession::from_payload(payload));
+    }
+
+    pub fn abort_scan(&mut self, scan_id: &str) {
+        if self
+            .active
+            .as_ref()
+            .map(|a| a.scan_id == scan_id)
+            .unwrap_or(false)
+        {
+            self.active = None;
+        }
+    }
+
+    pub fn get_session(&self, scan_id: &str) -> Option<&CachedScanSession> {
+        self.latest
+            .as_ref()
+            .filter(|session| session.scan_id == scan_id)
+    }
+
+    pub fn has_active_scan(&self) -> bool {
+        self.active.is_some()
+    }
+}
+
+/// Collects executable paths of currently running OS processes via `sysinfo`.
+pub fn collect_active_process_paths() -> Vec<PathBuf> {
+    let mut sys = System::new();
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    sys.processes()
+        .values()
+        .filter_map(|proc_| proc_.exe().map(Path::to_path_buf))
+        .collect()
+}
+
+/// Executes a full scan (`Quick`, `DeepDrive`, or `CustomFolder`) with throttled progress updates.
+/// Returns `Ok(None)` if cancelled cleanly via `cancel_token`.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_scan<F>(
+    scan_id: &str,
+    request: &StartScanRequest,
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    junk_options: JunkScanOptions,
+    cancel_token: &AtomicBool,
+    mut on_progress: F,
+) -> Result<Option<ScanResultPayload>, String>
+where
+    F: FnMut(ScanProgressEvent),
+{
+    let started_at = Instant::now();
+    let mut throttle = ProgressThrottle::new(PROGRESS_THROTTLE_INTERVAL);
+    let mut scanned_files_count = 0u64;
+    let mut discovered_bytes = 0u64;
+
+    let mut emit_progress = |phase: &str, path: &Path, files: u64, bytes: u64| {
+        if throttle.should_emit(phase) {
+            on_progress(ScanProgressEvent {
+                scan_id: scan_id.to_string(),
+                phase: phase.to_string(),
+                current_path: path.to_string_lossy().into_owned(),
+                scanned_files_count: files,
+                discovered_bytes: bytes,
+            });
+        }
+    };
+
+    let mut junk_items = Vec::new();
+    let mut large_and_app_items = Vec::new();
+    let mut seen_large_paths: HashSet<String> = HashSet::new();
+    let mut dup_candidates: Vec<DuplicateCandidate> = Vec::new();
+    let mut seen_dup_paths: HashSet<String> = HashSet::new();
+
+    match request.mode {
+        ScanMode::Quick => {
+            // Phase 1: Junk Allowlist
+            junk_items = scan_junk(env, app_index, junk_options, cancel_token, |p, files, bytes| {
+                scanned_files_count = files;
+                discovered_bytes = bytes;
+                emit_progress("junk", p, scanned_files_count, discovered_bytes);
+            });
+            if cancel_token.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+
+            // Phase 2: Downloads context + Program Files + User folders
+            inspect_downloads_dir(
+                env,
+                app_index,
+                active_process_paths,
+                request.min_large_file_bytes,
+                cancel_token,
+                &mut large_and_app_items,
+                &mut seen_large_paths,
+                &mut |p| {
+                    scanned_files_count += 1;
+                    emit_progress("large_and_apps", p, scanned_files_count, discovered_bytes);
+                },
+            );
+            if cancel_token.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+
+            inspect_program_files_dirs(
+                env,
+                app_index,
+                active_process_paths,
+                request.min_large_file_bytes,
+                cancel_token,
+                &mut large_and_app_items,
+                &mut seen_large_paths,
+                &mut |p| {
+                    emit_progress("large_and_apps", p, scanned_files_count, discovered_bytes);
+                },
+            );
+            if cancel_token.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+
+            // Collect duplicate candidates & large files from Downloads and user profile roots.
+            let quick_roots = quick_scan_user_roots(env);
+            for root in quick_roots {
+                if cancel_token.load(Ordering::Relaxed) {
+                    return Ok(None);
+                }
+                collect_walk_findings(
+                    &root,
+                    env,
+                    app_index,
+                    active_process_paths,
+                    request.min_large_file_bytes,
+                    request.min_duplicate_bytes,
+                    cancel_token,
+                    &mut large_and_app_items,
+                    &mut seen_large_paths,
+                    &mut dup_candidates,
+                    &mut seen_dup_paths,
+                    &mut |p, bytes| {
+                        scanned_files_count += 1;
+                        discovered_bytes = discovered_bytes.saturating_add(bytes);
+                        emit_progress("scanning_files", p, scanned_files_count, discovered_bytes);
+                    },
+                );
+            }
+        }
+        ScanMode::DeepDrive | ScanMode::CustomFolder => {
+            let target_str = request
+                .target_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "Jalur folder atau drive target wajib dipilih.".to_string())?;
+            let target = PathBuf::from(target_str);
+            if !target.is_dir() {
+                return Err(format!(
+                    "Lokasi target '{}' tidak ditemukan atau tidak dapat diakses.",
+                    target_str
+                ));
+            }
+
+            if request.mode == ScanMode::DeepDrive
+                && (is_path_under_root(&env.local_app_data, &target)
+                    || is_path_under_root(&env.windows_dir, &target))
+            {
+                junk_items = scan_junk(env, app_index, junk_options, cancel_token, |p, files, bytes| {
+                    scanned_files_count = files;
+                    discovered_bytes = bytes;
+                    emit_progress("junk", p, scanned_files_count, discovered_bytes);
+                });
+                if cancel_token.load(Ordering::Relaxed) {
+                    return Ok(None);
+                }
+                inspect_program_files_dirs(
+                    env,
+                    app_index,
+                    active_process_paths,
+                    request.min_large_file_bytes,
+                    cancel_token,
+                    &mut large_and_app_items,
+                    &mut seen_large_paths,
+                    &mut |p| {
+                        emit_progress("large_and_apps", p, scanned_files_count, discovered_bytes);
+                    },
+                );
+                if cancel_token.load(Ordering::Relaxed) {
+                    return Ok(None);
+                }
+            }
+
+            collect_walk_findings(
+                &target,
+                env,
+                app_index,
+                active_process_paths,
+                request.min_large_file_bytes,
+                request.min_duplicate_bytes,
+                cancel_token,
+                &mut large_and_app_items,
+                &mut seen_large_paths,
+                &mut dup_candidates,
+                &mut seen_dup_paths,
+                &mut |p, bytes| {
+                    scanned_files_count += 1;
+                    discovered_bytes = discovered_bytes.saturating_add(bytes);
+                    emit_progress("scanning_files", p, scanned_files_count, discovered_bytes);
+                },
+            );
+        }
+    }
+
+    if cancel_token.load(Ordering::Relaxed) {
+        return Ok(None);
+    }
+
+    // Phase 3: 3-stage BLAKE3 duplicate pipeline
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get().min(4))
+        .unwrap_or(2);
+    let duplicate_groups = find_duplicates(
+        dup_candidates,
+        request.min_duplicate_bytes,
+        workers,
+        env,
+        app_index,
+        cancel_token,
+        |p, hashed| {
+            emit_progress("duplicates", p, scanned_files_count + hashed, discovered_bytes);
+        },
+    );
+
+    if cancel_token.load(Ordering::Relaxed) {
+        return Ok(None);
+    }
+
+    large_and_app_items.sort_by_key(|a| std::cmp::Reverse(a.size_bytes));
+
+    let total_safe_reclaimable_bytes =
+        compute_total_safe_reclaimable(&junk_items, &large_and_app_items, &duplicate_groups);
+
+    Ok(Some(ScanResultPayload {
+        scan_id: scan_id.to_string(),
+        mode: request.mode,
+        duration_ms: started_at.elapsed().as_millis() as u64,
+        junk_items,
+        duplicate_groups,
+        large_and_app_items,
+        total_safe_reclaimable_bytes,
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn inspect_downloads_dir<F>(
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    cancel_token: &AtomicBool,
+    out: &mut Vec<ScanItem>,
+    seen: &mut HashSet<String>,
+    on_item: &mut F,
+) where
+    F: FnMut(&Path),
+{
+    if !env.downloads_dir.is_dir() || is_reparse_point(&env.downloads_dir) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(&env.downloads_dir) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        if cancel_token.load(Ordering::Relaxed) {
+            break;
+        }
+        let path = entry.path();
+        if is_reparse_point(&path) || is_cloud_placeholder(&path) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        let is_dir = meta.is_dir();
+        let size_bytes = if is_dir {
+            let (sz, _, cancelled) = directory_physical_size(&path, cancel_token);
+            if cancelled {
+                break;
+            }
+            sz
+        } else if meta.is_file() {
+            physical_file_size(&path, meta.len())
+        } else {
+            continue;
+        };
+
+        let contextual_file = !is_dir && (is_installer_extension(&path) || is_archive_or_image(&path));
+        if !is_dir && !contextual_file && size_bytes < min_large_file_bytes {
+            continue;
+        }
+
+        let mut input = if is_dir {
+            ClassifyInput::dir(&path)
+        } else {
+            ClassifyInput::file(&path)
+        };
+        input.active_process_paths = active_process_paths;
+        let classified = classify_item(&input, env, app_index);
+
+        // Include folders if classified as portable (`SR-DL-PORTABLE`) or large enough.
+        if is_dir
+            && classified.explanation.rule_code != "SR-DL-PORTABLE"
+            && size_bytes < min_large_file_bytes
+        {
+            continue;
+        }
+
+        let key = normalize_path_key(&path);
+        if seen.insert(key) {
+            on_item(&path);
+            out.push(build_large_or_app_item(
+                &path,
+                is_dir,
+                size_bytes,
+                system_time_to_u64(meta.modified()),
+                classified,
+            ));
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn inspect_program_files_dirs<F>(
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    cancel_token: &AtomicBool,
+    out: &mut Vec<ScanItem>,
+    seen: &mut HashSet<String>,
+    on_item: &mut F,
+) where
+    F: FnMut(&Path),
+{
+    for pf_root in [&env.program_files, &env.program_files_x86] {
+        if !pf_root.is_dir() || is_reparse_point(pf_root) {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(pf_root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if cancel_token.load(Ordering::Relaxed) {
+                break;
+            }
+            let path = entry.path();
+            if is_reparse_point(&path) {
+                continue;
+            }
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if !meta.is_dir() {
+                continue;
+            }
+
+            let mut input = ClassifyInput::dir(&path);
+            input.active_process_paths = active_process_paths;
+            let classified = classify_item(&input, env, app_index);
+            let is_orphan = classified.explanation.rule_code == "SR-ORP-PROGFILES";
+
+            let (size_bytes, _, cancelled) = directory_physical_size(&path, cancel_token);
+            if cancelled {
+                break;
+            }
+
+            if !is_orphan && size_bytes < min_large_file_bytes {
+                continue;
+            }
+
+            let key = normalize_path_key(&path);
+            if seen.insert(key) {
+                on_item(&path);
+                out.push(build_large_or_app_item(
+                    &path,
+                    true,
+                    size_bytes,
+                    system_time_to_u64(meta.modified()),
+                    classified,
+                ));
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_walk_findings<F>(
+    root: &Path,
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    min_duplicate_bytes: u64,
+    cancel_token: &AtomicBool,
+    large_out: &mut Vec<ScanItem>,
+    seen_large: &mut HashSet<String>,
+    dup_out: &mut Vec<DuplicateCandidate>,
+    seen_dup: &mut HashSet<String>,
+    on_file: &mut F,
+) where
+    F: FnMut(&Path, u64),
+{
+    if !root.is_dir() || is_reparse_point(root) {
+        return;
+    }
+
+    let options = WalkOptions {
+        max_depth: None,
+        cloud_roots: env.cloud_roots.clone(),
+        excluded_roots: vec![
+            env.windows_dir.clone(),
+            env.program_data.join("Microsoft"),
+            env.program_files.join("WindowsApps"),
+            env.local_app_data.join("Microsoft").join("Windows"),
+        ],
+        compute_physical_size: true,
+        emit_dirs: false,
+    };
+
+    walk_safe(root, &options, cancel_token, |entry| {
+        if match_system_lock(&entry.path, env).is_some() {
+            return;
+        }
+        on_file(&entry.path, entry.physical_size);
+
+        let key = normalize_path_key(&entry.path);
+        if entry.physical_size >= min_duplicate_bytes && seen_dup.insert(key.clone()) {
+            dup_out.push(DuplicateCandidate {
+                path: entry.path.clone(),
+                size_bytes: entry.physical_size,
+                modified_unix_sec: entry.modified_unix_sec.max(0) as u64,
+                created_unix_sec: entry.created_unix_sec.max(0) as u64,
+                is_cloud_synced: entry.is_cloud_synced,
+            });
+        }
+
+        if entry.physical_size >= min_large_file_bytes && seen_large.insert(key) {
+            let mut input = ClassifyInput::file(&entry.path);
+            input.is_cloud_synced = entry.is_cloud_synced;
+            input.active_process_paths = active_process_paths;
+            let classified = classify_item(&input, env, app_index);
+            large_out.push(build_large_or_app_item(
+                &entry.path,
+                false,
+                entry.physical_size,
+                entry.modified_unix_sec.max(0) as u64,
+                classified,
+            ));
+        }
+    });
+}
+
+fn quick_scan_user_roots(env: &ClassificationEnv) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if env.downloads_dir.is_dir() {
+        roots.push(env.downloads_dir.clone());
+    }
+    if let Some(profile_dir) = env.downloads_dir.parent() {
+        for sub in ["Documents", "Desktop", "Pictures", "Videos"] {
+            let candidate = profile_dir.join(sub);
+            if candidate.is_dir() && !is_reparse_point(&candidate) {
+                roots.push(candidate);
+            }
+        }
+    }
+    roots
+}
+
+fn build_large_or_app_item(
+    path: &Path,
+    is_directory: bool,
+    size_bytes: u64,
+    modified_unix_sec: u64,
+    classified: crate::classifier::ClassificationResult,
+) -> ScanItem {
+    let display_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| path.to_string_lossy().into_owned());
+    let parent_dir = path
+        .parent()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+
+    ScanItem {
+        id: Uuid::new_v4().to_string(),
+        path: path.to_string_lossy().into_owned(),
+        display_name,
+        parent_dir,
+        is_directory,
+        size_bytes,
+        modified_unix_sec,
+        category: FindingCategory::LargeAndApps,
+        safety_level: classified.safety_level,
+        explanation: classified.explanation,
+        // Per PRD Section 5.1: Large & Apps items always wait for explicit user review.
+        default_checked: false,
+        associated_process: classified.associated_process,
+    }
+}
+
+fn compute_total_safe_reclaimable(
+    junk_items: &[ScanItem],
+    large_and_app_items: &[ScanItem],
+    duplicate_groups: &[crate::models::DuplicateGroup],
+) -> u64 {
+    let mut total = 0u64;
+    for item in junk_items.iter().chain(large_and_app_items.iter()) {
+        if item.safety_level == SafetyLevel::SafeToDelete {
+            total = total.saturating_add(item.size_bytes);
+        }
+    }
+    for group in duplicate_groups {
+        for member in &group.members {
+            if member.id != group.kept_item_id && member.safety_level == SafetyLevel::SafeToDelete {
+                total = total.saturating_add(member.size_bytes);
+            }
+        }
+    }
+    total
+}
+
+fn system_time_to_u64(time: std::io::Result<SystemTime>) -> u64 {
+    time.ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+#[path = "scanner_tests.rs"]
+mod tests;

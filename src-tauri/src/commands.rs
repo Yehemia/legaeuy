@@ -1,17 +1,24 @@
+use std::sync::Mutex;
+
 use sysinfo::Disks;
 use tauri::State;
 
 use crate::models::{CleanupHistoryEntry, DriveInfo, UserSettings};
+use crate::scanner::ScanSessionCache;
 use crate::storage::local_store::LocalStore;
 
 /// Shared backend state registered with Tauri.
 pub struct AppState {
     pub store: LocalStore,
+    pub scan_cache: Mutex<ScanSessionCache>,
 }
 
 impl AppState {
     pub fn new(store: LocalStore) -> Self {
-        Self { store }
+        Self {
+            store,
+            scan_cache: Mutex::new(ScanSessionCache::default()),
+        }
     }
 }
 
