@@ -1,5 +1,6 @@
 #![warn(clippy::all)]
 
+pub mod classifier;
 pub mod commands;
 pub mod models;
 pub mod scanner;
