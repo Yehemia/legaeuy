@@ -1,0 +1,168 @@
+use std::fs;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tempfile::TempDir;
+
+use super::*;
+
+#[test]
+fn attribute_bitmasks_detect_reparse_and_cloud_placeholders() {
+    assert!(is_reparse_point_attr(FILE_ATTRIBUTE_REPARSE_POINT));
+    assert!(is_reparse_point_attr(FILE_ATTRIBUTE_REPARSE_POINT | 0x0000_0010));
+    assert!(!is_reparse_point_attr(0x0000_0020));
+
+    assert!(is_cloud_placeholder_attr(FILE_ATTRIBUTE_OFFLINE));
+    assert!(is_cloud_placeholder_attr(FILE_ATTRIBUTE_RECALL_ON_OPEN));
+    assert!(is_cloud_placeholder_attr(
+        FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+    ));
+    assert!(!is_cloud_placeholder_attr(0x0000_0020));
+}
+
+#[test]
+fn path_under_root_handles_case_and_prefix_boundaries() {
+    let root = Path::new(r"C:\Users\Alice\OneDrive");
+    assert!(is_path_under_root(
+        Path::new(r"c:\users\alice\onedrive\Documents\report.pdf"),
+        root
+    ));
+    assert!(is_path_under_root(
+        Path::new(r"\\?\C:\Users\Alice\OneDrive\"),
+        root
+    ));
+    assert!(!is_path_under_root(
+        Path::new(r"C:\Users\Alice\OneDriveBackup\report.pdf"),
+        root
+    ));
+    assert!(is_path_under_root(
+        Path::new(r"C:\Windows\System32"),
+        Path::new(r"C:\")
+    ));
+}
+
+#[cfg(windows)]
+#[test]
+fn walk_safe_skips_real_windows_junction_without_infinite_loop() {
+    let temp = TempDir::new().expect("tempdir");
+    let parent = temp.path().join("parent");
+    fs::create_dir_all(&parent).expect("create parent");
+
+    let alpha = parent.join("alpha.txt");
+    let zeta = parent.join("zeta.txt");
+    fs::write(&alpha, b"alpha content").expect("write alpha");
+    fs::write(&zeta, b"zeta content").expect("write zeta");
+
+    let junction = parent.join("loop_junction");
+    let status = std::process::Command::new("cmd")
+        .args([
+            "/C",
+            "mklink",
+            "/J",
+            junction.to_str().expect("junction utf8"),
+            parent.to_str().expect("parent utf8"),
+        ])
+        .status()
+        .expect("run mklink /J");
+    assert!(status.success(), "mklink /J should succeed without admin");
+    assert!(is_reparse_point(&junction));
+
+    let cancel = AtomicBool::new(false);
+    let options = WalkOptions {
+        cloud_roots: Vec::new(),
+        ..WalkOptions::default()
+    };
+
+    let mut visited_names = Vec::new();
+    let stats = walk_safe(&parent, &options, &cancel, |entry| {
+        if let Some(name) = entry.path.file_name().and_then(|n| n.to_str()) {
+            visited_names.push(name.to_string());
+        }
+    });
+
+    // Clean up junction before TempDir drop.
+    let _ = fs::remove_dir(&junction);
+
+    visited_names.sort();
+    assert!(!stats.cancelled);
+    assert_eq!(stats.skipped_reparse_points, 1);
+    assert_eq!(stats.visited_files, 2);
+    assert_eq!(visited_names, vec!["alpha.txt", "zeta.txt"]);
+}
+
+#[test]
+fn walk_safe_flags_cloud_synced_and_respects_excluded_roots() {
+    let temp = TempDir::new().expect("tempdir");
+    let onedrive = temp.path().join("OneDrive");
+    let local = temp.path().join("Local");
+    let excluded = temp.path().join("Excluded");
+
+    fs::create_dir_all(&onedrive).expect("create onedrive");
+    fs::create_dir_all(&local).expect("create local");
+    fs::create_dir_all(&excluded).expect("create excluded");
+
+    fs::write(onedrive.join("synced.txt"), b"cloud").expect("write synced");
+    fs::write(local.join("normal.txt"), b"local").expect("write normal");
+    fs::write(excluded.join("secret.txt"), b"skip").expect("write excluded");
+
+    let cancel = AtomicBool::new(false);
+    let options = WalkOptions {
+        cloud_roots: vec![onedrive.clone()],
+        excluded_roots: vec![excluded],
+        ..WalkOptions::default()
+    };
+
+    let mut entries = Vec::new();
+    let stats = walk_safe(temp.path(), &options, &cancel, |entry| {
+        entries.push(entry);
+    });
+
+    assert_eq!(stats.visited_files, 2);
+    let synced = entries
+        .iter()
+        .find(|e| e.path.ends_with("synced.txt"))
+        .expect("synced entry");
+    let normal = entries
+        .iter()
+        .find(|e| e.path.ends_with("normal.txt"))
+        .expect("normal entry");
+    assert!(synced.is_cloud_synced);
+    assert!(!normal.is_cloud_synced);
+    assert!(!entries.iter().any(|e| e.path.ends_with("secret.txt")));
+}
+
+#[test]
+fn walk_safe_stops_immediately_when_cancelled() {
+    let temp = TempDir::new().expect("tempdir");
+    for i in 0..20 {
+        fs::write(temp.path().join(format!("file_{i:02}.bin")), b"payload")
+            .expect("write test file");
+    }
+
+    let cancel = AtomicBool::new(false);
+    let options = WalkOptions {
+        cloud_roots: Vec::new(),
+        ..WalkOptions::default()
+    };
+
+    let stats = walk_safe(temp.path(), &options, &cancel, |_entry| {
+        cancel.store(true, Ordering::Relaxed);
+    });
+
+    assert!(stats.cancelled);
+    assert_eq!(stats.visited_files, 1);
+}
+
+#[test]
+fn physical_file_size_reads_real_file_and_falls_back_on_missing() {
+    let temp = TempDir::new().expect("tempdir");
+    let file = temp.path().join("sample.bin");
+    let data = vec![0xABu8; 8192];
+    fs::write(&file, &data).expect("write sample");
+
+    let phys = physical_file_size(&file, data.len() as u64);
+    assert_eq!(phys, 8192);
+
+    let missing = temp.path().join("does_not_exist.bin");
+    assert_eq!(physical_file_size(&missing, 1234), 1234);
+}
