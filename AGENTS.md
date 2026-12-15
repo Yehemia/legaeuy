@@ -48,5 +48,17 @@ Setiap perubahan pada repositori (penambahan fitur, perbaikan bug, pembaruan dok
    - Jika butuh konteks alasan ("kenapa diubah"), tambahkan penjelasan singkat di badan commit (*commit body*) dengan gaya bahasa yang tetap santai dan jelas, misalnya:
      `Trying to wipe browser cache while it is open leaves locked files behind, so skip it cleanly instead.`
    - Patuhi aturan `R-02`: jangan gunakan karakter *em dash* di judul maupun badan commit.
-5. **Periksa sebelum commit:** Pastikan hasil build atau file sementara yang masuk `.gitignore` (`target/`, `node_modules/`, `.superpowers/`) tidak ikut terbawa, dan pastikan perubahan kode sudah lolos build/test terkait sebelum di-commit.
+5. **Periksa sebelum commit:** Pastikan hasil build atau file sementara yang masuk `.gitignore` (`target/`, `node_modules/`, `.superpowers/`, `learn/`) tidak ikut terbawa, dan pastikan perubahan kode sudah lolos build/test terkait sebelum di-commit.
+
+## 5. Catatan Belajar Rust (Lokal, Tidak Di-commit)
+
+Repositori ini juga dipakai pemilik proyek untuk belajar Rust langsung dari kode nyata **Selaruang**. Setiap kali agen menambahkan modul Rust baru atau membuat perubahan logika penting di `src-tauri/`, agen wajib sekalian membuat atau memperbarui file Markdown penjelasan di folder `learn/`:
+
+1. **Penamaan file berurutan:** Gunakan pola nomor urut dan nama topik yang jelas, misalnya `learn/01-kerangka-tauri-dan-cargo.md`, `learn/02-walker-ntfs.md`, `learn/03-pipeline-duplikat-blake3.md`, dan seterusnya.
+2. **Isi wajib per catatan (ramah pemula):**
+   - **Peran file di arsitektur:** file `.rs` mana yang dibahas dan apa tugasnya di Selaruang.
+   - **Bedah syntax Rust yang muncul di kode:** jelaskan syntax nyata yang dipakai pada file tersebut dengan bahasa Indonesia yang santai dan mudah dipahami (misal perbedaan `&str` dan `String`, `struct`, `enum`, `impl`, `Option`, `Result`, operator `?`, `match`, *ownership*/*borrowing*, `serde`, `#[tauri::command]`, atau `unsafe` bila berinteraksi dengan Win32 API), sertakan cuplikan kode ringkasnya.
+   - **Alur logika & alasan desain:** uraikan langkah demi langkah bagaimana input diproses sampai menghasilkan output, serta alasan teknis atau alasan keamanan di balik pilihan tersebut.
+3. **Tetap lokal (jangan di-commit):** Folder `learn/` sudah masuk ke `.gitignore` dan bersifat pribadi untuk belajar, sehingga tidak pernah ikut di-commit ke Git. Tetap patuhi aturan `R-02` (jangan gunakan karakter *em dash*).
+
 
