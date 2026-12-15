@@ -1,0 +1,980 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+} from "react";
+
+import { selaruangIpc } from "../ipc/client";
+import {
+  DEFAULT_USER_SETTINGS,
+  type CleanupHistoryEntry,
+  type CleanupProgressEvent,
+  type DeleteBatchResult,
+  type DeleteMode,
+  type DriveInfo,
+  type DuplicateGroup,
+  type FindingCategory,
+  type ScanErrorEvent,
+  type ScanItem,
+  type ScanMode,
+  type ScanProgressEvent,
+  type ScanResultPayload,
+  type ThemeMode,
+  type UserSettings,
+} from "../ipc/types";
+
+export type NavTab =
+  | "overview"
+  | "junk"
+  | "duplicates"
+  | "largeAndApps"
+  | "history"
+  | "settings";
+
+export type ScanStatus = "idle" | "scanning" | "results" | "error";
+
+export type SelaruangIpcApi = typeof selaruangIpc;
+
+export interface CategorySelectionTotal {
+  count: number;
+  bytes: number;
+}
+
+export interface SelectionSummary {
+  totalCount: number;
+  totalBytes: number;
+  byCategory: Record<FindingCategory, CategorySelectionTotal>;
+  requiresAdmin: boolean;
+  selectedItems: ScanItem[];
+}
+
+export interface AppState {
+  activeTab: NavTab;
+  searchQuery: string;
+  isInspectorOpen: boolean;
+  isLoadingInitial: boolean;
+  initialError: string | null;
+  drives: DriveInfo[];
+  settings: UserSettings;
+  history: CleanupHistoryEntry[];
+  scanStatus: ScanStatus;
+  activeScanId: string | null;
+  activeScanMode: ScanMode | null;
+  activeScanTarget: string | null;
+  scanProgress: ScanProgressEvent | null;
+  scanError: ScanErrorEvent | null;
+  scanResult: ScanResultPayload | null;
+  focusedItemId: string | null;
+  selectedIds: string[];
+  duplicateKeepOverrides: Record<string, string>;
+  pendingCleanupMode: DeleteMode | null;
+  isCleaning: boolean;
+  cleanupProgress: CleanupProgressEvent | null;
+  cleanupError: string | null;
+  lastCleanupReport: DeleteBatchResult | null;
+}
+
+type AppAction =
+  | { type: "SET_TAB"; tab: NavTab }
+  | { type: "SET_SEARCH"; query: string }
+  | { type: "SET_INSPECTOR_OPEN"; open: boolean }
+  | {
+      type: "INIT_LOADED";
+      drives: DriveInfo[];
+      settings: UserSettings;
+      history: CleanupHistoryEntry[];
+    }
+  | { type: "INIT_FAILED"; message: string }
+  | { type: "SET_DRIVES"; drives: DriveInfo[] }
+  | { type: "SET_HISTORY"; history: CleanupHistoryEntry[] }
+  | { type: "SET_SETTINGS"; settings: UserSettings }
+  | {
+      type: "SCAN_STARTED";
+      scanId: string;
+      mode: ScanMode;
+      targetPath?: string;
+    }
+  | { type: "SCAN_PROGRESS"; payload: ScanProgressEvent }
+  | { type: "SCAN_COMPLETED"; payload: ScanResultPayload }
+  | { type: "SCAN_CANCELLED"; scanId: string }
+  | { type: "SCAN_ERROR"; payload: ScanErrorEvent }
+  | { type: "FOCUS_ITEM"; itemId: string | null }
+  | { type: "TOGGLE_SELECT"; itemId: string }
+  | { type: "SELECT_ALL_SAFE_JUNK" }
+  | { type: "CLEAR_CATEGORY_SELECTION"; category: FindingCategory }
+  | { type: "SELECT_ALL_EXTRA_DUPLICATES" }
+  | { type: "SET_DUPLICATE_KEPT"; groupId: string; keptItemId: string }
+  | { type: "OPEN_CLEANUP_CONFIRM"; mode: DeleteMode | null }
+  | { type: "CLEANUP_STARTED" }
+  | { type: "CLEANUP_PROGRESS"; payload: CleanupProgressEvent }
+  | {
+      type: "CLEANUP_COMPLETED";
+      result: DeleteBatchResult;
+      attemptedIds: string[];
+    }
+  | { type: "CLEANUP_FAILED"; message: string }
+  | { type: "DISMISS_CLEANUP_REPORT" };
+
+export const INITIAL_APP_STATE: AppState = {
+  activeTab: "overview",
+  searchQuery: "",
+  isInspectorOpen: false,
+  isLoadingInitial: true,
+  initialError: null,
+  drives: [],
+  settings: DEFAULT_USER_SETTINGS,
+  history: [],
+  scanStatus: "idle",
+  activeScanId: null,
+  activeScanMode: null,
+  activeScanTarget: null,
+  scanProgress: null,
+  scanError: null,
+  scanResult: null,
+  focusedItemId: null,
+  selectedIds: [],
+  duplicateKeepOverrides: {},
+  pendingCleanupMode: null,
+  isCleaning: false,
+  cleanupProgress: null,
+  cleanupError: null,
+  lastCleanupReport: null,
+};
+
+export function collectAllScanItems(
+  result: ScanResultPayload | null,
+): Map<string, ScanItem> {
+  const map = new Map<string, ScanItem>();
+  if (!result) {
+    return map;
+  }
+  for (const item of result.junkItems) {
+    map.set(item.id, item);
+  }
+  for (const group of result.duplicateGroups) {
+    for (const member of group.members) {
+      map.set(member.id, member);
+    }
+  }
+  for (const item of result.largeAndAppItems) {
+    map.set(item.id, item);
+  }
+  return map;
+}
+
+export function getEffectiveKeptItemId(
+  group: DuplicateGroup,
+  overrides: Record<string, string>,
+): string {
+  const overrideId = overrides[group.groupId];
+  if (overrideId && group.members.some((m) => m.id === overrideId)) {
+    return overrideId;
+  }
+  return group.keptItemId;
+}
+
+export function findDuplicateGroupForItem(
+  result: ScanResultPayload | null,
+  itemId: string,
+): DuplicateGroup | undefined {
+  if (!result) {
+    return undefined;
+  }
+  return result.duplicateGroups.find((group) =>
+    group.members.some((member) => member.id === itemId),
+  );
+}
+
+export function canSelectItem(state: AppState, itemId: string): boolean {
+  const itemsById = collectAllScanItems(state.scanResult);
+  const item = itemsById.get(itemId);
+  if (!item || item.safetyLevel === "locked") {
+    return false;
+  }
+
+  const group = findDuplicateGroupForItem(state.scanResult, itemId);
+  if (!group) {
+    return true;
+  }
+
+  const keptId = getEffectiveKeptItemId(group, state.duplicateKeepOverrides);
+  if (itemId === keptId) {
+    return false;
+  }
+
+  const selectedSet = new Set(state.selectedIds);
+  const selectedMembersCount = group.members.filter(
+    (member) => member.id !== itemId && selectedSet.has(member.id),
+  ).length;
+
+  return selectedMembersCount < group.members.length - 1;
+}
+
+export function computeSelectionSummary(state: AppState): SelectionSummary {
+  const itemsById = collectAllScanItems(state.scanResult);
+  const byCategory: Record<FindingCategory, CategorySelectionTotal> = {
+    junk: { count: 0, bytes: 0 },
+    duplicate: { count: 0, bytes: 0 },
+    largeAndApps: { count: 0, bytes: 0 },
+  };
+
+  let totalCount = 0;
+  let totalBytes = 0;
+  let requiresAdmin = false;
+  const selectedItems: ScanItem[] = [];
+
+  for (const id of state.selectedIds) {
+    const item = itemsById.get(id);
+    if (!item || item.safetyLevel === "locked") {
+      continue;
+    }
+    totalCount += 1;
+    totalBytes += item.sizeBytes;
+    byCategory[item.category].count += 1;
+    byCategory[item.category].bytes += item.sizeBytes;
+    if (item.explanation.requiresAdminToClean) {
+      requiresAdmin = true;
+    }
+    selectedItems.push(item);
+  }
+
+  return {
+    totalCount,
+    totalBytes,
+    byCategory,
+    requiresAdmin,
+    selectedItems,
+  };
+}
+
+function pruneDeletedFromScanResult(
+  result: ScanResultPayload | null,
+  deletedIds: Set<string>,
+): ScanResultPayload | null {
+  if (!result || deletedIds.size === 0) {
+    return result;
+  }
+
+  const junkItems = result.junkItems.filter((item) => !deletedIds.has(item.id));
+  const largeAndAppItems = result.largeAndAppItems.filter(
+    (item) => !deletedIds.has(item.id),
+  );
+  const duplicateGroups = result.duplicateGroups
+    .map((group) => {
+      const members = group.members.filter((m) => !deletedIds.has(m.id));
+      const keptItemId = members.some((m) => m.id === group.keptItemId)
+        ? group.keptItemId
+        : (members[0]?.id ?? "");
+      return {
+        ...group,
+        keptItemId,
+        members,
+        reclaimableBytes:
+          members.length > 1 ? group.fileSizeBytes * (members.length - 1) : 0,
+      };
+    })
+    .filter((group) => group.members.length > 1);
+
+  const totalSafeReclaimableBytes =
+    junkItems
+      .filter((i) => i.safetyLevel === "safeToDelete")
+      .reduce((acc, i) => acc + i.sizeBytes, 0) +
+    largeAndAppItems
+      .filter((i) => i.safetyLevel === "safeToDelete")
+      .reduce((acc, i) => acc + i.sizeBytes, 0) +
+    duplicateGroups.reduce((acc, g) => acc + g.reclaimableBytes, 0);
+
+  return {
+    ...result,
+    junkItems,
+    duplicateGroups,
+    largeAndAppItems,
+    totalSafeReclaimableBytes,
+  };
+}
+
+export function appReducer(state: AppState, action: AppAction): AppState {
+  switch (action.type) {
+    case "SET_TAB":
+      return { ...state, activeTab: action.tab };
+
+    case "SET_SEARCH":
+      return { ...state, searchQuery: action.query };
+
+    case "SET_INSPECTOR_OPEN":
+      return { ...state, isInspectorOpen: action.open };
+
+    case "INIT_LOADED":
+      return {
+        ...state,
+        isLoadingInitial: false,
+        initialError: null,
+        drives: action.drives,
+        settings: action.settings,
+        history: action.history,
+      };
+
+    case "INIT_FAILED":
+      return {
+        ...state,
+        isLoadingInitial: false,
+        initialError: action.message,
+      };
+
+    case "SET_DRIVES":
+      return { ...state, drives: action.drives };
+
+    case "SET_HISTORY":
+      return { ...state, history: action.history };
+
+    case "SET_SETTINGS":
+      return { ...state, settings: action.settings };
+
+    case "SCAN_STARTED":
+      return {
+        ...state,
+        scanStatus: "scanning",
+        activeScanId: action.scanId,
+        activeScanMode: action.mode,
+        activeScanTarget: action.targetPath ?? null,
+        scanProgress: null,
+        scanError: null,
+        cleanupError: null,
+        pendingCleanupMode: null,
+      };
+
+    case "SCAN_PROGRESS":
+      if (state.activeScanId && action.payload.scanId !== state.activeScanId) {
+        return state;
+      }
+      return {
+        ...state,
+        scanStatus: "scanning",
+        scanProgress: action.payload,
+      };
+
+    case "SCAN_COMPLETED": {
+      if (state.activeScanId && action.payload.scanId !== state.activeScanId) {
+        return state;
+      }
+
+      // FR-13: Only SafeToDelete Junk items with defaultChecked=true start checked.
+      const initialSelected = action.payload.junkItems
+        .filter(
+          (item) => item.defaultChecked && item.safetyLevel === "safeToDelete",
+        )
+        .map((item) => item.id);
+
+      const firstItem =
+        action.payload.junkItems[0] ??
+        action.payload.largeAndAppItems[0] ??
+        action.payload.duplicateGroups[0]?.members[0] ??
+        null;
+
+      return {
+        ...state,
+        scanStatus: "results",
+        activeScanId: action.payload.scanId,
+        scanProgress: null,
+        scanError: null,
+        scanResult: action.payload,
+        selectedIds: initialSelected,
+        duplicateKeepOverrides: {},
+        focusedItemId: firstItem?.id ?? null,
+      };
+    }
+
+    case "SCAN_CANCELLED":
+      if (state.activeScanId && action.scanId !== state.activeScanId) {
+        return state;
+      }
+      return {
+        ...state,
+        scanStatus: state.scanResult ? "results" : "idle",
+        activeScanId: state.scanResult?.scanId ?? null,
+        scanProgress: null,
+      };
+
+    case "SCAN_ERROR":
+      if (state.activeScanId && action.payload.scanId !== state.activeScanId) {
+        return state;
+      }
+      return {
+        ...state,
+        scanStatus: "error",
+        scanProgress: null,
+        scanError: action.payload,
+      };
+
+    case "FOCUS_ITEM":
+      return {
+        ...state,
+        focusedItemId: action.itemId,
+      };
+
+    case "TOGGLE_SELECT": {
+      const alreadySelected = state.selectedIds.includes(action.itemId);
+      if (alreadySelected) {
+        return {
+          ...state,
+          selectedIds: state.selectedIds.filter((id) => id !== action.itemId),
+        };
+      }
+      if (!canSelectItem(state, action.itemId)) {
+        return state;
+      }
+      return {
+        ...state,
+        selectedIds: [...state.selectedIds, action.itemId],
+      };
+    }
+
+    case "SELECT_ALL_SAFE_JUNK": {
+      if (!state.scanResult) {
+        return state;
+      }
+      const next = new Set(state.selectedIds);
+      for (const item of state.scanResult.junkItems) {
+        if (item.safetyLevel === "safeToDelete") {
+          next.add(item.id);
+        }
+      }
+      return { ...state, selectedIds: Array.from(next) };
+    }
+
+    case "CLEAR_CATEGORY_SELECTION": {
+      const itemsById = collectAllScanItems(state.scanResult);
+      return {
+        ...state,
+        selectedIds: state.selectedIds.filter((id) => {
+          const item = itemsById.get(id);
+          return item && item.category !== action.category;
+        }),
+      };
+    }
+
+    case "SELECT_ALL_EXTRA_DUPLICATES": {
+      if (!state.scanResult) {
+        return state;
+      }
+      const next = new Set(state.selectedIds);
+      for (const group of state.scanResult.duplicateGroups) {
+        const keptId = getEffectiveKeptItemId(
+          group,
+          state.duplicateKeepOverrides,
+        );
+        next.delete(keptId);
+        for (const member of group.members) {
+          if (member.id !== keptId && member.safetyLevel !== "locked") {
+            next.add(member.id);
+          }
+        }
+      }
+      return { ...state, selectedIds: Array.from(next) };
+    }
+
+    case "SET_DUPLICATE_KEPT": {
+      if (!state.scanResult) {
+        return state;
+      }
+      const group = state.scanResult.duplicateGroups.find(
+        (g) => g.groupId === action.groupId,
+      );
+      if (!group || !group.members.some((m) => m.id === action.keptItemId)) {
+        return state;
+      }
+      return {
+        ...state,
+        duplicateKeepOverrides: {
+          ...state.duplicateKeepOverrides,
+          [action.groupId]: action.keptItemId,
+        },
+        selectedIds: state.selectedIds.filter((id) => id !== action.keptItemId),
+      };
+    }
+
+    case "OPEN_CLEANUP_CONFIRM":
+      return {
+        ...state,
+        pendingCleanupMode: action.mode,
+        cleanupError: null,
+      };
+
+    case "CLEANUP_STARTED":
+      return {
+        ...state,
+        isCleaning: true,
+        cleanupProgress: null,
+        cleanupError: null,
+      };
+
+    case "CLEANUP_PROGRESS":
+      return {
+        ...state,
+        cleanupProgress: action.payload,
+      };
+
+    case "CLEANUP_COMPLETED": {
+      const skippedPaths = new Set(
+        action.result.skippedItems.map((s) => s.path.toLowerCase()),
+      );
+      const itemsById = collectAllScanItems(state.scanResult);
+      const deletedIds = new Set<string>();
+      for (const id of action.attemptedIds) {
+        const item = itemsById.get(id);
+        if (item && !skippedPaths.has(item.path.toLowerCase())) {
+          deletedIds.add(id);
+        }
+      }
+
+      const nextScanResult = pruneDeletedFromScanResult(
+        state.scanResult,
+        deletedIds,
+      );
+      const remainingIds = collectAllScanItems(nextScanResult);
+      const nextFocusedId =
+        state.focusedItemId && remainingIds.has(state.focusedItemId)
+          ? state.focusedItemId
+          : null;
+
+      return {
+        ...state,
+        isCleaning: false,
+        pendingCleanupMode: null,
+        cleanupProgress: null,
+        cleanupError: null,
+        lastCleanupReport: action.result,
+        scanResult: nextScanResult,
+        selectedIds: state.selectedIds.filter(
+          (id) => !deletedIds.has(id) && remainingIds.has(id),
+        ),
+        focusedItemId: nextFocusedId,
+      };
+    }
+
+    case "CLEANUP_FAILED":
+      return {
+        ...state,
+        isCleaning: false,
+        cleanupProgress: null,
+        cleanupError: action.message,
+      };
+
+    case "DISMISS_CLEANUP_REPORT":
+      return {
+        ...state,
+        lastCleanupReport: null,
+      };
+
+    default:
+      return state;
+  }
+}
+
+export interface AppStoreContextValue {
+  state: AppState;
+  focusedItem: ScanItem | null;
+  selectionSummary: SelectionSummary;
+  setActiveTab: (tab: NavTab) => void;
+  setSearchQuery: (query: string) => void;
+  setInspectorOpen: (open: boolean) => void;
+  focusItem: (itemId: string | null) => void;
+  toggleSelectItem: (itemId: string) => void;
+  isItemSelectable: (itemId: string) => boolean;
+  selectAllSafeJunk: () => void;
+  clearCategorySelection: (category: FindingCategory) => void;
+  selectAllExtraDuplicates: () => void;
+  setDuplicateKeptItem: (groupId: string, keptItemId: string) => void;
+  startScan: (mode: ScanMode, targetPath?: string) => Promise<void>;
+  cancelActiveScan: () => Promise<void>;
+  openCleanupConfirm: (mode: DeleteMode | null) => void;
+  executeSelectedCleanup: (mode: DeleteMode) => Promise<void>;
+  dismissCleanupReport: () => void;
+  openItemInExplorer: (path: string) => Promise<void>;
+  openItemUninstaller: (appName?: string) => Promise<void>;
+  updateTheme: (theme: ThemeMode) => Promise<void>;
+  saveSettings: (nextSettings: UserSettings) => Promise<void>;
+  refreshDrivesAndHistory: () => Promise<void>;
+}
+
+const AppStoreContext = createContext<AppStoreContextValue | null>(null);
+
+function isTauriRuntimeAvailable(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    Boolean((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__)
+  );
+}
+
+export interface AppStoreProviderProps {
+  children: React.ReactNode;
+  ipc?: SelaruangIpcApi;
+  initialState?: Partial<AppState>;
+}
+
+export function AppStoreProvider({
+  children,
+  ipc,
+  initialState,
+}: AppStoreProviderProps) {
+  const api = ipc ?? selaruangIpc;
+  const hasCustomIpc = Boolean(ipc);
+
+  const [state, dispatch] = useReducer(appReducer, {
+    ...INITIAL_APP_STATE,
+    ...initialState,
+  });
+
+  // Sync data-theme attribute to document root
+  useEffect(() => {
+    document.documentElement.dataset.theme = state.settings.theme;
+  }, [state.settings.theme]);
+
+  const refreshDrivesAndHistory = useCallback(async () => {
+    if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
+      dispatch({
+        type: "INIT_LOADED",
+        drives: [],
+        settings: DEFAULT_USER_SETTINGS,
+        history: [],
+      });
+      return;
+    }
+
+    try {
+      const [drives, settings, history] = await Promise.all([
+        api.getDrivesOverview(),
+        api.getSettings(),
+        api.getCleanupHistory(),
+      ]);
+      dispatch({ type: "INIT_LOADED", drives, settings, history });
+    } catch (error) {
+      dispatch({
+        type: "INIT_FAILED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat ringkasan penyimpanan awal.",
+      });
+    }
+  }, [api, hasCustomIpc]);
+
+  // Initial load & Tauri IPC event listeners
+  useEffect(() => {
+    void refreshDrivesAndHistory();
+
+    if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
+      return undefined;
+    }
+
+    let disposed = false;
+    const unlisteners: Array<() => void> = [];
+
+    Promise.all([
+      api.onScanProgress((payload) => {
+        dispatch({ type: "SCAN_PROGRESS", payload });
+      }),
+      api.onScanCompleted((payload) => {
+        dispatch({ type: "SCAN_COMPLETED", payload });
+      }),
+      api.onScanCancelled((payload) => {
+        dispatch({ type: "SCAN_CANCELLED", scanId: payload.scanId });
+      }),
+      api.onScanError((payload) => {
+        dispatch({ type: "SCAN_ERROR", payload });
+      }),
+      api.onCleanupProgress((payload) => {
+        dispatch({ type: "CLEANUP_PROGRESS", payload });
+      }),
+    ])
+      .then((fns) => {
+        if (disposed) {
+          fns.forEach((fn) => fn());
+        } else {
+          unlisteners.push(...fns);
+        }
+      })
+      .catch(() => {
+        // Ignore listener setup errors outside Tauri runtime
+      });
+
+    return () => {
+      disposed = true;
+      unlisteners.forEach((fn) => fn());
+    };
+  }, [api, hasCustomIpc, refreshDrivesAndHistory]);
+
+  const setActiveTab = useCallback((tab: NavTab) => {
+    dispatch({ type: "SET_TAB", tab });
+  }, []);
+
+  const setSearchQuery = useCallback((query: string) => {
+    dispatch({ type: "SET_SEARCH", query });
+  }, []);
+
+  const setInspectorOpen = useCallback((open: boolean) => {
+    dispatch({ type: "SET_INSPECTOR_OPEN", open });
+  }, []);
+
+  const focusItem = useCallback((itemId: string | null) => {
+    dispatch({ type: "FOCUS_ITEM", itemId });
+  }, []);
+
+  const toggleSelectItem = useCallback((itemId: string) => {
+    dispatch({ type: "TOGGLE_SELECT", itemId });
+  }, []);
+
+  const isItemSelectable = useCallback(
+    (itemId: string) => canSelectItem(state, itemId),
+    [state],
+  );
+
+  const selectAllSafeJunk = useCallback(() => {
+    dispatch({ type: "SELECT_ALL_SAFE_JUNK" });
+  }, []);
+
+  const clearCategorySelection = useCallback((category: FindingCategory) => {
+    dispatch({ type: "CLEAR_CATEGORY_SELECTION", category });
+  }, []);
+
+  const selectAllExtraDuplicates = useCallback(() => {
+    dispatch({ type: "SELECT_ALL_EXTRA_DUPLICATES" });
+  }, []);
+
+  const setDuplicateKeptItem = useCallback(
+    (groupId: string, keptItemId: string) => {
+      dispatch({ type: "SET_DUPLICATE_KEPT", groupId, keptItemId });
+    },
+    [],
+  );
+
+  const startScan = useCallback(
+    async (mode: ScanMode, targetPath?: string) => {
+      if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
+        dispatch({
+          type: "SCAN_ERROR",
+          payload: {
+            scanId: "offline-preview",
+            targetPath: targetPath ?? "Scan Cepat",
+            message:
+              "Mesin pemindai hanya aktif saat Selaruang dijalankan sebagai aplikasi desktop Windows.",
+          },
+        });
+        return;
+      }
+
+      try {
+        const response = await api.startScan({
+          mode,
+          targetPath,
+          minLargeFileBytes: state.settings.minLargeFileBytes,
+          minDuplicateBytes: state.settings.minDuplicateBytes,
+        });
+        dispatch({
+          type: "SCAN_STARTED",
+          scanId: response.scanId,
+          mode,
+          targetPath,
+        });
+      } catch (error) {
+        dispatch({
+          type: "SCAN_ERROR",
+          payload: {
+            scanId: state.activeScanId ?? "start-error",
+            targetPath: targetPath ?? "Scan Cepat",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Gagal memulai pemindaian penyimpanan.",
+          },
+        });
+      }
+    },
+    [
+      api,
+      hasCustomIpc,
+      state.activeScanId,
+      state.settings.minDuplicateBytes,
+      state.settings.minLargeFileBytes,
+    ],
+  );
+
+  const cancelActiveScan = useCallback(async () => {
+    if (!state.activeScanId) {
+      return;
+    }
+    try {
+      await api.cancelScan(state.activeScanId);
+    } catch {
+      // Cancellation will settle via backend event or fallback
+      dispatch({ type: "SCAN_CANCELLED", scanId: state.activeScanId });
+    }
+  }, [api, state.activeScanId]);
+
+  const openCleanupConfirm = useCallback((mode: DeleteMode | null) => {
+    dispatch({ type: "OPEN_CLEANUP_CONFIRM", mode });
+  }, []);
+
+  const executeSelectedCleanup = useCallback(
+    async (mode: DeleteMode) => {
+      const scanId = state.scanResult?.scanId;
+      if (!scanId || state.selectedIds.length === 0) {
+        return;
+      }
+
+      const attemptedIds = [...state.selectedIds];
+      dispatch({ type: "CLEANUP_STARTED" });
+
+      try {
+        const result = await api.executeCleanup({
+          scanId,
+          mode,
+          selectedItemIds: attemptedIds,
+          duplicateKeepOverrides:
+            Object.keys(state.duplicateKeepOverrides).length > 0
+              ? state.duplicateKeepOverrides
+              : undefined,
+        });
+        dispatch({ type: "CLEANUP_COMPLETED", result, attemptedIds });
+
+        // Refresh drives and cleanup history quietly after cleanup
+        const [drives, history] = await Promise.all([
+          api.getDrivesOverview(),
+          api.getCleanupHistory(),
+        ]);
+        dispatch({ type: "SET_DRIVES", drives });
+        dispatch({ type: "SET_HISTORY", history });
+      } catch (error) {
+        dispatch({
+          type: "CLEANUP_FAILED",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Gagal menjalankan pembersihan file terpilih.",
+        });
+      }
+    },
+    [api, state.duplicateKeepOverrides, state.scanResult?.scanId, state.selectedIds],
+  );
+
+  const dismissCleanupReport = useCallback(() => {
+    dispatch({ type: "DISMISS_CLEANUP_REPORT" });
+  }, []);
+
+  const openItemInExplorer = useCallback(
+    async (path: string) => {
+      if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
+        return;
+      }
+      await api.openInExplorer(path);
+    },
+    [api, hasCustomIpc],
+  );
+
+  const openItemUninstaller = useCallback(
+    async (appName?: string) => {
+      if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
+        return;
+      }
+      await api.openWindowsUninstall(appName);
+    },
+    [api, hasCustomIpc],
+  );
+
+  const saveSettings = useCallback(
+    async (nextSettings: UserSettings) => {
+      dispatch({ type: "SET_SETTINGS", settings: nextSettings });
+      if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
+        return;
+      }
+      const saved = await api.updateSettings(nextSettings);
+      dispatch({ type: "SET_SETTINGS", settings: saved });
+    },
+    [api, hasCustomIpc],
+  );
+
+  const updateTheme = useCallback(
+    async (theme: ThemeMode) => {
+      await saveSettings({ ...state.settings, theme });
+    },
+    [saveSettings, state.settings],
+  );
+
+  const focusedItem = useMemo(() => {
+    if (!state.focusedItemId) {
+      return null;
+    }
+    return collectAllScanItems(state.scanResult).get(state.focusedItemId) ?? null;
+  }, [state.focusedItemId, state.scanResult]);
+
+  const selectionSummary = useMemo(
+    () => computeSelectionSummary(state),
+    [state],
+  );
+
+  const value = useMemo<AppStoreContextValue>(
+    () => ({
+      state,
+      focusedItem,
+      selectionSummary,
+      setActiveTab,
+      setSearchQuery,
+      setInspectorOpen,
+      focusItem,
+      toggleSelectItem,
+      isItemSelectable,
+      selectAllSafeJunk,
+      clearCategorySelection,
+      selectAllExtraDuplicates,
+      setDuplicateKeptItem,
+      startScan,
+      cancelActiveScan,
+      openCleanupConfirm,
+      executeSelectedCleanup,
+      dismissCleanupReport,
+      openItemInExplorer,
+      openItemUninstaller,
+      updateTheme,
+      saveSettings,
+      refreshDrivesAndHistory,
+    }),
+    [
+      state,
+      focusedItem,
+      selectionSummary,
+      setActiveTab,
+      setSearchQuery,
+      setInspectorOpen,
+      focusItem,
+      toggleSelectItem,
+      isItemSelectable,
+      selectAllSafeJunk,
+      clearCategorySelection,
+      selectAllExtraDuplicates,
+      setDuplicateKeptItem,
+      startScan,
+      cancelActiveScan,
+      openCleanupConfirm,
+      executeSelectedCleanup,
+      dismissCleanupReport,
+      openItemInExplorer,
+      openItemUninstaller,
+      updateTheme,
+      saveSettings,
+      refreshDrivesAndHistory,
+    ],
+  );
+
+  return React.createElement(AppStoreContext.Provider, { value }, children);
+}
+
+export function useAppStore(): AppStoreContextValue {
+  const ctx = useContext(AppStoreContext);
+  if (!ctx) {
+    throw new Error("useAppStore must be used inside AppStoreProvider");
+  }
+  return ctx;
+}
