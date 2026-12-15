@@ -45,5 +45,7 @@ Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
 
-# Tooling lokal (brainstorm session state)
+# Tooling lokal & catatan belajar pribadi (tidak di-commit)
 .superpowers/
+learn/
+
