@@ -178,6 +178,42 @@ impl ScanSessionCache {
             .filter(|session| session.scan_id == scan_id)
     }
 
+    /// Removes successfully deleted item IDs from the cached scan session so subsequent
+    /// cleanup batches keep Gate #1 and Gate #3 duplicate invariants accurate.
+    pub fn remove_deleted_items(&mut self, scan_id: &str, deleted_ids: &HashSet<String>) {
+        if deleted_ids.is_empty() {
+            return;
+        }
+        let Some(session) = self
+            .latest
+            .as_mut()
+            .filter(|session| session.scan_id == scan_id)
+        else {
+            return;
+        };
+
+        for id in deleted_ids {
+            session.items_by_id.remove(id);
+            session.item_to_duplicate_group.remove(id);
+        }
+        for members in session.duplicate_group_members.values_mut() {
+            members.retain(|member_id| !deleted_ids.contains(member_id));
+        }
+        session
+            .payload
+            .junk_items
+            .retain(|item| !deleted_ids.contains(&item.id));
+        session
+            .payload
+            .large_and_app_items
+            .retain(|item| !deleted_ids.contains(&item.id));
+        for group in &mut session.payload.duplicate_groups {
+            group
+                .members
+                .retain(|member| !deleted_ids.contains(&member.id));
+        }
+    }
+
     pub fn has_active_scan(&self) -> bool {
         self.active.is_some()
     }

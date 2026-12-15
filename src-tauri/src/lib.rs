@@ -1,6 +1,7 @@
 #![warn(clippy::all)]
 
 pub mod classifier;
+pub mod cleaner;
 pub mod commands;
 pub mod models;
 pub mod scanner;
@@ -19,9 +20,14 @@ pub fn run() {
         .manage(AppState::new(store))
         .invoke_handler(tauri::generate_handler![
             commands::get_drives_overview,
+            commands::start_scan,
+            commands::cancel_scan,
+            commands::execute_cleanup,
+            commands::open_in_explorer,
+            commands::open_windows_uninstall,
+            commands::get_cleanup_history,
             commands::get_settings,
             commands::update_settings,
-            commands::get_cleanup_history,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Selaruang application");
