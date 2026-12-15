@@ -1,13 +1,9 @@
 import { useEffect } from "react";
 
 import { useAppStore } from "../../state/appStore";
-import {
-  formatBytes,
-  formatDeleteModeLabel,
-  formatSafetyLabel,
-  formatUnixTimestamp,
-} from "../../utils/format";
-import { CloseIcon, SafetyStatusIcon } from "../icons/SelaruangIcons";
+import { formatBytes, formatUnixTimestamp } from "../../utils/format";
+import { CloseIcon } from "../icons/SelaruangIcons";
+import { SafetyBadge } from "../shared/SafetyBadge";
 
 export function SafetyPanel() {
   const {
@@ -16,7 +12,6 @@ export function SafetyPanel() {
     selectionSummary,
     setInspectorOpen,
     openCleanupConfirm,
-    executeSelectedCleanup,
     openItemInExplorer,
     openItemUninstaller,
   } = useAppStore();
@@ -34,13 +29,6 @@ export function SafetyPanel() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [setInspectorOpen, state.isInspectorOpen]);
-
-  const badgeModifier =
-    focusedItem?.safetyLevel === "safeToDelete"
-      ? "safety-badge--safe"
-      : focusedItem?.safetyLevel === "checkFirst"
-        ? "safety-badge--check"
-        : "safety-badge--locked";
 
   const canClean = selectionSummary.totalCount > 0 && !state.isCleaning;
 
@@ -77,13 +65,10 @@ export function SafetyPanel() {
         ) : (
           <>
             <div>
-              <span className={`safety-badge ${badgeModifier}`}>
-                <SafetyStatusIcon level={focusedItem.safetyLevel} />
-                {formatSafetyLabel(
-                  focusedItem.safetyLevel,
-                  focusedItem.explanation.ruleCode,
-                )}
-              </span>
+              <SafetyBadge
+                level={focusedItem.safetyLevel}
+                ruleCode={focusedItem.explanation.ruleCode}
+              />
             </div>
 
             <h3 className="safety-panel__item-name">
@@ -193,89 +178,24 @@ export function SafetyPanel() {
           </span>
         </div>
 
-        {state.isCleaning && state.cleanupProgress ? (
-          <div className="safety-panel__confirm-box" role="status">
-            <span>
-              Membersihkan {state.cleanupProgress.processedCount} dari{" "}
-              {state.cleanupProgress.totalCount}:{" "}
-              {state.cleanupProgress.currentItemName}
-            </span>
-          </div>
-        ) : null}
-
-        {state.cleanupError ? (
-          <div className="safety-panel__notice" role="alert">
-            {state.cleanupError}
-          </div>
-        ) : null}
-
-        {state.pendingCleanupMode ? (
-          <div className="safety-panel__confirm-box" role="region" aria-label="Konfirmasi pembersihan">
-            <strong>
-              Konfirmasi {formatDeleteModeLabel(state.pendingCleanupMode)}
-            </strong>
-            <span className="num-tabular">
-              Sampah: {selectionSummary.byCategory.junk.count} | Duplikat:{" "}
-              {selectionSummary.byCategory.duplicate.count} | Besar & Aplikasi:{" "}
-              {selectionSummary.byCategory.largeAndApps.count}
-            </span>
-            {state.pendingCleanupMode === "permanent" ? (
-              <span>
-                Peringatan: file yang dihapus permanen tidak masuk Recycle Bin
-                dan tidak dapat dipulihkan.
-              </span>
-            ) : null}
-            {selectionSummary.requiresAdmin ? (
-              <span>
-                Antrean mencakup folder terlindungi. Windows akan menampilkan
-                jendela izin UAC.
-              </span>
-            ) : null}
-            <div className="safety-panel__confirm-actions">
-              <button
-                type="button"
-                className={
-                  state.pendingCleanupMode === "permanent"
-                    ? "btn btn-danger btn-block"
-                    : "btn btn-primary btn-block"
-                }
-                disabled={!canClean}
-                onClick={() =>
-                  void executeSelectedCleanup(state.pendingCleanupMode!)
-                }
-              >
-                Lanjutkan
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={state.isCleaning}
-                onClick={() => openCleanupConfirm(null)}
-              >
-                Batal
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="safety-panel__cta-stack">
-            <button
-              type="button"
-              className="btn btn-primary btn-block"
-              disabled={!canClean}
-              onClick={() => openCleanupConfirm("recycleBin")}
-            >
-              Pindah ke Recycle Bin
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger btn-block"
-              disabled={!canClean}
-              onClick={() => openCleanupConfirm("permanent")}
-            >
-              Hapus Permanen...
-            </button>
-          </div>
-        )}
+        <div className="safety-panel__cta-stack">
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            disabled={!canClean}
+            onClick={() => openCleanupConfirm("recycleBin")}
+          >
+            Pindah ke Recycle Bin
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger btn-block"
+            disabled={!canClean}
+            onClick={() => openCleanupConfirm("permanent")}
+          >
+            Hapus Permanen...
+          </button>
+        </div>
       </footer>
     </aside>
   );

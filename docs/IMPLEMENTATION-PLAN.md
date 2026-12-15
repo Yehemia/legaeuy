@@ -18,7 +18,7 @@ Dokumen ini menjadi peta eksekusi bertahap untuk membangun **Selaruang** (Tauri 
 - [x] **Fase 3:** Pemindai Sampah Allowlist, Pipa Duplikat 3 Tahap BLAKE3, & Orkestrator (`scanner/`)
 - [x] **Fase 4:** Eksekutor Pembersihan Aman, COM `IFileOperation`, UAC, & IPC Lengkap (`cleaner/` + `commands.rs`)
 - [x] **Fase 5:** Sistem Desain Visual, Shell 3 Kolom, Panel Keamanan, & Store (Frontend Fondasi)
-- [ ] **Fase 6:** Layar Fitur Lengkap, Daftar Tervirtualisasi, & Modal Konfirmasi (Frontend Views)
+- [x] **Fase 6:** Layar Fitur Lengkap, Daftar Tervirtualisasi, & Modal Konfirmasi (Frontend Views)
 - [ ] **Fase 7:** Ikon Aplikasi, Audit Kualitas (`antislop`), Pengujian End-to-End, & Pengemasan
 
 ---

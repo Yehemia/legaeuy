@@ -216,9 +216,13 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Pindah ke Recycle Bin" }),
     );
-    expect(screen.getByText(/Konfirmasi Recycle Bin/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Konfirmasi Pindah ke Recycle Bin" }),
+    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Lanjutkan" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pindahkan ke Recycle Bin" }),
+    );
 
     await waitFor(() => {
       expect(ipc.executeCleanup).toHaveBeenCalledWith({

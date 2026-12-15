@@ -1,0 +1,548 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import App from "../../App";
+import {
+  DEFAULT_USER_SETTINGS,
+  type ScanResultPayload,
+} from "../../ipc/types";
+import type { SelaruangIpcApi } from "../../state/appStore";
+
+function createMockIpc(overrides?: Partial<SelaruangIpcApi>): SelaruangIpcApi {
+  const noopUnlisten = () => Promise.resolve(() => {});
+  return {
+    getDrivesOverview: vi.fn().mockResolvedValue([
+      {
+        mountPoint: "C:\\",
+        label: "Windows",
+        totalBytes: 512_000_000_000,
+        availableBytes: 90_000_000_000,
+        usedBytes: 422_000_000_000,
+        fileSystem: "NTFS",
+        isRemovable: false,
+      },
+    ]),
+    startScan: vi.fn().mockResolvedValue({ scanId: "scan-f6" }),
+    cancelScan: vi.fn().mockResolvedValue(undefined),
+    executeCleanup: vi.fn().mockResolvedValue({
+      mode: "permanent",
+      succeededCount: 1,
+      reclaimedBytes: 150_000_000,
+      timestampUnixSec: 1_700_000_900,
+      skippedItems: [
+        {
+          path: "C:\\Users\\Demo\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache",
+          displayName: "Cache Microsoft Edge",
+          sizeBytes: 320_000_000,
+          reasonCode: "browserRunning",
+          userMessage:
+            "Cache Microsoft Edge (320 MB) dilewati karena peramban masih terbuka.",
+        },
+      ],
+    }),
+    openInExplorer: vi.fn().mockResolvedValue(undefined),
+    openWindowsUninstall: vi.fn().mockResolvedValue(undefined),
+    getCleanupHistory: vi.fn().mockResolvedValue([
+      {
+        id: "hist-1",
+        timestampUnixSec: 1_700_000_100,
+        mode: "recycleBin",
+        succeededCount: 4,
+        reclaimedBytes: 210_000_000,
+        skippedCount: 0,
+      },
+    ]),
+    getSettings: vi.fn().mockResolvedValue(DEFAULT_USER_SETTINGS),
+    updateSettings: vi.fn().mockImplementation(async (settings) => settings),
+    onScanProgress: vi.fn().mockImplementation(noopUnlisten),
+    onScanCompleted: vi.fn().mockImplementation(noopUnlisten),
+    onScanCancelled: vi.fn().mockImplementation(noopUnlisten),
+    onScanError: vi.fn().mockImplementation(noopUnlisten),
+    onCleanupProgress: vi.fn().mockImplementation(noopUnlisten),
+    ...overrides,
+  };
+}
+
+const RICH_SCAN_RESULT: ScanResultPayload = {
+  scanId: "scan-f6",
+  mode: "quick",
+  durationMs: 310,
+  totalSafeReclaimableBytes: 495_000_000,
+  junkItems: [
+    {
+      id: "junk-edge",
+      path: "C:\\Users\\Demo\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache",
+      displayName: "Cache Microsoft Edge",
+      parentDir: "C:\\Users\\Demo\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default",
+      isDirectory: true,
+      sizeBytes: 320_000_000,
+      modifiedUnixSec: 1_700_000_000,
+      category: "junk",
+      safetyLevel: "safeToDelete",
+      defaultChecked: true,
+      associatedProcess: "msedge.exe",
+      explanation: {
+        headline: "Cache peramban aman dibersihkan",
+        detail: "Hanya folder cache murni, cookie dan sesi login tidak disentuh.",
+        ruleCode: "SR-JNK-BROWSER",
+        isCloudSynced: false,
+        requiresAdminToClean: false,
+        canOpenUninstaller: false,
+      },
+    },
+    {
+      id: "junk-temp-1",
+      path: "C:\\Users\\Demo\\AppData\\Local\\Temp\\dump.tmp",
+      displayName: "dump.tmp",
+      parentDir: "C:\\Users\\Demo\\AppData\\Local\\Temp",
+      isDirectory: false,
+      sizeBytes: 25_000_000,
+      modifiedUnixSec: 1_700_000_000,
+      category: "junk",
+      safetyLevel: "safeToDelete",
+      defaultChecked: true,
+      explanation: {
+        headline: "File sementara berusia lebih dari 1 jam",
+        detail: "Aman dibersihkan dan akan dibuat ulang bila diperlukan.",
+        ruleCode: "SR-JNK-TEMP",
+        isCloudSynced: false,
+        requiresAdminToClean: false,
+        canOpenUninstaller: false,
+      },
+    },
+  ],
+  duplicateGroups: [
+    {
+      groupId: "dup-grp-1",
+      contentHash: "a1b2c3d4e5f67890",
+      fileSizeBytes: 50_000_000,
+      reclaimableBytes: 50_000_000,
+      keptItemId: "dup-orig",
+      members: [
+        {
+          id: "dup-orig",
+          path: "C:\\Users\\Demo\\Documents\\presentasi.pdf",
+          displayName: "presentasi.pdf",
+          parentDir: "C:\\Users\\Demo\\Documents",
+          isDirectory: false,
+          sizeBytes: 50_000_000,
+          modifiedUnixSec: 1_700_000_000,
+          category: "duplicate",
+          safetyLevel: "safeToDelete",
+          defaultChecked: false,
+          explanation: {
+            headline: "Salinan asli yang dipertahankan",
+            detail: "Minimal satu salinan per grup selalu disimpan.",
+            ruleCode: "SR-DUP-EXACT",
+            isCloudSynced: false,
+            requiresAdminToClean: false,
+            canOpenUninstaller: false,
+          },
+        },
+        {
+          id: "dup-copy",
+          path: "C:\\Users\\Demo\\Downloads\\presentasi (1).pdf",
+          displayName: "presentasi (1).pdf",
+          parentDir: "C:\\Users\\Demo\\Downloads",
+          isDirectory: false,
+          sizeBytes: 50_000_000,
+          modifiedUnixSec: 1_700_000_200,
+          category: "duplicate",
+          safetyLevel: "safeToDelete",
+          defaultChecked: false,
+          explanation: {
+            headline: "File duplikat identik 100%",
+            detail: "Isi file cocok penuh dengan salinan asli berdasarkan BLAKE3.",
+            ruleCode: "SR-DUP-EXACT",
+            isCloudSynced: false,
+            requiresAdminToClean: false,
+            canOpenUninstaller: false,
+          },
+        },
+      ],
+    },
+  ],
+  largeAndAppItems: [
+    {
+      id: "large-installer",
+      path: "C:\\Users\\Demo\\Downloads\\NodeSetup.msi",
+      displayName: "NodeSetup.msi",
+      parentDir: "C:\\Users\\Demo\\Downloads",
+      isDirectory: false,
+      sizeBytes: 150_000_000,
+      modifiedUnixSec: 1_700_000_000,
+      category: "largeAndApps",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+      explanation: {
+        headline: "Installer aplikasi yang sudah terpasang",
+        detail: "Node.js sudah terpasang aktif di sistem.",
+        owningAppName: "Node.js",
+        ruleCode: "SR-DL-INSTALLED",
+        isCloudSynced: false,
+        requiresAdminToClean: false,
+        canOpenUninstaller: false,
+      },
+    },
+    {
+      id: "large-orphan",
+      path: "C:\\Program Files\\OldSuite",
+      displayName: "OldSuite",
+      parentDir: "C:\\Program Files",
+      isDirectory: true,
+      sizeBytes: 210_000_000,
+      modifiedUnixSec: 1_700_000_000,
+      category: "largeAndApps",
+      safetyLevel: "checkFirst",
+      defaultChecked: false,
+      explanation: {
+        headline: "Folder sisa bekas uninstall",
+        detail: "Tidak terdaftar di aplikasi aktif, memerlukan izin UAC.",
+        ruleCode: "SR-ORP-PF",
+        isCloudSynced: false,
+        requiresAdminToClean: true,
+        canOpenUninstaller: false,
+      },
+    },
+    {
+      id: "large-locked",
+      path: "C:\\Program Files\\VSCode",
+      displayName: "Visual Studio Code",
+      parentDir: "C:\\Program Files",
+      isDirectory: true,
+      sizeBytes: 600_000_000,
+      modifiedUnixSec: 1_700_000_000,
+      category: "largeAndApps",
+      safetyLevel: "locked",
+      defaultChecked: false,
+      explanation: {
+        headline: "Aplikasi aktif terdaftar di Windows",
+        detail: "Dikunci agar aplikasi tidak rusak.",
+        owningAppName: "Visual Studio Code",
+        ruleCode: "SR-APP-ACTIVE",
+        isCloudSynced: false,
+        requiresAdminToClean: true,
+        canOpenUninstaller: true,
+      },
+    },
+  ],
+};
+
+describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
+  it("renders scanning and error states with real cancel and retry controls", async () => {
+    const ipc = createMockIpc();
+    const { unmount } = render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "scanning",
+            activeScanId: "scan-live",
+            scanProgress: {
+              scanId: "scan-live",
+              phase: "Memindai File Sampah",
+              currentPath: "C:\\Users\\Demo\\Downloads",
+              scannedFilesCount: 142,
+              discoveredBytes: 85_000_000,
+            },
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    expect(screen.getByText(/Memindai File Sampah/i)).toBeInTheDocument();
+    const cancelButtons = screen.getAllByRole("button", {
+      name: "Batalkan Scan",
+    });
+    fireEvent.click(cancelButtons[0]!);
+    expect(ipc.cancelScan).toHaveBeenCalledWith("scan-live");
+
+    unmount();
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "error",
+            scanError: {
+              scanId: "scan-err",
+              targetPath: "E:\\",
+              message: "Drive eksternal terputus saat pemindaian berlangsung.",
+            },
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Drive eksternal terputus saat pemindaian berlangsung/i),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("supports keyboard navigation in VirtualFileList and safety filter tabs in LargeAndAppsView", async () => {
+    const ipc = createMockIpc();
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: RICH_SCAN_RESULT,
+            selectedIds: ["junk-edge"],
+            focusedItemId: "junk-edge",
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    // Switch to Junk view and test ArrowDown + Space keyboard controls
+    fireEvent.click(screen.getByRole("button", { name: "File Sampah" }));
+    const firstRowBtn = screen.getByRole("button", {
+      name: /Cache Microsoft Edge/i,
+    });
+    fireEvent.keyDown(firstRowBtn, { key: "ArrowDown" });
+    expect(
+      screen.getByText("File sementara berusia lebih dari 1 jam"),
+    ).toBeInTheDocument();
+
+    const secondRowBtn = screen.getByRole("button", { name: /dump\.tmp/i });
+    fireEvent.keyDown(secondRowBtn, { key: " " });
+    expect(
+      screen.getByRole("checkbox", { name: "Pilih dump.tmp" }),
+    ).toBeChecked();
+
+    // Switch to Large & Apps and filter by Dikunci
+    fireEvent.click(
+      screen.getByRole("button", { name: "File Besar & Aplikasi" }),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /Dikunci/i }));
+    expect(screen.getByText("Visual Studio Code")).toBeInTheDocument();
+    expect(screen.queryByText("NodeSetup.msi")).not.toBeInTheDocument();
+  });
+
+  it("enforces duplicate last-copy guard and swaps kept original cleanly", async () => {
+    const ipc = createMockIpc();
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: RICH_SCAN_RESULT,
+            selectedIds: [],
+            focusedItemId: null,
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "File Duplikat" }));
+
+    const origCheckbox = screen.getByRole("checkbox", {
+      name: /presentasi\.pdf dipertahankan sebagai salinan asli/i,
+    });
+    expect(origCheckbox).toBeDisabled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pilih Semua Duplikat Ekstra" }),
+    );
+    const copyCheckbox = screen.getByRole("checkbox", {
+      name: "Pilih salinan presentasi (1).pdf",
+    });
+    expect(copyCheckbox).toBeChecked();
+
+    // Swap kept original to presentasi (1).pdf -> must uncheck and disable it
+    fireEvent.click(screen.getByRole("button", { name: "Jadikan Asli" }));
+    expect(
+      screen.getByRole("checkbox", {
+        name: /presentasi \(1\)\.pdf dipertahankan sebagai salinan asli/i,
+      }),
+    ).toBeDisabled();
+  });
+
+  it("shows cross-category permanent modal with UAC notice and renders partial skip report", async () => {
+    const ipc = createMockIpc();
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: RICH_SCAN_RESULT,
+            selectedIds: ["junk-edge", "large-orphan"],
+            focusedItemId: "large-orphan",
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus Permanen..." }));
+
+    const confirmDialog = screen.getByRole("dialog", {
+      name: "Konfirmasi Hapus Permanen",
+    });
+    expect(confirmDialog).toBeInTheDocument();
+    expect(
+      screen.getByText(/Peringatan Penghapusan Permanen:/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/jendela persetujuan Administrator \(UAC\)/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Hapus Permanen Sekarang" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("dialog", {
+          name: /Laporan Pembersihan \(Hapus Permanen\)/i,
+        }),
+      ).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByText(/dilewati karena peramban masih terbuka/i),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens ScanTargetDialog for deep drive and custom folder scans, and saves settings", async () => {
+    const ipc = createMockIpc();
+    const pickDirectory = vi.fn().mockResolvedValue("D:\\ProyekVideo");
+
+    render(<App storeProps={{ ipc }} onPickDirectory={pickDirectory} />);
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    // Open target dialog from header
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Pilih Drive / Folder" })[0]!,
+    );
+    expect(
+      screen.getByRole("dialog", {
+        name: "Pilih Drive atau Folder untuk Dipindai",
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pilih Folder Kustom..." }),
+    );
+    await waitFor(() => {
+      expect(ipc.startScan).toHaveBeenCalledWith({
+        mode: "customFolder",
+        targetPath: "D:\\ProyekVideo",
+        minLargeFileBytes: DEFAULT_USER_SETTINGS.minLargeFileBytes,
+        minDuplicateBytes: DEFAULT_USER_SETTINGS.minDuplicateBytes,
+      });
+    });
+
+    // Check History view displays loaded session
+    fireEvent.click(screen.getByRole("button", { name: "Riwayat" }));
+    expect(screen.getByText(/4 berhasil/i)).toBeInTheDocument();
+
+    // Check Settings view saves threshold changes
+    fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
+    fireEvent.change(
+      screen.getByLabelText("Ukuran minimum File Besar (MB)"),
+      { target: { value: "250" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Simpan Ambang Batas" }),
+    );
+    await waitFor(() => {
+      expect(ipc.updateSettings).toHaveBeenCalledWith({
+        ...DEFAULT_USER_SETTINGS,
+        minLargeFileBytes: 250 * 1024 * 1024,
+      });
+    });
+  });
+
+  it("virtualizes large item lists (> 50 rows) without mounting every DOM node", async () => {
+    const ipc = createMockIpc();
+    const manyJunkItems = Array.from({ length: 120 }, (_, i) => ({
+      id: `bulk-${i}`,
+      path: `C:\\Users\\Demo\\AppData\\Local\\Temp\\file-${i}.tmp`,
+      displayName: `file-${i}.tmp`,
+      parentDir: "C:\\Users\\Demo\\AppData\\Local\\Temp",
+      isDirectory: false,
+      sizeBytes: 1_000_000,
+      modifiedUnixSec: 1_700_000_000,
+      category: "junk" as const,
+      safetyLevel: "safeToDelete" as const,
+      defaultChecked: true,
+      explanation: {
+        headline: "File sementara aman dihapus",
+        detail: "Aman dibersihkan.",
+        ruleCode: "SR-JNK-TEMP",
+        isCloudSynced: false,
+        requiresAdminToClean: false,
+        canOpenUninstaller: false,
+      },
+    }));
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "junk",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-bulk",
+            scanResult: {
+              scanId: "scan-bulk",
+              mode: "quick",
+              durationMs: 120,
+              junkItems: manyJunkItems,
+              duplicateGroups: [],
+              largeAndAppItems: [],
+              totalSafeReclaimableBytes: 120_000_000,
+            },
+            selectedIds: manyJunkItems.map((i) => i.id),
+            focusedItemId: "bulk-0",
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    const renderedCheckboxes = screen.getAllByRole("checkbox");
+    expect(renderedCheckboxes.length).toBeGreaterThan(0);
+    expect(renderedCheckboxes.length).toBeLessThan(40);
+  });
+});

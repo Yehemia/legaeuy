@@ -124,7 +124,7 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
               className="btn btn-secondary"
               onClick={() => void handlePickFolderFallback()}
             >
-              Pilih Folder
+              Pilih Drive / Folder
             </button>
           </>
         )}
