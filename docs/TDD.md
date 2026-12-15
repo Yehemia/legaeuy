@@ -1,4 +1,4 @@
-# Technical Design Document (TDD): Selaruang
+# Technical Design Document (TDD): LegaEuy
 
 Versi Dokumen: 1.0
 Tanggal: 2026-12-03
@@ -7,7 +7,7 @@ Target OS: Windows 10 (1809+ dengan WebView2) & Windows 11 (x64)
 
 ## 1. Arsitektur Tingkat Tinggi
 
-Selaruang memisahkan seluruh pemrosesan sistem file dan integrasi sistem operasi Windows ke dalam proses native **Rust** (`src-tauri`), sedangkan proses antarmuka **React/TypeScript** (`src`) hanya bertugas merender status tampilan, mengelola interaksi pengguna, dan menampilkan hasil tervirtualisasi melalui jembatan IPC bertipe milik Tauri v2.
+LegaEuy memisahkan seluruh pemrosesan sistem file dan integrasi sistem operasi Windows ke dalam proses native **Rust** (`src-tauri`), sedangkan proses antarmuka **React/TypeScript** (`src`) hanya bertugas merender status tampilan, mengelola interaksi pengguna, dan menampilkan hasil tervirtualisasi melalui jembatan IPC bertipe milik Tauri v2.
 
 ```mermaid
 flowchart TD
@@ -65,7 +65,7 @@ flowchart TD
 CleanerProject/
 ├── DESIGN.md                        # Sistem desain visual, palet, tipografi, dan dials
 ├── AGENTS.md                        # Panduan aturan pengerjaan untuk agen pengembang
-├── README.md                        # Peta dokumentasi dan ringkasan proyek Selaruang
+├── README.md                        # Peta dokumentasi dan ringkasan proyek LegaEuy
 ├── docs/
 │   ├── PRD.md                       # Kebutuhan produk dan alur pengguna
 │   ├── TDD.md                       # Arsitektur teknis dan kontrak sistem (dokumen ini)
@@ -271,11 +271,11 @@ Backend Rust **tidak pernah mempercayai daftar ID mentah dari frontend begitu sa
   - Keunggulan teknis: Saat menghapus `Cache_Data` browser (ketika browser sudah ditutup), `IFileOperation` memindahkan direktori induk sebagai **satu objek folder tunggal** ke `$Recycle.Bin` dalam hitungan milidetik, dan bila daftar berisi folder sisa di `Program Files`, bendera `FOFX_SHOWELEVATIONPROMPT` memunculkan dialog UAC standar Windows secara otomatis hanya untuk operasi tersebut.
 - **Mode `Permanent`:**
   - Untuk path di ruang pengguna standar (`Downloads`, `%TEMP%`, folder pengguna): menghapus menggunakan `std::fs::remove_file` / `std::fs::remove_dir_all` setelah memastikan target bukan reparse point/junction.
-  - Untuk folder sisa terverifikasi di `Program Files`: menulis manifes sementara bertanda tangan sesi di `%LocalAppData%\Selaruang\pending_elevated.json`, lalu memanggil `ShellExecuteExW` dengan `lpVerb = "runas"` pada `selaruang.exe --elevated-permanent-delete <path_manifes>`. Sub-proses yang ter-elevasi memvalidasi ulang bahwa setiap path benar-benar subfolder sisa non-aktif dan bukan direktori inti sebelum menghapusnya, lalu langsung keluar.
+  - Untuk folder sisa terverifikasi di `Program Files`: menulis manifes sementara bertanda tangan sesi di `%LocalAppData%\LegaEuy\pending_elevated.json`, lalu memanggil `ShellExecuteExW` dengan `lpVerb = "runas"` pada `legaeuy.exe --elevated-permanent-delete <path_manifes>`. Sub-proses yang ter-elevasi memvalidasi ulang bahwa setiap path benar-benar subfolder sisa non-aktif dan bukan direktori inti sebelum menghapusnya, lalu langsung keluar.
 
 ## 6. Penyimpanan Lokal Atomik (`local_store.rs`)
 
-Selaruang menyimpan dua file JSON kecil di `%LocalAppData%\Selaruang\`:
+LegaEuy menyimpan dua file JSON kecil di `%LocalAppData%\LegaEuy\`:
 1. `settings.json`: menyimpan tema pilihan (`"darkLiquidGlass"` | `"cleanAiryLight"`), batas ukuran minimum *File Besar* (default `104_857_600` byte / 100 MB), dan batas ukuran minimum *Duplikat* (default `65_536` byte / 64 KB).
 2. `history.json`: menyimpan maksimal 100 entri riwayat pembersihan terakhir (waktu, mode hapus, jumlah item berhasil, ukuran ruang yang dilegakan, dan jumlah item yang dilewati).
 
@@ -290,4 +290,4 @@ Setiap penulisan ke disk menggunakan pola tulis ke `.tmp` di direktori yang sama
 - **Tes Antarmuka & Aksesibilitas (TypeScript/Vitest):** Menguji navigasi papan ketik, sinkronisasi seleksi lintas tab dengan modal konfirmasi, serta pemenuhan *UI states* (*empty*, *scanning*, *error*).
 
 ### 7.2 Pengemasan Distribusi Windows
-- Menggunakan pembungkus resmi Tauri v2 (`NSIS` `.exe` setup dan `.msi`) dengan opsi `webviewInstallMode: "downloadBootstrapper"` sehingga installer Selaruang tetap berukuran sangat kecil (sekitar 5 hingga 10 MB) dan otomatis memasang *WebView2* pada PC Windows 10 lama bila belum tersedia.
+- Menggunakan pembungkus resmi Tauri v2 (`NSIS` `.exe` setup dan `.msi`) dengan opsi `webviewInstallMode: "downloadBootstrapper"` sehingga installer LegaEuy tetap berukuran sangat kecil (sekitar 5 hingga 10 MB) dan otomatis memasang *WebView2* pada PC Windows 10 lama bila belum tersedia.

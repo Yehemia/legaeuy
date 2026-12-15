@@ -1,8 +1,8 @@
-# Selaruang
+# LegaEuy
 
-**Selaruang** adalah aplikasi desktop pembersih penyimpanan untuk Windows 10 dan Windows 11 yang dirancang menggunakan **Tauri v2 (Rust + TypeScript/React)**.
+**LegaEuy** adalah aplikasi desktop pembersih penyimpanan untuk Windows 10 dan Windows 11 yang dirancang menggunakan **Tauri v2 (Rust + TypeScript/React)**.
 
-Berbeda dari pembersih file biasa yang hanya menampilkan ukuran berkas atau menyapu cache secara agresif, Selaruang memadukan pembersihan file sampah aman, pencarian file duplikat berbasis isi (`BLAKE3`), dan pemeriksa file besar dengan **Panel Penjelasan Keamanan** berbahasa awam. Pengguna dapat melihat secara jernih mana mentahan bekas di `Downloads` yang aman dibuang, mana file yang perlu dicek lebih dulu, dan mana folder milik aplikasi aktif di `Program Files` yang dikunci otomatis agar program tidak rusak.
+Berbeda dari pembersih file biasa yang hanya menampilkan ukuran berkas atau menyapu cache secara agresif, LegaEuy memadukan pembersihan file sampah aman, pencarian file duplikat berbasis isi (`BLAKE3`), dan pemeriksa file besar dengan **Panel Penjelasan Keamanan** berbahasa awam. Pengguna dapat melihat secara jernih mana mentahan bekas di `Downloads` yang aman dibuang, mana file yang perlu dicek lebih dulu, dan mana folder milik aplikasi aktif di `Program Files` yang dikunci otomatis agar program tidak rusak.
 
 ## Status Proyek Saat Ini
 

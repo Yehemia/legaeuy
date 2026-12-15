@@ -1,4 +1,4 @@
-# Spesifikasi Matriks Klasifikasi & Keamanan File: Selaruang
+# Spesifikasi Matriks Klasifikasi & Keamanan File: LegaEuy
 
 Versi Dokumen: 1.0
 Tanggal: 2026-12-03
@@ -6,7 +6,7 @@ Status: Spesifikasi Acuan Mesin Klasifikasi (`src-tauri/src/classifier/`)
 
 ## 1. Prinsip Dasar Keamanan
 
-Selaruang bekerja dengan prinsip **ragu berarti jangan klaim aman**. Sebuah file atau folder hanya boleh menerima status `Aman Dihapus` (`safeToDelete`) apabila memenuhi syarat deterministik yang tertulis di dokumen ini. Setiap keraguan, metadata yang tidak lengkap, atau lokasi yang menyangkut sinkronisasi cloud otomatis menjatuhkan item ke status `Cek Dulu` (`checkFirst`) atau `Dikunci` (`locked`).
+LegaEuy bekerja dengan prinsip **ragu berarti jangan klaim aman**. Sebuah file atau folder hanya boleh menerima status `Aman Dihapus` (`safeToDelete`) apabila memenuhi syarat deterministik yang tertulis di dokumen ini. Setiap keraguan, metadata yang tidak lengkap, atau lokasi yang menyangkut sinkronisasi cloud otomatis menjatuhkan item ke status `Cek Dulu` (`checkFirst`) atau `Dikunci` (`locked`).
 
 ## 2. Urutan Prioritas Evaluasi (Strict Precedence)
 

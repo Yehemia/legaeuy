@@ -1,6 +1,6 @@
-# AGENTS.md: Panduan Pengembangan Selaruang
+# AGENTS.md: Panduan Pengembangan LegaEuy
 
-Dokumen ini menjadi peta acuan bagi setiap agen pengembang maupun kontributor yang bekerja di repositori **Selaruang**.
+Dokumen ini menjadi peta acuan bagi setiap agen pengembang maupun kontributor yang bekerja di repositori **LegaEuy**.
 
 ## 1. Sumber Kebenaran Utama (Urutan Baca Wajib)
 
@@ -52,11 +52,11 @@ Setiap perubahan pada repositori (penambahan fitur, perbaikan bug, pembaruan dok
 
 ## 5. Catatan Belajar Rust (Lokal, Tidak Di-commit)
 
-Repositori ini juga dipakai pemilik proyek untuk belajar Rust langsung dari kode nyata **Selaruang**. Setiap kali agen menambahkan modul Rust baru atau membuat perubahan logika penting di `src-tauri/`, agen wajib sekalian membuat atau memperbarui file Markdown penjelasan di folder `learn/`:
+Repositori ini juga dipakai pemilik proyek untuk belajar Rust langsung dari kode nyata **LegaEuy**. Setiap kali agen menambahkan modul Rust baru atau membuat perubahan logika penting di `src-tauri/`, agen wajib sekalian membuat atau memperbarui file Markdown penjelasan di folder `learn/`:
 
 1. **Penamaan file berurutan:** Gunakan pola nomor urut dan nama topik yang jelas, misalnya `learn/01-kerangka-tauri-dan-cargo.md`, `learn/02-walker-ntfs.md`, `learn/03-pipeline-duplikat-blake3.md`, dan seterusnya.
 2. **Isi wajib per catatan (ramah pemula):**
-   - **Peran file di arsitektur:** file `.rs` mana yang dibahas dan apa tugasnya di Selaruang.
+   - **Peran file di arsitektur:** file `.rs` mana yang dibahas dan apa tugasnya di LegaEuy.
    - **Bedah syntax Rust yang muncul di kode:** jelaskan syntax nyata yang dipakai pada file tersebut dengan bahasa Indonesia yang santai dan mudah dipahami (misal perbedaan `&str` dan `String`, `struct`, `enum`, `impl`, `Option`, `Result`, operator `?`, `match`, *ownership*/*borrowing*, `serde`, `#[tauri::command]`, atau `unsafe` bila berinteraksi dengan Win32 API), sertakan cuplikan kode ringkasnya.
    - **Alur logika & alasan desain:** uraikan langkah demi langkah bagaimana input diproses sampai menghasilkan output, serta alasan teknis atau alasan keamanan di balik pilihan tersebut.
 3. **Tetap lokal (jangan di-commit):** Folder `learn/` sudah masuk ke `.gitignore` dan bersifat pribadi untuk belajar, sehingga tidak pernah ikut di-commit ke Git. Tetap patuhi aturan `R-02` (jangan gunakan karakter *em dash*).

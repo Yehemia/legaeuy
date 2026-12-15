@@ -1,6 +1,6 @@
-# Peta Rencana Implementasi: Selaruang v1.0
+# Peta Rencana Implementasi: LegaEuy v1.0
 
-Dokumen ini menjadi peta eksekusi bertahap untuk membangun **Selaruang** (Tauri v2: Rust + React/TypeScript + Vite) sesuai [PRD.md](PRD.md), [TDD.md](TDD.md), [SAFETY-RULES.md](SAFETY-RULES.md), [DESIGN.md](../DESIGN.md), dan [AGENTS.md](../AGENTS.md).
+Dokumen ini menjadi peta eksekusi bertahap untuk membangun **LegaEuy** (Tauri v2: Rust + React/TypeScript + Vite) sesuai [PRD.md](PRD.md), [TDD.md](TDD.md), [SAFETY-RULES.md](SAFETY-RULES.md), [DESIGN.md](../DESIGN.md), dan [AGENTS.md](../AGENTS.md).
 
 ## Strategi Hemat Token & Minim Error
 
@@ -31,12 +31,12 @@ Dokumen ini menjadi peta eksekusi bertahap untuk membangun **Selaruang** (Tauri 
   - Konfigurasi Frontend (`package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `index.html`, `src/main.tsx`, `src/App.tsx`)
   - Konfigurasi Tauri v2 (`src-tauri/Cargo.toml`, `tauri.conf.json`, `capabilities/default.json`, `build.rs`, ikon awal `src-tauri/icons/`)
   - Kontrak data & IPC (`src-tauri/src/models.rs`, `src/ipc/types.ts`, `src/ipc/client.ts`)
-  - Penyimpanan atomik (`src-tauri/src/storage/local_store.rs`) untuk `settings.json` dan `history.json` di `%LocalAppData%\Selaruang\`
+  - Penyimpanan atomik (`src-tauri/src/storage/local_store.rs`) untuk `settings.json` dan `history.json` di `%LocalAppData%\LegaEuy\`
   - Command awal (`get_drives_overview`, `get_settings`, `update_settings`, `get_cleanup_history`) + unit test `local_store` & `models`
   - Catatan belajar: `learn/01-kerangka-tauri-cargo-dan-models.md`
 - **Verifikasi:** `cargo test`, `cargo clippy --all-targets -- -D warnings`, `npx tsc --noEmit`, `npm run test`, `npm run build`
 - **Commit:**
-  - `docs: add phased implementation plan for Selaruang v1.0`
+  - `docs: add phased implementation plan for LegaEuy v1.0`
   - `build: scaffold Tauri v2 React TypeScript project`
   - `feat: add shared IPC models and atomic local store`
 
@@ -73,7 +73,7 @@ Dokumen ini menjadi peta eksekusi bertahap untuk membangun **Selaruang** (Tauri 
   - `feat: add history, settings, and cross-category cleanup confirmation modals`
 
 ### Fase 7: Ikon Aplikasi, Audit Kualitas (`antislop`), Pengujian End-to-End, & Pengemasan
-- **Deliverable:** Ikon geometris final Selaruang (`src-tauri/icons/`), audit penuh `antislop`, uji manual Windows 10/11 (`FR-01` s/d `FR-18`), build `NSIS`/`.msi` (`npm run tauri build`), pembaruan `README.md`, dan `learn/06-build-release-dan-ringkasan-arsitektur.md`.
+- **Deliverable:** Ikon geometris final LegaEuy (`src-tauri/icons/`), audit penuh `antislop`, uji manual Windows 10/11 (`FR-01` s/d `FR-18`), build `NSIS`/`.msi` (`npm run tauri build`), pembaruan `README.md`, dan `learn/06-build-release-dan-ringkasan-arsitektur.md`.
 - **Commit:**
-  - `chore: add Selaruang app icons and finalize Windows bundle config`
+  - `chore: add LegaEuy app icons and finalize Windows bundle config`
   - `docs: update README with dev, test, and build instructions`

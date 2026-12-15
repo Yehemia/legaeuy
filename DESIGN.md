@@ -1,19 +1,19 @@
-# DESIGN.md: Sistem Desain Visual Selaruang
+# DESIGN.md: Sistem Desain Visual LegaEuy
 
 Versi: 1.0
-Nama Produk: **Selaruang**
+Nama Produk: **LegaEuy**
 Arah Visual Utama: **Focused Dark Liquid Glass** (dengan dukungan penuh tema **Clean Airy Light**)
 Dial: `ENERGY 2 / RHYTHM 2 / MOTION 1`
 
 ## 1. Jiwa, Identitas, dan Suasana Produk
 
-**Selaruang** hadir untuk menghilangkan rasa takut salah menghapus file saat penyimpanan laptop penuh. Tampilannya harus memancarkan ketenangan, kejernihan, dan kendali penuh, jauh dari kesan utilitas Windows kuno yang penuh tombol peringatan merah mencolok maupun dashboard generik yang ramai hiasan tanpa fungsi.
+**LegaEuy** hadir untuk menghilangkan rasa takut salah menghapus file saat penyimpanan laptop penuh. Tampilannya harus memancarkan ketenangan, kejernihan, dan kendali penuh, jauh dari kesan utilitas Windows kuno yang penuh tombol peringatan merah mencolok maupun dashboard generik yang ramai hiasan tanpa fungsi.
 
 ### Design Read
 Aplikasi desktop utilitas penyimpanan Windows untuk pengguna umum, bergaya *Focused Dark Liquid Glass* yang tenang dan jernih, dengan setelan dial `ENERGY 2 / RHYTHM 2 / MOTION 1`.
 
 ### Setelan Tiga Dial
-| Dial | Nilai | Penerapan Nyata di Selaruang |
+| Dial | Nilai | Penerapan Nyata di LegaEuy |
 |---|---|---|
 | `ENERGY` | `2` (Seimbang) | Angka kapasitas ruang lega tampil tegas sebagai titik fokus utama layar, didampingi permukaan gelap tenang yang tidak melelahkan mata. |
 | `RHYTHM` | `2` (Terstruktur dengan variasi fungsi) | Komposisi kartu di area tengah bervariasi mengikuti fungsi datanya (kartu lebar untuk distribusi kategori, kartu ringkas untuk cincin kapasitas drive, dan panel daftar vertikal untuk baris file), bukan kotak seragam. |
@@ -108,7 +108,7 @@ Kartu data tengah duduk rata di atas kanvas dan hanya dipisahkan oleh garis tepi
 
 1. **Mengapa kanvas gelap grafit (`#0B0F17`) dengan aksen Teal (`#2DD4BF`)?** Supaya bias tepi *liquid glass* dan tiga warna status keamanan terbaca kontras tinggi tanpa silau dan tanpa jatuh ke gradasi biru-ungu generik.
 2. **Mengapa tata letak 3 area dengan Panel Keamanan tetap di kanan?** Supaya pengguna dapat langsung membaca alasan keamanan suatu file besar di sebelah daftar tanpa harus bolak-balik membuka halaman baru atau *popup* yang menutupi daftar.
-3. **Mengapa efek *liquid glass* dibatasi hanya pada Rail Kiri dan Panel Kanan?** Supaya identitas kaca bening Selaruang terasa kuat sekaligus menjaga ketajaman teks ribuan baris file dan keringanan beban GPU laptop.
+3. **Mengapa efek *liquid glass* dibatasi hanya pada Rail Kiri dan Panel Kanan?** Supaya identitas kaca bening LegaEuy terasa kuat sekaligus menjaga ketajaman teks ribuan baris file dan keringanan beban GPU laptop.
 4. **Mengapa memakai `Plus Jakarta Sans` dengan angka `tabular-nums`?** Supaya penjelasan bahasa Indonesia terasa ramah bagi pengguna awam sementara kolom ukuran MB dan GB berjajar lurus saat dibandingkan.
 5. **Mengapa variasi kartu distribusi, cincin drive, dan baris daftar (bukan kartu seragam)?** Supaya ukuran dan bentuk komponen mengikuti jenis pertanyaan yang dijawab masing-masing data, mulai dari porsi kapasitas hingga rincian per berkas.
 6. **Mengapa memakai ikon geometris fungsional berpasangan dengan label teks?** Supaya pengguna buta warna maupun pembaca cepat dapat membedakan item terkunci, perlu dicek, dan aman dihapus tanpa bergantung pada warna semata.

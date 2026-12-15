@@ -1,16 +1,16 @@
-# Product Requirements Document (PRD): Selaruang
+# Product Requirements Document (PRD): LegaEuy
 
 Versi Dokumen: 1.0
 Tanggal: 2026-12-03
-Nama Produk: **Selaruang**
+Nama Produk: **LegaEuy**
 Platform Target: Windows 10 (WebView2) & Windows 11 (x64)
 Status: Disetujui sebagai Acuan Pengembangan v1.0
 
 ## 1. Gambaran Umum Produk
 
-**Selaruang** adalah aplikasi desktop pembersih ruang penyimpanan untuk Windows yang memadukan pembersihan file sampah, pencarian file duplikat identik, dan pemeriksaan file berukuran besar dengan penjelasan keamanan berbahasa awam.
+**LegaEuy** adalah aplikasi desktop pembersih ruang penyimpanan untuk Windows yang memadukan pembersihan file sampah, pencarian file duplikat identik, dan pemeriksaan file berukuran besar dengan penjelasan keamanan berbahasa awam.
 
-Nama *Selaruang* berasal dari gabungan kata *sela* dan *ruang*, mencerminkan fungsi utamanya: membuka kembali ruang bernapas pada penyimpanan laptop yang penuh sesak tanpa membuat pengguna cemas salah menghapus file penting milik aplikasi atau sistem.
+Nama *LegaEuy* mencerminkan rasa lega saat ruang penyimpanan laptop yang tadinya sesak kembali longgar tanpa membuat pengguna cemas salah menghapus file penting milik aplikasi atau sistem.
 
 ## 2. Latar Belakang Masalah
 
@@ -24,7 +24,7 @@ Alat pembersih konvensional umumnya hanya menyajikan daftar path teknis atau lan
 
 ## 3. Profil Pengguna Sasaran
 
-| Profil Pengguna | Kondisi Sehari-hari | Kebutuhan Utama di Selaruang |
+| Profil Pengguna | Kondisi Sehari-hari | Kebutuhan Utama di LegaEuy |
 |---|---|---|
 | Pengguna Laptop Umum (Pelajar, Pekerja Kantor) | Kapasitas SSD 256 GB atau 512 GB cepat merah, kurang familier dengan struktur folder Windows | Penjelasan bahasa manusia untuk tiap temuan, penguncian otomatis pada aplikasi aktif, dan jaring pengaman *Recycle Bin* |
 | Pengguna Aktif / Kreator / Mahasiswa Teknik | Sering mengunduh installer besar, arsip proyek, media video, dan menguji banyak software | *Scan Cepat* yang selesai dalam hitungan detik, deteksi duplikat akurat berbasis isi file, serta pelacakan folder sisa bekas uninstall |
@@ -50,7 +50,7 @@ Alat pembersih konvensional umumnya hanya menyajikan daftar path teknis atau lan
 ## 5. Alur Perjalanan Pengguna (User Flows)
 
 ### 5.1 Alur Pembukaan Pertama dan Scan Cepat
-1. Pengguna membuka Selaruang tanpa gangguan jendela izin UAC Administrator.
+1. Pengguna membuka LegaEuy tanpa gangguan jendela izin UAC Administrator.
 2. Layar utama (*Ringkasan*) menampilkan kapasitas terpakai/tersisa pada Drive sistem saat ini serta status awal belum dipindai (*Empty State*) dengan tombol aksi utama **Jalankan Scan Cepat** dan tombol sekunder **Pilih Drive / Folder**.
 3. Pengguna menekan **Jalankan Scan Cepat**.
 4. Antarmuka menampilkan progres pemindaian *real-time* (area yang sedang diperiksa, jumlah item yang ditemukan, dan tombol **Batalkan Scan**).
@@ -70,12 +70,12 @@ Alat pembersih konvensional umumnya hanya menyajikan daftar path teknis atau lan
 
 ### 5.4 Alur Eksekusi Bersih-Bersih dan Ringkasan Konfirmasi
 1. Di bagian bawah Panel Keamanan kanan, pengguna melihat total ukuran dan jumlah item yang sedang tercentang, lalu memilih tombol utama **Pindah ke Recycle Bin** atau tombol sekunder **Hapus Permanen...**.
-2. Selaruang menampilkan modal **Konfirmasi Pembersihan** yang merinci jumlah item dan total ukuran per kategori (*File Sampah*, *File Duplikat*, *File Besar & Sisa Aplikasi*) agar pengguna sadar penuh apabila ada item tercentang di tab lain.
+2. LegaEuy menampilkan modal **Konfirmasi Pembersihan** yang merinci jumlah item dan total ukuran per kategori (*File Sampah*, *File Duplikat*, *File Besar & Sisa Aplikasi*) agar pengguna sadar penuh apabila ada item tercentang di tab lain.
 3. Jika pengguna memilih **Hapus Permanen**, modal menampilkan peringatan tegas bahwa file tidak dapat dipulihkan kembali.
 4. Pengguna mengonfirmasi aksi:
    - Apabila daftar hapus menyentuh folder sisa di `Program Files`, Windows menampilkan jendela UAC resmi untuk meminta persetujuan Administrator.
-   - Apabila ada browser yang masih terbuka saat cache-nya hendak dibersihkan, Selaruang melewati folder cache browser tersebut secara utuh dan menampilkannya pada laporan akhir.
-5. Setelah selesai, Selaruang menampilkan laporan ruang yang berhasil dilegakan, jumlah item yang dilewati (bila ada), serta mencatatnya ke tab **Riwayat**.
+   - Apabila ada browser yang masih terbuka saat cache-nya hendak dibersihkan, LegaEuy melewati folder cache browser tersebut secara utuh dan menampilkannya pada laporan akhir.
+5. Setelah selesai, LegaEuy menampilkan laporan ruang yang berhasil dilegakan, jumlah item yang dilewati (bila ada), serta mencatatnya ke tab **Riwayat**.
 
 ## 6. Spesifikasi Kebutuhan Fungsional
 
@@ -98,7 +98,7 @@ Alat pembersih konvensional umumnya hanya menyajikan daftar path teknis atau lan
 | FR-15 | Eksekusi ke Recycle Bin | Memindahkan seluruh item terpilih ke *Recycle Bin* Windows sebagai metode penghapusan utama. | File yang dihapus lewat opsi ini muncul di *Recycle Bin* Windows dan dapat di-*Restore* ke lokasi asal. |
 | FR-16 | Eksekusi Hapus Permanen | Menghapus item terpilih langsung dari sistem file setelah konfirmasi eksplisit. | Menampilkan peringatan tidak dapat dikembalikan beserta rincian ukuran per kategori sebelum dijalankan. |
 | FR-17 | Elevasi UAC Sesuai Kebutuhan | Meminta izin UAC Windows hanya ketika antrean hapus mengandung folder sisa di area terproteksi seperti `Program Files`. | Jika pengguna menolak UAC, item pengguna standar tetap diproses dan item terproteksi dilaporkan batal tanpa membuat aplikasi crash. |
-| FR-18 | Riwayat & Pengaturan Lokal | Mencatat riwayat sesi pembersihan dan menyimpan preferensi tema serta batas ukuran file besar secara lokal. | Data tersimpan di `%LocalAppData%\Selaruang` dan tetap ada saat aplikasi dibuka kembali. |
+| FR-18 | Riwayat & Pengaturan Lokal | Mencatat riwayat sesi pembersihan dan menyimpan preferensi tema serta batas ukuran file besar secara lokal. | Data tersimpan di `%LocalAppData%\LegaEuy` dan tetap ada saat aplikasi dibuka kembali. |
 
 ## 7. Spesifikasi Status Antarmuka (UI States)
 
@@ -119,7 +119,7 @@ Seluruh layar data wajib menyediakan empat kondisi tampilan berikut dengan pesan
 - **Kinerja Antarmuka:** Seluruh operasi baca disk, penghitungan hash, dan penghapusan wajib berjalan pada thread pekerja Rust di luar thread antarmuka agar jendela aplikasi tetap responsif setiap saat.
 - **Efisiensi Sumber Daya:** Tidak ada proses latar belakang yang tertinggal setelah jendela utama ditutup. Efek *backdrop-filter blur* dibatasi pada rail navigasi kiri, panel keamanan kanan, dan modal dialog agar daftar ribuan file dapat digulir dengan mulus menggunakan daftar tervirtualisasi (*virtualized list*) bila item melebihi ratusan baris.
 - **Aksesibilitas & Kontras:** Seluruh teks memenuhi rasio kontras minimal WCAG AA (4.5:1 untuk teks biasa, 3:1 untuk teks besar dan batas kontrol interaktif) baik pada tema gelap utama maupun tema terang. Semua tombol, tab, daftar file, dan modal dapat dioperasikan sepenuhnya menggunakan papan ketik.
-- **Privasi Data:** Selaruang bekerja 100% luring (*offline*) di perangkat pengguna. Tidak ada pengiriman nama file, telemetri tersembunyi, atau riwayat penyimpanan ke server luar.
+- **Privasi Data:** LegaEuy bekerja 100% luring (*offline*) di perangkat pengguna. Tidak ada pengiriman nama file, telemetri tersembunyi, atau riwayat penyimpanan ke server luar.
 
 ## 9. Kriteria Kesiapan Rilis v1.0
 
