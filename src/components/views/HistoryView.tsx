@@ -28,7 +28,7 @@ export function HistoryView() {
           </p>
           <p className="view-toolbar__sub num-tabular">
             {state.history.length > 0
-              ? `${totalSucceeded} item diproses. Seluruh riwayat disimpan 100% luring di %LocalAppData%\\Selaruang.`
+              ? `${totalSucceeded} item diproses. Seluruh riwayat disimpan 100% luring di %LocalAppData%\\LegaEuy.`
               : "Riwayat pembersihan tersimpan luring di perangkat ini dan tidak pernah dikirim ke luar."}
           </p>
         </div>

@@ -6,9 +6,9 @@ import {
   DEFAULT_USER_SETTINGS,
   type ScanResultPayload,
 } from "../../ipc/types";
-import type { SelaruangIpcApi } from "../../state/appStore";
+import type { LegaEuyIpcApi } from "../../state/appStore";
 
-function createMockIpc(overrides?: Partial<SelaruangIpcApi>): SelaruangIpcApi {
+function createMockIpc(overrides?: Partial<LegaEuyIpcApi>): LegaEuyIpcApi {
   const noopUnlisten = () => Promise.resolve(() => {});
   return {
     getDrivesOverview: vi.fn().mockResolvedValue([

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 import { useAppStore } from "../../state/appStore";
 import { formatBytes, formatUnixTimestamp } from "../../utils/format";
-import { CloseIcon } from "../icons/SelaruangIcons";
+import { CloseIcon } from "../icons/LegaEuyIcons";
 import { SafetyBadge } from "../shared/SafetyBadge";
 
 export function SafetyPanel() {
@@ -34,7 +34,7 @@ export function SafetyPanel() {
 
   return (
     <aside
-      id="selaruang-safety-panel"
+      id="legaeuy-safety-panel"
       className={`safety-panel${state.isInspectorOpen ? " safety-panel--open" : ""}`}
       aria-label="Panel Penjelasan Keamanan"
     >
@@ -58,7 +58,7 @@ export function SafetyPanel() {
             </p>
             <p style={{ margin: 0 }}>
               Klik salah satu baris temuan atau gunakan tombol panah di daftar
-              tengah. Selaruang menjelaskan asal file, aplikasi pemiliknya, dan
+              tengah. LegaEuy menjelaskan asal file, aplikasi pemiliknya, dan
               dampak sebelum kamu menghapus apa pun.
             </p>
           </div>

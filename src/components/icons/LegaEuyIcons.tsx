@@ -6,9 +6,9 @@ interface IconProps {
 }
 
 /**
- * Selaruang identity mark: two layered tilted glass lenses (DESIGN.md Section 1).
+ * LegaEuy identity mark: two layered tilted glass lenses (DESIGN.md Section 1).
  */
-export function SelaruangLogoMark({ size = 28, className }: IconProps) {
+export function LegaEuyLogoMark({ size = 28, className }: IconProps) {
   return (
     <svg
       width={size}

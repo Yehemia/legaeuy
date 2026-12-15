@@ -8,7 +8,7 @@ use thiserror::Error;
 
 use crate::models::{CleanupHistoryEntry, UserSettings, MAX_HISTORY_ENTRIES};
 
-const APP_DATA_DIR_NAME: &str = "Selaruang";
+const APP_DATA_DIR_NAME: &str = "LegaEuy";
 const SETTINGS_FILE_NAME: &str = "settings.json";
 const HISTORY_FILE_NAME: &str = "history.json";
 
@@ -22,14 +22,14 @@ pub enum StoreError {
     Json(#[from] serde_json::Error),
 }
 
-/// Manages atomic JSON persistence for Selaruang settings and cleanup history.
+/// Manages atomic JSON persistence for LegaEuy settings and cleanup history.
 #[derive(Debug, Clone)]
 pub struct LocalStore {
     base_dir: PathBuf,
 }
 
 impl LocalStore {
-    /// Creates a store rooted at `%LocalAppData%\Selaruang`.
+    /// Creates a store rooted at `%LocalAppData%\LegaEuy`.
     pub fn from_system_default() -> Result<Self, StoreError> {
         let local_app_data = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)

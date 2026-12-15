@@ -7,9 +7,9 @@ import {
   JunkIcon,
   LargeAppsIcon,
   OverviewIcon,
-  SelaruangLogoMark,
+  LegaEuyLogoMark,
   SettingsIcon,
-} from "../icons/SelaruangIcons";
+} from "../icons/LegaEuyIcons";
 
 interface NavItemConfig {
   id: NavTab;
@@ -106,10 +106,10 @@ export function IconRail() {
   };
 
   return (
-    <nav className="icon-rail" aria-label="Navigasi utama Selaruang">
+    <nav className="icon-rail" aria-label="Navigasi utama LegaEuy">
       <div className="icon-rail__group">
-        <div className="icon-rail__brand" title="Selaruang">
-          <SelaruangLogoMark />
+        <div className="icon-rail__brand" title="LegaEuy">
+          <LegaEuyLogoMark />
         </div>
         {PRIMARY_NAV.map(renderButton)}
       </div>

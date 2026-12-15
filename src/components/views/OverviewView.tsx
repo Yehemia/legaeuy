@@ -34,7 +34,7 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
       {state.isLoadingInitial ? (
         <section className="surface-card" role="status">
           <p style={{ margin: 0 }}>
-            Memuat informasi drive dan pengaturan lokal Selaruang...
+            Memuat informasi drive dan pengaturan lokal LegaEuy...
           </p>
         </section>
       ) : null}

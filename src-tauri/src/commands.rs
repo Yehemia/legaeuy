@@ -264,7 +264,7 @@ pub fn get_cleanup_history(
     state.store.load_history().map_err(|err| err.to_string())
 }
 
-/// 8. Reads user settings from `%LocalAppData%\Selaruang\settings.json`.
+/// 8. Reads user settings from `%LocalAppData%\LegaEuy\settings.json`.
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> Result<UserSettings, String> {
     state.store.load_settings().map_err(|err| err.to_string())

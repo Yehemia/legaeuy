@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { useAppStore } from "../../state/appStore";
 import { formatBytes, formatDeleteModeLabel } from "../../utils/format";
-import { CloseIcon } from "../icons/SelaruangIcons";
+import { CloseIcon } from "../icons/LegaEuyIcons";
 
 export function CleanupReportModal() {
   const { state, dismissCleanupReport } = useAppStore();

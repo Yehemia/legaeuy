@@ -82,7 +82,7 @@ export function JunkView() {
 
       {hasBrowserCache ? (
         <div className="info-callout" role="note">
-          Selaruang hanya menyentuh folder cache murni pada daftar putih. Cookie,
+          LegaEuy hanya menyentuh folder cache murni pada daftar putih. Cookie,
           sandi tersimpan, dan sesi login tetap aman. Jika peramban masih
           terbuka, cache terkait dilewati otomatis.
         </div>

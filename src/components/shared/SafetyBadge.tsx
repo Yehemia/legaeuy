@@ -1,6 +1,6 @@
 import type { SafetyLevel } from "../../ipc/types";
 import { formatSafetyLabel } from "../../utils/format";
-import { SafetyStatusIcon } from "../icons/SelaruangIcons";
+import { SafetyStatusIcon } from "../icons/LegaEuyIcons";
 
 export interface SafetyBadgeProps {
   level: SafetyLevel;

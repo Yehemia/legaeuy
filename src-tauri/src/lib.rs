@@ -13,7 +13,7 @@ use storage::local_store::LocalStore;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let store = LocalStore::from_system_default()
-        .expect("Failed to locate Windows LOCALAPPDATA directory for Selaruang");
+        .expect("Failed to locate Windows LOCALAPPDATA directory for LegaEuy");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -30,5 +30,5 @@ pub fn run() {
             commands::update_settings,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Selaruang application");
+        .expect("error while running LegaEuy application");
 }

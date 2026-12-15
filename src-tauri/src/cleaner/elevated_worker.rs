@@ -163,7 +163,7 @@ pub fn validate_elevated_orphan_target(
     Ok(())
 }
 
-/// Writes a temporary manifest in `%LocalAppData%\Selaruang\` and invokes `ShellExecuteExW`
+/// Writes a temporary manifest in `%LocalAppData%\LegaEuy\` and invokes `ShellExecuteExW`
 /// with `lpVerb = "runas"` so Windows presents the standard UAC prompt on demand.
 pub fn invoke_elevated_permanent_delete(
     targets: &[ElevatedTarget],
@@ -171,7 +171,7 @@ pub fn invoke_elevated_permanent_delete(
     let store = LocalStore::from_system_default().map_err(|e| {
         (
             SkipReasonCode::PermissionDenied,
-            format!("Gagal membuka direktori data lokal Selaruang: {e}"),
+            format!("Gagal membuka direktori data lokal LegaEuy: {e}"),
         )
     })?;
 

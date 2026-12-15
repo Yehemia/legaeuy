@@ -1,16 +1,16 @@
 [package]
-name = "selaruang"
+name = "legaeuy"
 version = "0.1.0"
-description = "Selaruang - Aplikasi desktop pembersih penyimpanan Windows dengan konteks keamanan"
-authors = ["Selaruang"]
+description = "LegaEuy - Aplikasi desktop pembersih penyimpanan Windows dengan konteks keamanan"
+authors = ["LegaEuy"]
 edition = "2021"
 
 [lib]
-name = "selaruang_lib"
+name = "legaeuy_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "selaruang"
+name = "legaeuy"
 path = "src/main.rs"
 test = false
 

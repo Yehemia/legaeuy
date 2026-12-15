@@ -7,7 +7,7 @@ import React, {
   useReducer,
 } from "react";
 
-import { selaruangIpc } from "../ipc/client";
+import { legaeuyIpc } from "../ipc/client";
 import {
   DEFAULT_USER_SETTINGS,
   type CleanupHistoryEntry,
@@ -36,7 +36,7 @@ export type NavTab =
 
 export type ScanStatus = "idle" | "scanning" | "results" | "error";
 
-export type SelaruangIpcApi = typeof selaruangIpc;
+export type LegaEuyIpcApi = typeof legaeuyIpc;
 
 export interface CategorySelectionTotal {
   count: number;
@@ -611,7 +611,7 @@ function isTauriRuntimeAvailable(): boolean {
 
 export interface AppStoreProviderProps {
   children: React.ReactNode;
-  ipc?: SelaruangIpcApi;
+  ipc?: LegaEuyIpcApi;
   initialState?: Partial<AppState>;
 }
 
@@ -620,7 +620,7 @@ export function AppStoreProvider({
   ipc,
   initialState,
 }: AppStoreProviderProps) {
-  const api = ipc ?? selaruangIpc;
+  const api = ipc ?? legaeuyIpc;
   const hasCustomIpc = Boolean(ipc);
 
   const [state, dispatch] = useReducer(appReducer, {
@@ -760,7 +760,7 @@ export function AppStoreProvider({
             scanId: "offline-preview",
             targetPath: targetPath ?? "Scan Cepat",
             message:
-              "Mesin pemindai hanya aktif saat Selaruang dijalankan sebagai aplikasi desktop Windows.",
+              "Mesin pemindai hanya aktif saat LegaEuy dijalankan sebagai aplikasi desktop Windows.",
           },
         });
         return;

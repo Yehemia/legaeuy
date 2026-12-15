@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useAppStore } from "../../state/appStore";
 import { formatBytes, formatPercent } from "../../utils/format";
-import { CloseIcon } from "../icons/SelaruangIcons";
+import { CloseIcon } from "../icons/LegaEuyIcons";
 
 export interface ScanTargetDialogProps {
   isOpen: boolean;
@@ -55,7 +55,7 @@ export function ScanTargetDialog({
         const result = await open({
           directory: true,
           multiple: false,
-          title: "Pilih folder untuk dipindai Selaruang",
+          title: "Pilih folder untuk dipindai LegaEuy",
         });
         picked = typeof result === "string" ? result : null;
       }
@@ -66,7 +66,7 @@ export function ScanTargetDialog({
       }
     } catch {
       setPickerMessage(
-        "Dialog pemilih folder hanya tersedia saat Selaruang berjalan di aplikasi desktop Windows.",
+        "Dialog pemilih folder hanya tersedia saat LegaEuy berjalan di aplikasi desktop Windows.",
       );
     }
   };

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { useAppStore, type NavTab } from "../../state/appStore";
-import { CloseIcon, SearchIcon, ThemeModeIcon } from "../icons/SelaruangIcons";
+import { CloseIcon, SearchIcon, ThemeModeIcon } from "../icons/LegaEuyIcons";
 
 const TAB_TITLES: Record<NavTab, string> = {
   overview: "Ringkasan Penyimpanan",
@@ -55,7 +55,7 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
       const picked = await open({
         directory: true,
         multiple: false,
-        title: "Pilih folder untuk dipindai Selaruang",
+        title: "Pilih folder untuk dipindai LegaEuy",
       });
       if (typeof picked === "string" && picked.trim().length > 0) {
         await startScan("customFolder", picked);
@@ -69,7 +69,7 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
   return (
     <header className="top-header">
       <div className="top-header__titles">
-        <h1 className="top-header__brand">Selaruang</h1>
+        <h1 className="top-header__brand">LegaEuy</h1>
         <h2 className="top-header__view-title">
           {TAB_TITLES[state.activeTab]}
         </h2>
@@ -77,13 +77,13 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
 
       <div className="top-header__controls">
         <div className="search-field">
-          <label htmlFor="selaruang-search" className="sr-only">
+          <label htmlFor="legaeuy-search" className="sr-only">
             Cari nama file, folder, atau aplikasi (Ctrl+F)
           </label>
           <SearchIcon className="search-field__icon" />
           <input
             ref={searchInputRef}
-            id="selaruang-search"
+            id="legaeuy-search"
             type="search"
             className="search-field__input"
             placeholder="Cari file atau aplikasi (Ctrl+F)"
@@ -149,7 +149,7 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
           type="button"
           className="btn btn-secondary inspector-toggle-btn"
           aria-expanded={state.isInspectorOpen}
-          aria-controls="selaruang-safety-panel"
+          aria-controls="legaeuy-safety-panel"
           onClick={() => setInspectorOpen(!state.isInspectorOpen)}
         >
           Panel Keamanan

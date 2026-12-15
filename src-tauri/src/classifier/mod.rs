@@ -161,7 +161,7 @@ pub fn classify_item(
             safety_level: SafetyLevel::CheckFirst,
             explanation: SafetyExplanation {
                 headline: "Berkas hanya tersimpan di cloud OneDrive.".to_string(),
-                detail: "Berkas ini berstatus cloud-only dan tidak memakai ruang penuh di disk lokal. Selaruang melewatkan pembacaan isinya agar tidak memicu unduhan otomatis.".to_string(),
+                detail: "Berkas ini berstatus cloud-only dan tidak memakai ruang penuh di disk lokal. LegaEuy melewatkan pembacaan isinya agar tidak memicu unduhan otomatis.".to_string(),
                 owning_app_name: None,
                 owning_publisher: None,
                 rule_code: "SR-CLD-PLACEHOLDER".to_string(),
@@ -228,7 +228,7 @@ pub fn classify_item(
             safety_level: SafetyLevel::CheckFirst,
             explanation: SafetyExplanation {
                 headline: "Data aplikasi di dalam AppData perlu dicek dulu.".to_string(),
-                detail: "Folder di dalam AppData sering menyimpan database lokal, konfigurasi, atau sesi login aplikasi. Selaruang tidak menandainya aman dihapus secara otomatis.".to_string(),
+                detail: "Folder di dalam AppData sering menyimpan database lokal, konfigurasi, atau sesi login aplikasi. LegaEuy tidak menandainya aman dihapus secara otomatis.".to_string(),
                 owning_app_name: None,
                 owning_publisher: None,
                 rule_code: "SR-APP-APPDATA".to_string(),
@@ -280,7 +280,7 @@ pub fn classify_item(
                 safety_level: SafetyLevel::CheckFirst,
                 explanation: SafetyExplanation {
                     headline: "Salinan asli utama yang dipertahankan otomatis.".to_string(),
-                    detail: "Selaruang memilih berkas ini sebagai salinan asli untuk grup duplikat identik. Minimal satu salinan wajib dipertahankan agar datamu tidak hilang seluruhnya.".to_string(),
+                    detail: "LegaEuy memilih berkas ini sebagai salinan asli untuk grup duplikat identik. Minimal satu salinan wajib dipertahankan agar datamu tidak hilang seluruhnya.".to_string(),
                     owning_app_name: None,
                     owning_publisher: None,
                     rule_code: "SR-DUP-ORIGINAL".to_string(),

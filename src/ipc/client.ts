@@ -24,7 +24,7 @@ export const IPC_EVENTS = {
   CLEANUP_PROGRESS: "cleanup://progress",
 } as const;
 
-export const selaruangIpc = {
+export const legaeuyIpc = {
   getDrivesOverview(): Promise<DriveInfo[]> {
     return invoke<DriveInfo[]>("get_drives_overview");
   },

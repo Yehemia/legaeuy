@@ -118,7 +118,7 @@ where
     for item in &resolved_items {
         if item.safety_level == SafetyLevel::Locked {
             return Err(format!(
-                "Item '{}' berstatus Dikunci ({}) dan tidak boleh dihapus oleh Selaruang.",
+                "Item '{}' berstatus Dikunci ({}) dan tidak boleh dihapus oleh LegaEuy.",
                 item.display_name, item.explanation.rule_code
             ));
         }

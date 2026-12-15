@@ -20,10 +20,10 @@ describe("Fase 0 IPC contract and app shell baseline", () => {
     expect(IPC_EVENTS.CLEANUP_PROGRESS).toBe("cleanup://progress");
   });
 
-  it("renders initial Selaruang root component", () => {
+  it("renders initial LegaEuy root component", () => {
     render(<App />);
     expect(
-      screen.getByRole("heading", { name: "Selaruang" }),
+      screen.getByRole("heading", { name: "LegaEuy" }),
     ).toBeInTheDocument();
   });
 });
