@@ -379,6 +379,38 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
         name: /presentasi \(1\)\.pdf dipertahankan sebagai salinan asli/i,
       }),
     ).toBeDisabled();
+
+    // Unlocking the original lets the user select every copy and warns in confirm modal
+    fireEvent.click(
+      screen.getByRole("button", { name: "Buka kunci salinan asli" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pilih semua salinan" }),
+    );
+    expect(
+      screen.getByRole("checkbox", {
+        name: /Pilih salinan asli presentasi \(1\)\.pdf/i,
+      }),
+    ).toBeChecked();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pindah ke Recycle Bin" }),
+    );
+    expect(
+      screen.getByText(/Hapus Penuh Grup Duplikat:/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pindahkan ke Recycle Bin" }),
+    );
+    await waitFor(() => {
+      expect(ipc.executeCleanup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowDeleteAllDuplicateGroupIds: ["dup-grp-1"],
+          selectedItemIds: expect.arrayContaining(["dup-orig", "dup-copy"]),
+        }),
+      );
+    });
   });
 
   it("shows cross-category permanent modal with UAC notice and renders partial skip report", async () => {

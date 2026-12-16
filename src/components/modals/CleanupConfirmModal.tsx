@@ -112,6 +112,14 @@ export function CleanupConfirmModal() {
             </div>
           )}
 
+          {selectionSummary.fullDeleteDuplicateGroupCount > 0 ? (
+            <div className="modal-alert modal-alert--warning" role="alert">
+              <strong>Hapus Penuh Grup Duplikat:</strong> Seluruh salinan pada{" "}
+              {selectionSummary.fullDeleteDuplicateGroupCount} grup duplikat
+              ikut dipilih untuk dihapus tanpa menyisakan salinan asli.
+            </div>
+          ) : null}
+
           {selectionSummary.requiresAdmin ? (
             <div className="safety-panel__notice" role="note">
               Daftar ini mencakup folder sisa di lokasi terlindungi (seperti

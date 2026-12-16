@@ -198,6 +198,29 @@ describe("appStore reducer and safety invariants", () => {
     expect(state.selectedIds).not.toContain("dup-2");
     expect(canSelectItem(state, "dup-2")).toBe(false);
     expect(canSelectItem(state, "dup-1")).toBe(true);
+
+    // Explicitly unlocking the original allows selecting 100% of the group
+    state = appReducer(state, {
+      type: "TOGGLE_ALLOW_DELETE_ALL_DUPLICATES",
+      groupId: "grp-1",
+    });
+    expect(canSelectItem(state, "dup-2")).toBe(true);
+
+    state = appReducer(state, {
+      type: "SELECT_ALL_IN_DUPLICATE_GROUP",
+      groupId: "grp-1",
+    });
+    expect(state.selectedIds).toContain("dup-1");
+    expect(state.selectedIds).toContain("dup-2");
+    expect(computeSelectionSummary(state).fullDeleteDuplicateGroupCount).toBe(1);
+
+    // Re-locking immediately unchecks the kept original copy
+    state = appReducer(state, {
+      type: "TOGGLE_ALLOW_DELETE_ALL_DUPLICATES",
+      groupId: "grp-1",
+    });
+    expect(state.selectedIds).not.toContain("dup-2");
+    expect(computeSelectionSummary(state).fullDeleteDuplicateGroupCount).toBe(0);
   });
 
   it("computes cross-category totals and requiresAdmin flag accurately", () => {

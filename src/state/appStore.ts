@@ -48,6 +48,7 @@ export interface SelectionSummary {
   totalBytes: number;
   byCategory: Record<FindingCategory, CategorySelectionTotal>;
   requiresAdmin: boolean;
+  fullDeleteDuplicateGroupCount: number;
   selectedItems: ScanItem[];
 }
 
@@ -70,6 +71,7 @@ export interface AppState {
   focusedItemId: string | null;
   selectedIds: string[];
   duplicateKeepOverrides: Record<string, string>;
+  allowDeleteAllDuplicateGroupIds: string[];
   pendingCleanupMode: DeleteMode | null;
   isCleaning: boolean;
   cleanupProgress: CleanupProgressEvent | null;
@@ -107,6 +109,8 @@ type AppAction =
   | { type: "CLEAR_CATEGORY_SELECTION"; category: FindingCategory }
   | { type: "SELECT_ALL_EXTRA_DUPLICATES" }
   | { type: "SET_DUPLICATE_KEPT"; groupId: string; keptItemId: string }
+  | { type: "TOGGLE_ALLOW_DELETE_ALL_DUPLICATES"; groupId: string }
+  | { type: "SELECT_ALL_IN_DUPLICATE_GROUP"; groupId: string }
   | { type: "OPEN_CLEANUP_CONFIRM"; mode: DeleteMode | null }
   | { type: "CLEANUP_STARTED" }
   | { type: "CLEANUP_PROGRESS"; payload: CleanupProgressEvent }
@@ -137,6 +141,7 @@ export const INITIAL_APP_STATE: AppState = {
   focusedItemId: null,
   selectedIds: [],
   duplicateKeepOverrides: {},
+  allowDeleteAllDuplicateGroupIds: [],
   pendingCleanupMode: null,
   isCleaning: false,
   cleanupProgress: null,
@@ -200,6 +205,10 @@ export function canSelectItem(state: AppState, itemId: string): boolean {
     return true;
   }
 
+  if (state.allowDeleteAllDuplicateGroupIds.includes(group.groupId)) {
+    return true;
+  }
+
   const keptId = getEffectiveKeptItemId(group, state.duplicateKeepOverrides);
   if (itemId === keptId) {
     return false;
@@ -241,11 +250,25 @@ export function computeSelectionSummary(state: AppState): SelectionSummary {
     selectedItems.push(item);
   }
 
+  const selectedSet = new Set(selectedItems.map((i) => i.id));
+  let fullDeleteDuplicateGroupCount = 0;
+  if (state.scanResult) {
+    for (const group of state.scanResult.duplicateGroups) {
+      if (
+        group.members.length > 0 &&
+        group.members.every((member) => selectedSet.has(member.id))
+      ) {
+        fullDeleteDuplicateGroupCount += 1;
+      }
+    }
+  }
+
   return {
     totalCount,
     totalBytes,
     byCategory,
     requiresAdmin,
+    fullDeleteDuplicateGroupCount,
     selectedItems,
   };
 }
@@ -383,6 +406,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         scanResult: action.payload,
         selectedIds: initialSelected,
         duplicateKeepOverrides: {},
+        allowDeleteAllDuplicateGroupIds: [],
         focusedItemId: firstItem?.id ?? null,
       };
     }
@@ -496,6 +520,70 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
+    case "TOGGLE_ALLOW_DELETE_ALL_DUPLICATES": {
+      if (!state.scanResult) {
+        return state;
+      }
+      const group = state.scanResult.duplicateGroups.find(
+        (g) => g.groupId === action.groupId,
+      );
+      if (!group) {
+        return state;
+      }
+      const currentlyAllowed = state.allowDeleteAllDuplicateGroupIds.includes(
+        action.groupId,
+      );
+      if (currentlyAllowed) {
+        const keptId = getEffectiveKeptItemId(
+          group,
+          state.duplicateKeepOverrides,
+        );
+        return {
+          ...state,
+          allowDeleteAllDuplicateGroupIds:
+            state.allowDeleteAllDuplicateGroupIds.filter(
+              (id) => id !== action.groupId,
+            ),
+          selectedIds: state.selectedIds.filter((id) => id !== keptId),
+        };
+      }
+      return {
+        ...state,
+        allowDeleteAllDuplicateGroupIds: [
+          ...state.allowDeleteAllDuplicateGroupIds,
+          action.groupId,
+        ],
+      };
+    }
+
+    case "SELECT_ALL_IN_DUPLICATE_GROUP": {
+      if (!state.scanResult) {
+        return state;
+      }
+      const group = state.scanResult.duplicateGroups.find(
+        (g) => g.groupId === action.groupId,
+      );
+      if (!group) {
+        return state;
+      }
+      const nextAllowed = state.allowDeleteAllDuplicateGroupIds.includes(
+        action.groupId,
+      )
+        ? state.allowDeleteAllDuplicateGroupIds
+        : [...state.allowDeleteAllDuplicateGroupIds, action.groupId];
+      const nextSelected = new Set(state.selectedIds);
+      for (const member of group.members) {
+        if (member.safetyLevel !== "locked") {
+          nextSelected.add(member.id);
+        }
+      }
+      return {
+        ...state,
+        allowDeleteAllDuplicateGroupIds: nextAllowed,
+        selectedIds: Array.from(nextSelected),
+      };
+    }
+
     case "OPEN_CLEANUP_CONFIRM":
       return {
         ...state,
@@ -540,6 +628,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ? state.focusedItemId
           : null;
 
+      const remainingGroupIds = new Set(
+        (nextScanResult?.duplicateGroups ?? []).map((g) => g.groupId),
+      );
+
       return {
         ...state,
         isCleaning: false,
@@ -551,6 +643,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         selectedIds: state.selectedIds.filter(
           (id) => !deletedIds.has(id) && remainingIds.has(id),
         ),
+        allowDeleteAllDuplicateGroupIds:
+          state.allowDeleteAllDuplicateGroupIds.filter((gid) =>
+            remainingGroupIds.has(gid),
+          ),
         focusedItemId: nextFocusedId,
       };
     }
@@ -588,6 +684,8 @@ export interface AppStoreContextValue {
   clearCategorySelection: (category: FindingCategory) => void;
   selectAllExtraDuplicates: () => void;
   setDuplicateKeptItem: (groupId: string, keptItemId: string) => void;
+  toggleAllowDeleteAllDuplicates: (groupId: string) => void;
+  selectAllInDuplicateGroup: (groupId: string) => void;
   startScan: (mode: ScanMode, targetPath?: string) => Promise<void>;
   cancelActiveScan: () => Promise<void>;
   openCleanupConfirm: (mode: DeleteMode | null) => void;
@@ -751,6 +849,14 @@ export function AppStoreProvider({
     [],
   );
 
+  const toggleAllowDeleteAllDuplicates = useCallback((groupId: string) => {
+    dispatch({ type: "TOGGLE_ALLOW_DELETE_ALL_DUPLICATES", groupId });
+  }, []);
+
+  const selectAllInDuplicateGroup = useCallback((groupId: string) => {
+    dispatch({ type: "SELECT_ALL_IN_DUPLICATE_GROUP", groupId });
+  }, []);
+
   const startScan = useCallback(
     async (mode: ScanMode, targetPath?: string) => {
       if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
@@ -837,6 +943,10 @@ export function AppStoreProvider({
             Object.keys(state.duplicateKeepOverrides).length > 0
               ? state.duplicateKeepOverrides
               : undefined,
+          allowDeleteAllDuplicateGroupIds:
+            state.allowDeleteAllDuplicateGroupIds.length > 0
+              ? state.allowDeleteAllDuplicateGroupIds
+              : undefined,
         });
         dispatch({ type: "CLEANUP_COMPLETED", result, attemptedIds });
 
@@ -857,7 +967,13 @@ export function AppStoreProvider({
         });
       }
     },
-    [api, state.duplicateKeepOverrides, state.scanResult?.scanId, state.selectedIds],
+    [
+      api,
+      state.allowDeleteAllDuplicateGroupIds,
+      state.duplicateKeepOverrides,
+      state.scanResult?.scanId,
+      state.selectedIds,
+    ],
   );
 
   const dismissCleanupReport = useCallback(() => {
@@ -930,6 +1046,8 @@ export function AppStoreProvider({
       clearCategorySelection,
       selectAllExtraDuplicates,
       setDuplicateKeptItem,
+      toggleAllowDeleteAllDuplicates,
+      selectAllInDuplicateGroup,
       startScan,
       cancelActiveScan,
       openCleanupConfirm,
@@ -955,6 +1073,8 @@ export function AppStoreProvider({
       clearCategorySelection,
       selectAllExtraDuplicates,
       setDuplicateKeptItem,
+      toggleAllowDeleteAllDuplicates,
+      selectAllInDuplicateGroup,
       startScan,
       cancelActiveScan,
       openCleanupConfirm,

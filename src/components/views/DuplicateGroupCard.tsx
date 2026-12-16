@@ -14,10 +14,21 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
     toggleSelectItem,
     isItemSelectable,
     setDuplicateKeptItem,
+    toggleAllowDeleteAllDuplicates,
+    selectAllInDuplicateGroup,
   } = useAppStore();
 
   const keptId = getEffectiveKeptItemId(group, state.duplicateKeepOverrides);
   const shortHash = group.contentHash.slice(0, 12);
+  const allowDeleteAll = state.allowDeleteAllDuplicateGroupIds.includes(
+    group.groupId,
+  );
+  const allMembersSelected =
+    group.members.length > 0 &&
+    group.members.every((member) => state.selectedIds.includes(member.id));
+  const displayedReclaimBytes = allowDeleteAll
+    ? group.fileSizeBytes * group.members.length
+    : group.reclaimableBytes;
 
   return (
     <section
@@ -38,10 +49,40 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
             <span className="mono-path">{shortHash}</span>
           </p>
         </div>
-        <span className="dup-group-card__reclaim num-tabular">
-          Hemat hingga {formatBytes(group.reclaimableBytes)}
-        </span>
+        <div className="dup-group-card__header-actions">
+          <span className="dup-group-card__reclaim num-tabular">
+            Hemat hingga {formatBytes(displayedReclaimBytes)}
+          </span>
+          <div className="dup-member-actions">
+            <button
+              type="button"
+              className={`btn btn-sm ${allowDeleteAll ? "btn-secondary" : "btn-ghost"}`}
+              aria-pressed={allowDeleteAll}
+              onClick={() => toggleAllowDeleteAllDuplicates(group.groupId)}
+            >
+              {allowDeleteAll
+                ? "Kunci lagi salinan asli"
+                : "Buka kunci salinan asli"}
+            </button>
+            {allowDeleteAll && !allMembersSelected ? (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => selectAllInDuplicateGroup(group.groupId)}
+              >
+                Pilih semua salinan
+              </button>
+            ) : null}
+          </div>
+        </div>
       </div>
+
+      {allowDeleteAll ? (
+        <div className="dup-group-card__warning" role="note">
+          Kunci salinan asli terbuka untuk grup ini. Kamu bisa ikut mencentang
+          file asli jika memang sudah tidak membutuhkannya lagi.
+        </div>
+      ) : null}
 
       <ul className="finding-list">
         {group.members.map((member) => {
@@ -49,6 +90,7 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
           const isFocused = state.focusedItemId === member.id;
           const isSelected = state.selectedIds.includes(member.id);
           const selectable = isSelected || isItemSelectable(member.id);
+          const checkboxDisabled = (!allowDeleteAll && isKept) || !selectable;
 
           return (
             <li
@@ -59,12 +101,14 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
                 type="checkbox"
                 className="sr-checkbox"
                 aria-label={
-                  isKept
+                  isKept && !allowDeleteAll
                     ? `${member.displayName} dipertahankan sebagai salinan asli`
-                    : `Pilih salinan ${member.displayName}`
+                    : isKept
+                      ? `Pilih salinan asli ${member.displayName}`
+                      : `Pilih salinan ${member.displayName}`
                 }
                 checked={isSelected}
-                disabled={isKept || !selectable}
+                disabled={checkboxDisabled}
                 onChange={() => toggleSelectItem(member.id)}
               />
 
@@ -81,7 +125,17 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
               </button>
 
               {isKept ? (
-                <span className="kept-pill">Disimpan (Asli)</span>
+                <span
+                  className={
+                    allowDeleteAll
+                      ? "kept-pill kept-pill--unlocked"
+                      : "kept-pill"
+                  }
+                >
+                  {allowDeleteAll
+                    ? "Salinan Asli (Bisa Dihapus)"
+                    : "Disimpan (Asli)"}
+                </span>
               ) : (
                 <div className="dup-member-actions">
                   {member.safetyLevel !== "safeToDelete" ? (

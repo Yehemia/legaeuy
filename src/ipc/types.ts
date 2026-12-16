@@ -86,6 +86,7 @@ export interface DeleteRequest {
   mode: DeleteMode;
   selectedItemIds: string[];
   duplicateKeepOverrides?: Record<string, string>;
+  allowDeleteAllDuplicateGroupIds?: string[];
 }
 
 export interface SkippedCleanupItem {

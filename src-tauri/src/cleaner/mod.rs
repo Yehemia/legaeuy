@@ -131,8 +131,14 @@ where
     }
 
     // -------------------------------------------------------------------------
-    // Gate 3: Never allow 100% of any duplicate group to be deleted.
+    // Gate 3: By default never allow 100% of a duplicate group to be deleted,
+    // unless the user explicitly opted in for that specific groupId.
     // -------------------------------------------------------------------------
+    let allowed_full_groups: HashSet<&str> = request
+        .allow_delete_all_duplicate_group_ids
+        .iter()
+        .map(String::as_str)
+        .collect();
     let mut selected_per_group: HashMap<&str, usize> = HashMap::new();
     for item in &resolved_items {
         if let Some(group_id) = session.item_to_duplicate_group.get(&item.id) {
@@ -141,9 +147,11 @@ where
     }
     for (group_id, selected_count) in selected_per_group {
         if let Some(all_members) = session.duplicate_group_members.get(group_id) {
-            if all_members.is_empty() || selected_count >= all_members.len() {
+            if all_members.is_empty()
+                || (selected_count >= all_members.len() && !allowed_full_groups.contains(group_id))
+            {
                 return Err(
-                    "Penghapusan ditolak: minimal satu salinan asli pada setiap grup duplikat wajib dipertahankan."
+                    "Penghapusan ditolak: minimal satu salinan asli pada setiap grup duplikat wajib dipertahankan, kecuali kamu secara khusus membuka kunci hapus penuh untuk grup tersebut."
                         .to_string(),
                 );
             }

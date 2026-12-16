@@ -237,6 +237,7 @@ fn gate_1_rejects_mismatched_scan_id_and_unknown_item_id() {
         mode: DeleteMode::RecycleBin,
         selected_item_ids: vec!["junk-chrome".to_string()],
         duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
     };
     assert!(execute_guarded_cleanup(&wrong_scan, &session, &env, &running, &backend, |_| {}).is_err());
 
@@ -245,6 +246,7 @@ fn gate_1_rejects_mismatched_scan_id_and_unknown_item_id() {
         mode: DeleteMode::RecycleBin,
         selected_item_ids: vec!["not-in-cache".to_string()],
         duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
     };
     assert!(execute_guarded_cleanup(&forged_id, &session, &env, &running, &backend, |_| {}).is_err());
     assert!(backend.recycled.lock().expect("lock").is_empty());
@@ -263,6 +265,7 @@ fn gate_2_hard_rejects_locked_item_and_system_path() {
         mode: DeleteMode::RecycleBin,
         selected_item_ids: vec!["junk-chrome".to_string(), "locked-app".to_string()],
         duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
     };
     assert!(execute_guarded_cleanup(&req_locked, &session, &env, &running, &backend, |_| {}).is_err());
 
@@ -271,6 +274,7 @@ fn gate_2_hard_rejects_locked_item_and_system_path() {
         mode: DeleteMode::Permanent,
         selected_item_ids: vec!["forged-sys".to_string()],
         duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
     };
     assert!(execute_guarded_cleanup(&req_sys, &session, &env, &running, &backend, |_| {}).is_err());
     assert!(backend.recycled.lock().expect("lock").is_empty());
@@ -285,21 +289,39 @@ fn gate_3_rejects_deleting_100_percent_of_duplicate_group() {
     let backend = MockDeleteBackend::default();
     let running = HashSet::new();
 
-    // Selecting ALL members of grp-1 must be rejected hard.
+    // Selecting ALL members of grp-1 without explicit opt-in must be rejected hard.
     let req_all = DeleteRequest {
         scan_id: "scan-abc".to_string(),
         mode: DeleteMode::RecycleBin,
         selected_item_ids: vec!["dup-1".to_string(), "dup-2".to_string()],
         duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
     };
     assert!(execute_guarded_cleanup(&req_all, &session, &env, &running, &backend, |_| {}).is_err());
 
-    // Selecting only 1 member leaves 1 original safe and succeeds.
+    // Selecting ALL members of grp-1 with explicit opt-in for that groupId succeeds.
+    let req_all_opted_in = DeleteRequest {
+        scan_id: "scan-abc".to_string(),
+        mode: DeleteMode::RecycleBin,
+        selected_item_ids: vec!["dup-1".to_string(), "dup-2".to_string()],
+        duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: vec!["grp-1".to_string()],
+    };
+    let full_outcome =
+        execute_guarded_cleanup(&req_all_opted_in, &session, &env, &running, &backend, |_| {})
+            .expect("explicit opt-in allows deleting all copies");
+    assert_eq!(full_outcome.batch_result.succeeded_count, 2);
+    assert_eq!(full_outcome.batch_result.reclaimed_bytes, 200_000);
+    assert!(full_outcome.succeeded_ids.contains("dup-1"));
+    assert!(full_outcome.succeeded_ids.contains("dup-2"));
+
+    // Selecting only 1 member leaves 1 original safe and succeeds without opt-in.
     let req_one = DeleteRequest {
         scan_id: "scan-abc".to_string(),
         mode: DeleteMode::RecycleBin,
         selected_item_ids: vec!["dup-2".to_string()],
         duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
     };
     let outcome =
         execute_guarded_cleanup(&req_one, &session, &env, &running, &backend, |_| {}).expect("ok");
@@ -335,6 +357,7 @@ fn gate_4_skips_running_browser_cache_and_batches_elevated_uac_cancel() {
             "orphan-pf".to_string(),
         ],
         duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
     };
 
     let mut progress_count = 0usize;

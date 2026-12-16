@@ -149,6 +149,8 @@ pub struct DeleteRequest {
     pub selected_item_ids: Vec<String>,
     #[serde(default)]
     pub duplicate_keep_overrides: Option<HashMap<String, String>>,
+    #[serde(default)]
+    pub allow_delete_all_duplicate_group_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
