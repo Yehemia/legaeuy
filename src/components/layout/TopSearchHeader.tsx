@@ -87,91 +87,97 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
       </div>
 
       <div className="top-header__controls">
-        <div className="search-field">
-          <label htmlFor="legaeuy-search" className="sr-only">
-            Cari nama file, folder, atau aplikasi (Ctrl+F)
-          </label>
-          <SearchIcon className="search-field__icon" />
-          <input
-            ref={searchInputRef}
-            id="legaeuy-search"
-            type="search"
-            className="search-field__input"
-            placeholder="Cari file atau aplikasi (Ctrl+F)"
-            value={state.searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-          />
-          {!state.searchQuery ? (
-            <kbd className="search-field__kbd" aria-hidden="true">
-              Ctrl+F
-            </kbd>
-          ) : (
+        <div className="top-header__actions">
+          <div className="search-field">
+            <label htmlFor="legaeuy-search" className="sr-only">
+              Cari nama file, folder, atau aplikasi (Ctrl+F)
+            </label>
+            <SearchIcon className="search-field__icon" />
+            <input
+              ref={searchInputRef}
+              id="legaeuy-search"
+              type="search"
+              className={`search-field__input${state.searchQuery ? " search-field__input--has-value" : ""}`}
+              placeholder="Cari file atau aplikasi"
+              value={state.searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+            {!state.searchQuery ? (
+              <kbd className="search-field__kbd" aria-hidden="true">
+                Ctrl+F
+              </kbd>
+            ) : (
+              <button
+                type="button"
+                className="search-field__clear"
+                aria-label="Hapus kata kunci pencarian"
+                onClick={() => setSearchQuery("")}
+              >
+                <CloseIcon size={14} />
+              </button>
+            )}
+          </div>
+
+          {isScanning ? (
             <button
               type="button"
-              className="search-field__clear"
-              aria-label="Hapus kata kunci pencarian"
-              onClick={() => setSearchQuery("")}
+              className="btn btn-danger"
+              onClick={() => void cancelActiveScan()}
             >
-              <CloseIcon size={14} />
+              Batalkan Scan
             </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void startScan("quick")}
+              >
+                Jalankan Scan Cepat
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void handlePickFolderFallback()}
+              >
+                Pilih Drive / Folder
+              </button>
+            </>
           )}
         </div>
 
-        {isScanning ? (
+        <div className="top-header__utilities">
           <button
             type="button"
-            className="btn btn-danger"
-            onClick={() => void cancelActiveScan()}
+            className="btn btn-ghost btn-icon"
+            aria-label={
+              isDark
+                ? "Ganti ke tema Warm Paper Light"
+                : "Ganti ke tema Mineral Studio Dark"
+            }
+            title={isDark ? "Warm Paper Light" : "Mineral Studio Dark"}
+            onClick={() =>
+              void updateTheme(isDark ? "cleanAiryLight" : "darkLiquidGlass")
+            }
           >
-            Batalkan Scan
+            <ThemeModeIcon isDark={isDark} />
           </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void startScan("quick")}
-            >
-              Jalankan Scan Cepat
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void handlePickFolderFallback()}
-            >
-              Pilih Drive / Folder
-            </button>
-          </>
-        )}
 
-        <button
-          type="button"
-          className="btn btn-ghost btn-icon"
-          aria-label={
-            isDark
-              ? "Ganti ke tema Warm Paper Light"
-              : "Ganti ke tema Mineral Studio Dark"
-          }
-          title={isDark ? "Warm Paper Light" : "Mineral Studio Dark"}
-          onClick={() =>
-            void updateTheme(isDark ? "cleanAiryLight" : "darkLiquidGlass")
-          }
-        >
-          <ThemeModeIcon isDark={isDark} />
-        </button>
-
-        <button
-          type="button"
-          className="btn btn-secondary inspector-toggle-btn"
-          aria-expanded={state.isInspectorOpen}
-          aria-controls="legaeuy-safety-panel"
-          onClick={() => setInspectorOpen(!state.isInspectorOpen)}
-        >
-          Panel Keamanan
-          {selectionSummary.totalCount > 0 ? (
-            <span className="num-tabular">({selectionSummary.totalCount})</span>
-          ) : null}
-        </button>
+          <button
+            type="button"
+            className="btn btn-secondary inspector-toggle-btn"
+            aria-expanded={state.isInspectorOpen}
+            aria-controls="legaeuy-safety-panel"
+            onClick={() => setInspectorOpen(!state.isInspectorOpen)}
+          >
+            Panel Keamanan
+            {selectionSummary.totalCount > 0 ? (
+              <span className="num-tabular">
+                ({selectionSummary.totalCount})
+              </span>
+            ) : null}
+          </button>
+        </div>
       </div>
     </header>
   );

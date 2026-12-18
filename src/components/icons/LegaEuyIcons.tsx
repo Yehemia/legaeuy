@@ -416,3 +416,42 @@ export function ThemeModeIcon({
     </svg>
   );
 }
+
+export function SidebarToggleIcon({
+  expanded,
+  size = 18,
+  className,
+}: IconProps & { expanded: boolean }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 18 18"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <rect
+        x="2.2"
+        y="2.8"
+        width="13.6"
+        height="12.4"
+        rx="2"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M6.6 2.8V15.2"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d={expanded ? "M12.2 6.8L9.6 9L12.2 11.2" : "M10 6.8L12.6 9L10 11.2"}
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

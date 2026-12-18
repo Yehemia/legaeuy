@@ -66,6 +66,7 @@ Palet diperluas secara terarah: dasar netral mineral/kertas hangat, aksen utama 
 | Teks Redup (`--text-muted`) | `#525C58` | Di atas `#F8F6F1` | `6.57:1` (Lolos AA 4.5:1) |
 | Cekungan Mekanis (`--bg-well`) | `#E6E1D8` | Teks Redup `#47504C` | `6.40:1` (Lolos AA 4.5:1) |
 | Aksi Utama Botanical Jade (`--accent-primary`) | `#0D7A68` | Teks Tombol `#FFFFFF` | `5.25:1` (Lolos AA 4.5:1) |
+| Teks Aksen di Latar Lembut (`--accent-subtle-text`) | `#09584B` | Di atas `--accent-subtle` (`#D4DED7` / `#DCE7E1` / `#E2EFED`) | `6.11:1` / `6.59:1` / `7.09:1` (Lolos AA 4.5:1) |
 | Lencana `Aman Dihapus` | Teks `#0B5D4E` | Latar `#E3F5F0` | `6.91:1` (Lolos AA 4.5:1) |
 | Lencana `Cek Dulu` | Teks `#854D0E` | Latar `#FEF3C7` | `6.15:1` (Lolos AA 4.5:1) |
 | Lencana `Dikunci` | Teks `#9F1239` | Latar `#FFE4E6` | `6.68:1` (Lolos AA 4.5:1) |
@@ -84,8 +85,8 @@ Palet diperluas secara terarah: dasar netral mineral/kertas hangat, aksen utama 
 
 Jendela desktop Windows memiliki ukuran minimum `560 x 480 px` agar mendukung *Maximize*, *Restore Down*, dan *Windows Snap* setengah layar secara mulus:
 
-1. **Tahap 1, Layar Penuh / Lebar (`>= 1440px`):** Sidebar kiri melebar (`208px`) menampilkan ikon + label lengkap + angka temuan, area kerja tengah fleksibel, dan Panel Dossier Keamanan kanan (`368px`).
-2. **Tahap 2, Desktop Standar (`1100px` s.d. `1439px`):** Rail ikon kompak (`68px`) + ruang kerja tengah fleksibel + Panel Dossier Keamanan kanan (`344px`). Header atas tampil rapi dalam satu baris.
+1. **Tahap 1, Layar Penuh / Lebar (`>= 1440px`):** Rail navigasi kiri ringkas (`68px`) yang dapat dilebarkan/diciutkan langsung oleh pengguna (`232px` via tombol pengubah sidebar) menampilkan ikon + label lengkap + angka temuan, area kerja tengah fleksibel, dan Panel Dossier Keamanan kanan (`368px`).
+2. **Tahap 2, Desktop Standar (`1100px` s.d. `1439px`):** Rail ikon kompak (`68px`, juga mendukung mode lebar `232px`) + ruang kerja tengah fleksibel + Panel Dossier Keamanan kanan (`344px`). Header atas tampil rapi dalam satu baris.
 3. **Tahap 3, Windows Snap Setengah Layar (`720px` s.d. `1099px`):** Rail ikon kiri (`64px`) + ruang kerja tengah penuh; Panel Keamanan berubah menjadi laci geser kanan (*slide-over drawer*), didampingi *Compact Cleanup Bar* di tepi bawah layar ketika ada item terpilih agar eksekusi ke Recycle Bin tetap satu klik.
 4. **Tahap 4, Jendela Mini & Zoom 200% (`< 720px`):** Navigasi berpindah ke bilah bawah, kontrol header tersusun rapi tanpa *horizontal overflow*, dan daftar file memakai CSS `@container` untuk melipat kolom tabel secara otomatis.
 5. **Tinggi Fleksibel Tanpa Double Scrollbar:** Halaman daftar (`File Sampah`, `File Besar & Aplikasi`) mengisi tinggi viewport secara fleksibel (`flex: 1; min-height: 0`) sehingga hanya ada satu area gulir vertikal.

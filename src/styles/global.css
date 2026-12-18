@@ -176,7 +176,13 @@ input:disabled,
 }
 
 .btn:disabled {
-  opacity: 0.46;
+  opacity: 0.62;
+}
+
+.btn-danger-outline:disabled {
+  opacity: 0.72;
+  background-color: var(--bg-well);
+  border-color: var(--border-control);
 }
 
 .btn-block {

@@ -9,6 +9,7 @@ import {
   OverviewIcon,
   LegaEuyLogoMark,
   SettingsIcon,
+  SidebarToggleIcon,
 } from "../icons/LegaEuyIcons";
 
 interface NavItemConfig {
@@ -61,7 +62,7 @@ const UTILITY_NAV: NavItemConfig[] = [
 ];
 
 export function IconRail() {
-  const { state, setActiveTab } = useAppStore();
+  const { state, setActiveTab, toggleSidebarExpanded } = useAppStore();
 
   const getBadgeCount = (tab: NavTab): number => {
     if (!state.scanResult) {
@@ -110,6 +111,10 @@ export function IconRail() {
     );
   };
 
+  const toggleLabel = state.isSidebarExpanded
+    ? "Ciutkan sidebar navigasi"
+    : "Lebarkan sidebar navigasi";
+
   return (
     <nav className="icon-rail" aria-label="Navigasi utama LegaEuy">
       <div className="icon-rail__group">
@@ -122,7 +127,22 @@ export function IconRail() {
         {PRIMARY_NAV.map(renderButton)}
       </div>
 
-      <div className="icon-rail__group">{UTILITY_NAV.map(renderButton)}</div>
+      <div className="icon-rail__group">
+        {UTILITY_NAV.map(renderButton)}
+        <button
+          type="button"
+          className="rail-expand-btn"
+          aria-expanded={state.isSidebarExpanded}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={toggleSidebarExpanded}
+        >
+          <SidebarToggleIcon expanded={state.isSidebarExpanded} />
+          <span className="rail-btn__full-label" aria-hidden="true">
+            Ciutkan menu
+          </span>
+        </button>
+      </div>
     </nav>
   );
 }

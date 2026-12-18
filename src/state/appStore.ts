@@ -56,6 +56,7 @@ export interface AppState {
   activeTab: NavTab;
   searchQuery: string;
   isInspectorOpen: boolean;
+  isSidebarExpanded: boolean;
   isLoadingInitial: boolean;
   initialError: string | null;
   drives: DriveInfo[];
@@ -83,6 +84,7 @@ type AppAction =
   | { type: "SET_TAB"; tab: NavTab }
   | { type: "SET_SEARCH"; query: string }
   | { type: "SET_INSPECTOR_OPEN"; open: boolean }
+  | { type: "TOGGLE_SIDEBAR_EXPANDED" }
   | {
       type: "INIT_LOADED";
       drives: DriveInfo[];
@@ -126,6 +128,7 @@ export const INITIAL_APP_STATE: AppState = {
   activeTab: "overview",
   searchQuery: "",
   isInspectorOpen: false,
+  isSidebarExpanded: false,
   isLoadingInitial: true,
   initialError: null,
   drives: [],
@@ -329,6 +332,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case "SET_INSPECTOR_OPEN":
       return { ...state, isInspectorOpen: action.open };
+
+    case "TOGGLE_SIDEBAR_EXPANDED":
+      return { ...state, isSidebarExpanded: !state.isSidebarExpanded };
 
     case "INIT_LOADED":
       return {
@@ -677,6 +683,7 @@ export interface AppStoreContextValue {
   setActiveTab: (tab: NavTab) => void;
   setSearchQuery: (query: string) => void;
   setInspectorOpen: (open: boolean) => void;
+  toggleSidebarExpanded: () => void;
   focusItem: (itemId: string | null) => void;
   toggleSelectItem: (itemId: string) => void;
   isItemSelectable: (itemId: string) => boolean;
@@ -815,6 +822,10 @@ export function AppStoreProvider({
 
   const setInspectorOpen = useCallback((open: boolean) => {
     dispatch({ type: "SET_INSPECTOR_OPEN", open });
+  }, []);
+
+  const toggleSidebarExpanded = useCallback(() => {
+    dispatch({ type: "TOGGLE_SIDEBAR_EXPANDED" });
   }, []);
 
   const focusItem = useCallback((itemId: string | null) => {
@@ -1039,6 +1050,7 @@ export function AppStoreProvider({
       setActiveTab,
       setSearchQuery,
       setInspectorOpen,
+      toggleSidebarExpanded,
       focusItem,
       toggleSelectItem,
       isItemSelectable,
@@ -1066,6 +1078,7 @@ export function AppStoreProvider({
       setActiveTab,
       setSearchQuery,
       setInspectorOpen,
+      toggleSidebarExpanded,
       focusItem,
       toggleSelectItem,
       isItemSelectable,

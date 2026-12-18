@@ -19,7 +19,9 @@ export function AppShell({ children, onOpenTargetPicker }: AppShellProps) {
     state.activeTab === "junk" || state.activeTab === "largeAndApps";
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell${state.isSidebarExpanded ? " app-shell--rail-expanded" : ""}`}
+    >
       <IconRail />
 
       <div className="workspace-column">

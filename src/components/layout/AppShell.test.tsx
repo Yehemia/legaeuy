@@ -179,8 +179,18 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
     // Ctrl+F focuses search input
     fireEvent.keyDown(window, { key: "f", ctrlKey: true });
     expect(
-      screen.getByPlaceholderText("Cari file atau aplikasi (Ctrl+F)"),
+      screen.getByPlaceholderText("Cari file atau aplikasi"),
     ).toHaveFocus();
+
+    // Expand and collapse sidebar rail toggle
+    const expandBtn = screen.getByRole("button", {
+      name: "Lebarkan sidebar navigasi",
+    });
+    expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(expandBtn);
+    expect(
+      screen.getByRole("button", { name: "Ciutkan sidebar navigasi" }),
+    ).toHaveAttribute("aria-expanded", "true");
 
     // Open responsive SafetyPanel drawer and close with Escape
     const toggleBtn = screen.getByRole("button", { name: "Panel Keamanan" });
