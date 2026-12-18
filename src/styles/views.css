@@ -302,7 +302,10 @@
 .virtual-list-viewport {
   flex: 1 1 auto;
   min-height: 220px;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: none;
+  touch-action: pan-y;
 }
 
 .virtual-list-inner {
@@ -626,7 +629,9 @@
 
 .modal-body {
   padding: var(--space-5);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -708,7 +713,9 @@
 
 .report-skip-list {
   max-height: 220px;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: none;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
 }
