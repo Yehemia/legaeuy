@@ -9,6 +9,10 @@ import "./styles/views.css";
 
 import App from "./App";
 
+if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+  document.documentElement.dataset.nativeGlass = "true";
+}
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <App />

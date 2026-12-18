@@ -3,7 +3,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use sysinfo::Disks;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
 use crate::classifier::app_registry::AppIndex;
@@ -270,15 +270,19 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<UserSettings, String> 
     state.store.load_settings().map_err(|err| err.to_string())
 }
 
-/// 9. Saves updated user settings atomically.
+/// 9. Saves updated user settings atomically and syncs native window theme.
 #[tauri::command]
 pub fn update_settings(
     settings: UserSettings,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<UserSettings, String> {
     state
         .store
         .save_settings(&settings)
         .map_err(|err| err.to_string())?;
+    if let Some(window) = app.get_webview_window("main") {
+        crate::apply_window_glass_theme(&window, settings.theme);
+    }
     Ok(settings)
 }

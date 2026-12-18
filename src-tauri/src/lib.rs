@@ -8,16 +8,42 @@ pub mod scanner;
 pub mod storage;
 
 use commands::AppState;
+use models::ThemeMode;
 use storage::local_store::LocalStore;
+use tauri::{Manager, Theme, WebviewWindow};
+
+/// Applies native OS window theme and Windows Acrylic backdrop to the main window.
+/// Failures on unsupported OS versions are ignored so the app falls back to CSS styling.
+pub(crate) fn apply_window_glass_theme(window: &WebviewWindow, theme: ThemeMode) {
+    let native_theme = match theme {
+        ThemeMode::DarkLiquidGlass => Theme::Dark,
+        ThemeMode::CleanAiryLight => Theme::Light,
+    };
+    let _ = window.set_theme(Some(native_theme));
+
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::window::{Effect, EffectsBuilder};
+
+        let _ = window.set_effects(EffectsBuilder::new().effect(Effect::Acrylic).build());
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let store = LocalStore::from_system_default()
         .expect("Failed to locate Windows LOCALAPPDATA directory for LegaEuy");
+    let initial_theme = store.load_settings().unwrap_or_default().theme;
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new(store))
+        .setup(move |app| {
+            if let Some(window) = app.get_webview_window("main") {
+                apply_window_glass_theme(&window, initial_theme);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::get_drives_overview,
             commands::start_scan,

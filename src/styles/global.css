@@ -24,6 +24,11 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+[data-native-glass="true"],
+[data-native-glass="true"] body {
+  background-color: transparent;
+}
+
 /* Base interaction affordances (R-39) */
 a[href],
 button:not(:disabled),
