@@ -24,7 +24,6 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
     setInspectorOpen,
     startScan,
     cancelActiveScan,
-    toggleScanMotionPaused,
     updateTheme,
   } = useAppStore();
 
@@ -134,27 +133,13 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
           </div>
 
           {isScanning ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => void cancelActiveScan()}
-              >
-                Batalkan Scan
-              </button>
-              {showHeaderScanRail ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  aria-pressed={state.isScanMotionPaused}
-                  onClick={toggleScanMotionPaused}
-                >
-                  {state.isScanMotionPaused
-                    ? "Lanjutkan Animasi"
-                    : "Jeda Animasi"}
-                </button>
-              ) : null}
-            </>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => void cancelActiveScan()}
+            >
+              Batalkan Scan
+            </button>
           ) : (
             <>
               <button
@@ -210,12 +195,7 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
       </div>
 
       {showHeaderScanRail ? (
-        <div
-          className={`header-scan-rail${
-            state.isScanMotionPaused ? " header-scan-rail--paused" : ""
-          }`}
-          aria-hidden="true"
-        >
+        <div className="header-scan-rail" aria-hidden="true">
           <span className="header-scan-rail__bar" />
         </div>
       ) : null}

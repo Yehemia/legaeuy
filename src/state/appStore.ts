@@ -57,7 +57,6 @@ export interface AppState {
   searchQuery: string;
   isInspectorOpen: boolean;
   isSidebarExpanded: boolean;
-  isScanMotionPaused: boolean;
   isLoadingInitial: boolean;
   initialError: string | null;
   drives: DriveInfo[];
@@ -86,7 +85,6 @@ type AppAction =
   | { type: "SET_SEARCH"; query: string }
   | { type: "SET_INSPECTOR_OPEN"; open: boolean }
   | { type: "TOGGLE_SIDEBAR_EXPANDED" }
-  | { type: "TOGGLE_SCAN_MOTION_PAUSED" }
   | {
       type: "INIT_LOADED";
       drives: DriveInfo[];
@@ -131,7 +129,6 @@ export const INITIAL_APP_STATE: AppState = {
   searchQuery: "",
   isInspectorOpen: false,
   isSidebarExpanded: false,
-  isScanMotionPaused: false,
   isLoadingInitial: true,
   initialError: null,
   drives: [],
@@ -338,9 +335,6 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case "TOGGLE_SIDEBAR_EXPANDED":
       return { ...state, isSidebarExpanded: !state.isSidebarExpanded };
-
-    case "TOGGLE_SCAN_MOTION_PAUSED":
-      return { ...state, isScanMotionPaused: !state.isScanMotionPaused };
 
     case "INIT_LOADED":
       return {
@@ -690,7 +684,6 @@ export interface AppStoreContextValue {
   setSearchQuery: (query: string) => void;
   setInspectorOpen: (open: boolean) => void;
   toggleSidebarExpanded: () => void;
-  toggleScanMotionPaused: () => void;
   focusItem: (itemId: string | null) => void;
   toggleSelectItem: (itemId: string) => void;
   isItemSelectable: (itemId: string) => boolean;
@@ -833,10 +826,6 @@ export function AppStoreProvider({
 
   const toggleSidebarExpanded = useCallback(() => {
     dispatch({ type: "TOGGLE_SIDEBAR_EXPANDED" });
-  }, []);
-
-  const toggleScanMotionPaused = useCallback(() => {
-    dispatch({ type: "TOGGLE_SCAN_MOTION_PAUSED" });
   }, []);
 
   const focusItem = useCallback((itemId: string | null) => {
@@ -1062,7 +1051,6 @@ export function AppStoreProvider({
       setSearchQuery,
       setInspectorOpen,
       toggleSidebarExpanded,
-      toggleScanMotionPaused,
       focusItem,
       toggleSelectItem,
       isItemSelectable,
@@ -1091,7 +1079,6 @@ export function AppStoreProvider({
       setSearchQuery,
       setInspectorOpen,
       toggleSidebarExpanded,
-      toggleScanMotionPaused,
       focusItem,
       toggleSelectItem,
       isItemSelectable,

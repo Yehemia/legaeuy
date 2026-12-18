@@ -251,12 +251,6 @@
   animation: legaeuy-scan-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-.header-scan-rail--paused .header-scan-rail__bar {
-  animation: none;
-  width: 40%;
-  transform: translateX(75%);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .header-scan-rail__bar {
     animation: none;

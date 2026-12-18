@@ -258,14 +258,6 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     expect(screen.getByText(/Memindai File Sampah/i)).toBeInTheDocument();
     expect(screen.getByText("Membaca")).toBeInTheDocument();
 
-    // Pause scan animation control (R-39) toggles cleanly without cancelling scan
-    const pauseBtn = screen.getByRole("button", { name: "Jeda Animasi" });
-    expect(pauseBtn).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(pauseBtn);
-    expect(
-      screen.getByRole("button", { name: "Lanjutkan Animasi" }),
-    ).toHaveAttribute("aria-pressed", "true");
-
     // Switching to another scan category tab while scanning keeps showing live scan progress
     fireEvent.click(screen.getByRole("button", { name: "File Sampah" }));
     expect(screen.getByText(/Memindai File Sampah/i)).toBeInTheDocument();
@@ -274,11 +266,9 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       screen.queryByText(/Belum ada pemindaian aktif/i),
     ).not.toBeInTheDocument();
 
-    // Switching to History while scanning shows the paused header scan rail toggle
+    // Switching to History while scanning shows the header scan rail cleanly
     fireEvent.click(screen.getByRole("button", { name: "Riwayat" }));
-    expect(
-      screen.getByRole("button", { name: "Lanjutkan Animasi" }),
-    ).toBeInTheDocument();
+    expect(document.querySelector(".header-scan-rail")).toBeInTheDocument();
 
     const cancelButtons = screen.getAllByRole("button", {
       name: "Batalkan Scan",

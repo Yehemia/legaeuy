@@ -209,18 +209,6 @@
   }
 }
 
-.scan-active-card--motion-paused .scan-emblem__beam {
-  animation: none;
-  transform: translateY(21px);
-  opacity: 0.85;
-}
-
-.scan-active-card--motion-paused .scan-track__bar {
-  animation: none;
-  width: 42%;
-  transform: translateX(65%);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .scan-emblem__beam {
     animation: none;
