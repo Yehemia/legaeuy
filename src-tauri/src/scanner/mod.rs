@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sysinfo::{ProcessesToUpdate, System};
@@ -24,8 +24,9 @@ use crate::models::{
 use duplicates::{find_duplicates, DuplicateCandidate};
 use junk::{scan_junk, JunkScanOptions};
 use walker::{
-    directory_physical_size, is_cloud_placeholder, is_path_under_root, is_reparse_point,
-    normalize_path_key, physical_file_size, walk_safe, WalkOptions,
+    directory_physical_size, is_path_under_root, is_reparse_or_cloud_placeholder,
+    is_reparse_point, normalize_path_key, physical_file_size_from_meta, walk_safe_parallel,
+    WalkOptions,
 };
 
 const PROGRESS_THROTTLE_INTERVAL: Duration = Duration::from_millis(100);
@@ -141,8 +142,8 @@ impl ScanSessionCache {
 
     pub fn cancel_scan(&mut self, scan_id: &str) -> Result<(), String> {
         if let Some(ref running) = self.active {
-            if running.scan_id == scan_id {
-                running.cancel_token.store(true, Ordering::Relaxed);
+            if running.scan_id == scan_id || scan_id.trim().is_empty() {
+                running.cancel_token.store(true, Ordering::Release);
                 return Ok(());
             }
         }
@@ -243,9 +244,13 @@ pub fn execute_scan<F>(
     mut on_progress: F,
 ) -> Result<Option<ScanResultPayload>, String>
 where
-    F: FnMut(ScanProgressEvent),
+    F: FnMut(ScanProgressEvent) + Send,
 {
     let started_at = Instant::now();
+    if cancel_token.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+
     let mut throttle = ProgressThrottle::new(PROGRESS_THROTTLE_INTERVAL);
     let mut scanned_files_count = 0u64;
     let mut discovered_bytes = 0u64;
@@ -317,7 +322,7 @@ where
             // Collect duplicate candidates & large files from Downloads and user profile roots.
             let quick_roots = quick_scan_user_roots(env);
             for root in quick_roots {
-                if cancel_token.load(Ordering::Relaxed) {
+                if cancel_token.load(Ordering::Acquire) {
                     return Ok(None);
                 }
                 collect_walk_findings(
@@ -332,8 +337,8 @@ where
                     &mut seen_large_paths,
                     &mut dup_candidates,
                     &mut seen_dup_paths,
-                    &mut |p, bytes| {
-                        scanned_files_count += 1;
+                    &mut |p, files, bytes| {
+                        scanned_files_count = scanned_files_count.saturating_add(files);
                         discovered_bytes = discovered_bytes.saturating_add(bytes);
                         emit_progress("scanning_files", p, scanned_files_count, discovered_bytes);
                     },
@@ -396,8 +401,8 @@ where
                 &mut seen_large_paths,
                 &mut dup_candidates,
                 &mut seen_dup_paths,
-                &mut |p, bytes| {
-                    scanned_files_count += 1;
+                &mut |p, files, bytes| {
+                    scanned_files_count = scanned_files_count.saturating_add(files);
                     discovered_bytes = discovered_bytes.saturating_add(bytes);
                     emit_progress("scanning_files", p, scanned_files_count, discovered_bytes);
                 },
@@ -405,7 +410,7 @@ where
         }
     }
 
-    if cancel_token.load(Ordering::Relaxed) {
+    if cancel_token.load(Ordering::Acquire) {
         return Ok(None);
     }
 
@@ -466,11 +471,11 @@ fn inspect_downloads_dir<F>(
     };
 
     for entry in entries.flatten() {
-        if cancel_token.load(Ordering::Relaxed) {
+        if cancel_token.load(Ordering::Acquire) {
             break;
         }
         let path = entry.path();
-        if is_reparse_point(&path) || is_cloud_placeholder(&path) {
+        if is_reparse_or_cloud_placeholder(&path) {
             continue;
         }
         let Ok(meta) = fs::symlink_metadata(&path) else {
@@ -484,7 +489,7 @@ fn inspect_downloads_dir<F>(
             }
             sz
         } else if meta.is_file() {
-            physical_file_size(&path, meta.len())
+            physical_file_size_from_meta(&path, &meta)
         } else {
             continue;
         };
@@ -603,7 +608,7 @@ fn collect_walk_findings<F>(
     seen_dup: &mut HashSet<String>,
     on_file: &mut F,
 ) where
-    F: FnMut(&Path, u64),
+    F: FnMut(&Path, u64, u64) + Send,
 {
     if !root.is_dir() || is_reparse_point(root) {
         return;
@@ -622,35 +627,98 @@ fn collect_walk_findings<F>(
         emit_dirs: false,
     };
 
-    walk_safe(root, &options, cancel_token, |entry| {
-        if match_system_lock(&entry.path, env).is_some() {
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get().clamp(2, 6))
+        .unwrap_or(4);
+    let min_interesting_bytes = min_duplicate_bytes.min(min_large_file_bytes);
+
+    struct WalkCollector<'a, F> {
+        large_out: &'a mut Vec<ScanItem>,
+        seen_large: &'a mut HashSet<String>,
+        dup_out: &'a mut Vec<DuplicateCandidate>,
+        seen_dup: &'a mut HashSet<String>,
+        on_file: &'a mut F,
+    }
+
+    let collector = Mutex::new(WalkCollector {
+        large_out,
+        seen_large,
+        dup_out,
+        seen_dup,
+        on_file,
+    });
+
+    walk_safe_parallel(root, &options, workers, cancel_token, |batch| {
+        if batch.is_empty() || cancel_token.load(Ordering::Acquire) {
             return;
         }
-        on_file(&entry.path, entry.physical_size);
 
-        let key = normalize_path_key(&entry.path);
-        if entry.physical_size >= min_duplicate_bytes && seen_dup.insert(key.clone()) {
-            dup_out.push(DuplicateCandidate {
-                path: entry.path.clone(),
-                size_bytes: entry.physical_size,
-                modified_unix_sec: entry.modified_unix_sec.max(0) as u64,
-                created_unix_sec: entry.created_unix_sec.max(0) as u64,
-                is_cloud_synced: entry.is_cloud_synced,
-            });
+        let mut local_dups: Vec<DuplicateCandidate> = Vec::new();
+        let mut local_large: Vec<ScanItem> = Vec::new();
+        let mut batch_files = 0u64;
+        let mut batch_bytes = 0u64;
+        let mut sample_path: Option<PathBuf> = None;
+
+        for entry in batch {
+            if cancel_token.load(Ordering::Acquire) {
+                return;
+            }
+            batch_files += 1;
+            batch_bytes = batch_bytes.saturating_add(entry.physical_size);
+            if sample_path.is_none() {
+                sample_path = Some(entry.path.clone());
+            }
+
+            // Fast path: skip path normalization, system lock checks, and HashSet insertions
+            // for small files below both duplicate and large-file thresholds.
+            if entry.physical_size < min_interesting_bytes {
+                continue;
+            }
+            if match_system_lock(&entry.path, env).is_some() {
+                continue;
+            }
+
+            if entry.physical_size >= min_duplicate_bytes {
+                local_dups.push(DuplicateCandidate {
+                    path: entry.path.clone(),
+                    size_bytes: entry.physical_size,
+                    modified_unix_sec: entry.modified_unix_sec.max(0) as u64,
+                    created_unix_sec: entry.created_unix_sec.max(0) as u64,
+                    is_cloud_synced: entry.is_cloud_synced,
+                });
+            }
+
+            if entry.physical_size >= min_large_file_bytes {
+                let mut input = ClassifyInput::file(&entry.path);
+                input.is_cloud_synced = entry.is_cloud_synced;
+                input.active_process_paths = active_process_paths;
+                let classified = classify_item(&input, env, app_index);
+                local_large.push(build_large_or_app_item(
+                    &entry.path,
+                    false,
+                    entry.physical_size,
+                    entry.modified_unix_sec.max(0) as u64,
+                    classified,
+                ));
+            }
         }
 
-        if entry.physical_size >= min_large_file_bytes && seen_large.insert(key) {
-            let mut input = ClassifyInput::file(&entry.path);
-            input.is_cloud_synced = entry.is_cloud_synced;
-            input.active_process_paths = active_process_paths;
-            let classified = classify_item(&input, env, app_index);
-            large_out.push(build_large_or_app_item(
-                &entry.path,
-                false,
-                entry.physical_size,
-                entry.modified_unix_sec.max(0) as u64,
-                classified,
-            ));
+        if let Ok(mut guard) = collector.lock() {
+            if let Some(ref p) = sample_path {
+                (guard.on_file)(p, batch_files, batch_bytes);
+            }
+            for cand in local_dups {
+                let key = normalize_path_key(&cand.path);
+                if guard.seen_dup.insert(key) {
+                    guard.dup_out.push(cand);
+                }
+            }
+            for item in local_large {
+                let key = normalize_path_key(Path::new(&item.path));
+                if guard.seen_large.insert(key) {
+                    guard.large_out.push(item);
+                }
+            }
         }
     });
 }

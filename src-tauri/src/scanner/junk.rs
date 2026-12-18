@@ -10,7 +10,8 @@ use crate::classifier::rules::ClassificationEnv;
 use crate::classifier::{classify_item, ClassifyInput};
 use crate::models::{FindingCategory, SafetyLevel, ScanItem};
 use crate::scanner::walker::{
-    directory_physical_size, is_cloud_placeholder, is_reparse_point, physical_file_size,
+    directory_physical_size, is_reparse_or_cloud_placeholder, is_reparse_point,
+    physical_file_size_from_meta,
 };
 
 /// Minimum age (1 hour) before `%TEMP%` entries are considered safe junk (`SR-JNK-TEMP`),
@@ -56,10 +57,10 @@ where
 
     // 1. Browser pure cache folders packaged as single parent units.
     for cache_dir in discover_browser_cache_dirs(env) {
-        if cancel_token.load(Ordering::Relaxed) {
+        if cancel_token.load(Ordering::Acquire) {
             break;
         }
-        if is_reparse_point(&cache_dir) || is_cloud_placeholder(&cache_dir) {
+        if is_reparse_or_cloud_placeholder(&cache_dir) {
             continue;
         }
 
@@ -87,14 +88,14 @@ where
     }
 
     // 2. Windows %TEMP% direct children older than `temp_min_age_secs`.
-    if !cancel_token.load(Ordering::Relaxed) && env.temp_dir.is_dir() && !is_reparse_point(&env.temp_dir) {
+    if !cancel_token.load(Ordering::Acquire) && env.temp_dir.is_dir() && !is_reparse_point(&env.temp_dir) {
         if let Ok(read_dir) = fs::read_dir(&env.temp_dir) {
             for entry in read_dir.flatten() {
-                if cancel_token.load(Ordering::Relaxed) {
+                if cancel_token.load(Ordering::Acquire) {
                     break;
                 }
                 let path = entry.path();
-                if is_reparse_point(&path) || is_cloud_placeholder(&path) {
+                if is_reparse_or_cloud_placeholder(&path) {
                     continue;
                 }
                 let Ok(meta) = fs::symlink_metadata(&path) else {
@@ -113,7 +114,7 @@ where
                     }
                     (sz, cnt.max(1))
                 } else if meta.is_file() {
-                    (physical_file_size(&path, meta.len()), 1)
+                    (physical_file_size_from_meta(&path, &meta), 1)
                 } else {
                     continue;
                 };
@@ -163,11 +164,11 @@ where
             continue;
         };
         for entry in read_dir.flatten() {
-            if cancel_token.load(Ordering::Relaxed) {
+            if cancel_token.load(Ordering::Acquire) {
                 break;
             }
             let path = entry.path();
-            if is_reparse_point(&path) || is_cloud_placeholder(&path) {
+            if is_reparse_or_cloud_placeholder(&path) {
                 continue;
             }
             let Ok(meta) = fs::symlink_metadata(&path) else {
@@ -181,7 +182,7 @@ where
                 }
                 (sz, cnt.max(1))
             } else if meta.is_file() {
-                (physical_file_size(&path, meta.len()), 1)
+                (physical_file_size_from_meta(&path, &meta), 1)
             } else {
                 continue;
             };

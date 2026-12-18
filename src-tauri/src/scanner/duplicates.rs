@@ -12,7 +12,7 @@ use crate::classifier::rules::{is_inside_downloads, ClassificationEnv};
 use crate::classifier::{classify_item, ClassifyInput, DuplicateRole};
 use crate::models::{DuplicateGroup, FindingCategory, ScanItem};
 use crate::scanner::walker::{
-    is_cloud_placeholder, is_path_under_root, is_reparse_point, normalize_path_key,
+    is_path_under_root, is_reparse_or_cloud_placeholder, normalize_path_key,
 };
 
 const PARTIAL_WINDOW_BYTES: usize = 4096;
@@ -43,9 +43,9 @@ pub fn find_duplicates<F>(
     mut on_progress: F,
 ) -> Vec<DuplicateGroup>
 where
-    F: FnMut(&Path, u64),
+    F: FnMut(&Path, u64) + Send,
 {
-    if cancel_token.load(Ordering::Relaxed) {
+    if cancel_token.load(Ordering::Acquire) {
         return Vec::new();
     }
 
@@ -58,27 +58,63 @@ where
         by_size.entry(cand.size_bytes).or_default().push(cand);
     }
 
-    // Stage 2: Partial 8 KB BLAKE3 fingerprint (4 KB head + 4 KB tail).
-    let mut by_partial: HashMap<(u64, [u8; 32]), Vec<DuplicateCandidate>> = HashMap::new();
-    let mut hashed_count = 0u64;
+    // Stage 2: Parallel partial 8 KB BLAKE3 fingerprint (4 KB head + 4 KB tail).
+    let mut stage2_queue: Vec<DuplicateCandidate> = Vec::new();
+    for (_size, group) in by_size {
+        if group.len() >= 2 {
+            stage2_queue.extend(group);
+        }
+    }
 
-    for (size, group) in by_size {
-        if group.len() < 2 {
-            continue;
+    if stage2_queue.is_empty() || cancel_token.load(Ordering::Acquire) {
+        return Vec::new();
+    }
+
+    let stage2_workers = max_workers
+        .clamp(1, MAX_HASH_THREADS)
+        .min(stage2_queue.len());
+    let stage2_index = AtomicUsize::new(0);
+    let stage2_hashed = AtomicUsize::new(0);
+    let stage2_results: Mutex<Vec<(DuplicateCandidate, [u8; 32])>> =
+        Mutex::new(Vec::with_capacity(stage2_queue.len()));
+    let progress_cb = Mutex::new(&mut on_progress);
+
+    std::thread::scope(|scope| {
+        for _ in 0..stage2_workers {
+            scope.spawn(|| loop {
+                if cancel_token.load(Ordering::Acquire) {
+                    break;
+                }
+                let idx = stage2_index.fetch_add(1, Ordering::Relaxed);
+                let Some(cand) = stage2_queue.get(idx) else {
+                    break;
+                };
+                if is_reparse_or_cloud_placeholder(&cand.path) {
+                    continue;
+                }
+                if let Some(partial) = compute_partial_blake3(&cand.path, cand.size_bytes) {
+                    let count = stage2_hashed.fetch_add(1, Ordering::Relaxed) as u64 + 1;
+                    if let Ok(mut cb) = progress_cb.try_lock() {
+                        cb(&cand.path, count);
+                    }
+                    if let Ok(mut guard) = stage2_results.lock() {
+                        guard.push((cand.clone(), partial));
+                    }
+                }
+            });
         }
-        for cand in group {
-            if cancel_token.load(Ordering::Relaxed) {
-                return Vec::new();
-            }
-            if is_cloud_placeholder(&cand.path) || is_reparse_point(&cand.path) {
-                continue;
-            }
-            if let Some(partial) = compute_partial_blake3(&cand.path, size) {
-                hashed_count += 1;
-                on_progress(&cand.path, hashed_count);
-                by_partial.entry((size, partial)).or_default().push(cand);
-            }
-        }
+    });
+
+    if cancel_token.load(Ordering::Acquire) {
+        return Vec::new();
+    }
+
+    let mut by_partial: HashMap<(u64, [u8; 32]), Vec<DuplicateCandidate>> = HashMap::new();
+    for (cand, partial) in stage2_results.into_inner().unwrap_or_default() {
+        by_partial
+            .entry((cand.size_bytes, partial))
+            .or_default()
+            .push(cand);
     }
 
     // Collect only candidates that survived Stage 2 collisions.
@@ -89,7 +125,7 @@ where
         }
     }
 
-    if stage3_queue.is_empty() || cancel_token.load(Ordering::Relaxed) {
+    if stage3_queue.is_empty() || cancel_token.load(Ordering::Acquire) {
         return Vec::new();
     }
 
@@ -104,17 +140,21 @@ where
     std::thread::scope(|scope| {
         for _ in 0..worker_count {
             scope.spawn(|| loop {
-                if cancel_token.load(Ordering::Relaxed) {
+                if cancel_token.load(Ordering::Acquire) {
                     break;
                 }
                 let idx = next_index.fetch_add(1, Ordering::Relaxed);
                 let Some(cand) = stage3_queue.get(idx) else {
                     break;
                 };
-                if is_cloud_placeholder(&cand.path) || is_reparse_point(&cand.path) {
+                if is_reparse_or_cloud_placeholder(&cand.path) {
                     continue;
                 }
                 if let Some(full_hash) = compute_full_blake3(&cand.path, cancel_token) {
+                    let count = stage2_hashed.fetch_add(1, Ordering::Relaxed) as u64 + 1;
+                    if let Ok(mut cb) = progress_cb.try_lock() {
+                        cb(&cand.path, count);
+                    }
                     if let Ok(mut guard) = results.lock() {
                         guard.push((cand.clone(), full_hash));
                     }
@@ -123,7 +163,7 @@ where
         }
     });
 
-    if cancel_token.load(Ordering::Relaxed) {
+    if cancel_token.load(Ordering::Acquire) {
         return Vec::new();
     }
 

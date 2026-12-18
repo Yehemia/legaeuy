@@ -166,3 +166,62 @@ fn physical_file_size_reads_real_file_and_falls_back_on_missing() {
     let missing = temp.path().join("does_not_exist.bin");
     assert_eq!(physical_file_size(&missing, 1234), 1234);
 }
+
+#[test]
+fn compressed_size_query_only_triggers_for_compressed_or_sparse_attrs() {
+    assert!(!needs_compressed_size_query(0x0000_0020)); // FILE_ATTRIBUTE_ARCHIVE
+    assert!(needs_compressed_size_query(FILE_ATTRIBUTE_COMPRESSED));
+    assert!(needs_compressed_size_query(FILE_ATTRIBUTE_SPARSE_FILE));
+    assert!(needs_compressed_size_query(
+        FILE_ATTRIBUTE_COMPRESSED | 0x0000_0020
+    ));
+}
+
+#[test]
+fn walk_safe_parallel_matches_cloud_flags_excludes_roots_and_cancels() {
+    let temp = TempDir::new().expect("tempdir");
+    let onedrive = temp.path().join("OneDrive");
+    let local = temp.path().join("Local").join("Nested");
+    let excluded = temp.path().join("Excluded");
+
+    fs::create_dir_all(&onedrive).expect("onedrive");
+    fs::create_dir_all(&local).expect("local");
+    fs::create_dir_all(&excluded).expect("excluded");
+
+    fs::write(onedrive.join("doc.txt"), b"cloud-data").expect("doc");
+    fs::write(local.join("movie.bin"), vec![1u8; 4096]).expect("movie");
+    fs::write(excluded.join("ignore.txt"), b"skip").expect("skip");
+
+    let cancel = AtomicBool::new(false);
+    let options = WalkOptions {
+        cloud_roots: vec![onedrive],
+        excluded_roots: vec![excluded],
+        ..WalkOptions::default()
+    };
+
+    let collected = Mutex::new(Vec::new());
+    let stats = walk_safe_parallel(temp.path(), &options, 4, &cancel, |batch| {
+        collected.lock().expect("lock").extend(batch);
+    });
+
+    let entries = collected.into_inner().expect("entries");
+    assert!(!stats.cancelled);
+    assert_eq!(stats.visited_files, 2);
+    assert!(entries
+        .iter()
+        .find(|e| e.path.ends_with("doc.txt"))
+        .expect("doc")
+        .is_cloud_synced);
+    assert!(!entries
+        .iter()
+        .find(|e| e.path.ends_with("movie.bin"))
+        .expect("movie")
+        .is_cloud_synced);
+    assert!(!entries.iter().any(|e| e.path.ends_with("ignore.txt")));
+
+    // Pre-cancelled parallel walk exits immediately without visiting files.
+    let pre_cancel = AtomicBool::new(true);
+    let cancelled_stats = walk_safe_parallel(temp.path(), &options, 4, &pre_cancel, |_| {});
+    assert!(cancelled_stats.cancelled);
+    assert_eq!(cancelled_stats.visited_files, 0);
+}

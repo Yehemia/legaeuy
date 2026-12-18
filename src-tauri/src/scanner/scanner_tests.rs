@@ -359,4 +359,9 @@ fn orchestrator_quick_scan_cancellation_throttle_and_session_cache() {
     )
     .expect("cancelled scan returns Ok(None)");
     assert!(res.is_none());
+
+    // Empty scan_id fallback cancels the currently active scan cleanly.
+    let (_active_id, active_token) = cache.begin_scan().expect("begin second scan");
+    assert!(cache.cancel_scan("").is_ok());
+    assert!(active_token.load(std::sync::atomic::Ordering::Acquire));
 }
