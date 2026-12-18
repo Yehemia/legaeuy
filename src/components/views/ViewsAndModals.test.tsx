@@ -632,4 +632,117 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     expect(renderedCheckboxes.length).toBeGreaterThan(0);
     expect(renderedCheckboxes.length).toBeLessThan(40);
   });
+
+  it("paginates and filters large duplicate group lists (> 20 groups) without mounting all cards", async () => {
+    const ipc = createMockIpc();
+    const manyDuplicateGroups = Array.from({ length: 45 }, (_, i) => {
+      const sizeBytes = i < 5 ? 15_000_000 : 200_000;
+      return {
+        groupId: `dup-bulk-${i}`,
+        contentHash: `hash-${i}`,
+        fileSizeBytes: sizeBytes,
+        reclaimableBytes: sizeBytes,
+        keptItemId: `orig-${i}`,
+        members: [
+          {
+            id: `orig-${i}`,
+            path: `C:\\Users\\Demo\\Documents\\file-${i}.bin`,
+            displayName: `file-${i}.bin`,
+            parentDir: "C:\\Users\\Demo\\Documents",
+            isDirectory: false,
+            sizeBytes,
+            modifiedUnixSec: 1_700_000_000,
+            category: "duplicate" as const,
+            safetyLevel: "safeToDelete" as const,
+            defaultChecked: false,
+            explanation: {
+              headline: "Salinan asli yang dipertahankan",
+              detail: "Minimal satu salinan per grup selalu disimpan.",
+              ruleCode: "SR-DUP-ORIGINAL",
+              isCloudSynced: false,
+              requiresAdminToClean: false,
+              canOpenUninstaller: false,
+            },
+          },
+          {
+            id: `copy-${i}`,
+            path: `C:\\Users\\Demo\\Downloads\\file-${i} (1).bin`,
+            displayName: `file-${i} (1).bin`,
+            parentDir: "C:\\Users\\Demo\\Downloads",
+            isDirectory: false,
+            sizeBytes,
+            modifiedUnixSec: 1_700_000_100,
+            category: "duplicate" as const,
+            safetyLevel: "safeToDelete" as const,
+            defaultChecked: false,
+            explanation: {
+              headline: "File duplikat identik 100%",
+              detail: "Isi file cocok penuh berdasarkan BLAKE3.",
+              ruleCode: "SR-DUP-EXTRA",
+              isCloudSynced: false,
+              requiresAdminToClean: false,
+              canOpenUninstaller: false,
+            },
+          },
+        ],
+      };
+    });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "duplicates",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-dup-bulk",
+            scanResult: {
+              scanId: "scan-dup-bulk",
+              mode: "quick",
+              durationMs: 120,
+              junkItems: [],
+              duplicateGroups: manyDuplicateGroups,
+              largeAndAppItems: [],
+              totalSafeReclaimableBytes: 0,
+            },
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    // Only 20 groups mounted on page 1 (instead of all 45)
+    expect(screen.getByText(/Halaman 1 dari 3/i)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Jadikan Asli" })).toHaveLength(
+      20,
+    );
+
+    // Select extra copies on page 1 only -> 20 selected
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pilih Ekstra Halaman Ini" }),
+    );
+    expect(
+      screen.getByText(/20 item terpilih lintas kategori/i),
+    ).toBeInTheDocument();
+
+    // Navigate to page 3 -> remaining 5 groups
+    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+    expect(screen.getByText(/Halaman 2 dari 3/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+    expect(screen.getByText(/Halaman 3 dari 3/i)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Jadikan Asli" })).toHaveLength(
+      5,
+    );
+
+    // Filter >= 10 MB narrows to 5 large groups on 1 page
+    fireEvent.click(screen.getByRole("tab", { name: />= 10 MB/i }));
+    expect(screen.getAllByRole("button", { name: "Jadikan Asli" })).toHaveLength(
+      5,
+    );
+    expect(screen.queryByText(/Halaman 1 dari/i)).not.toBeInTheDocument();
+  });
 });

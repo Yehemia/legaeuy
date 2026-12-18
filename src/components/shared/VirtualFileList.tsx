@@ -24,6 +24,7 @@ export function VirtualFileList({
 }: VirtualFileListProps) {
   const {
     state,
+    selectedIdSet,
     focusItem,
     toggleSelectItem,
     isItemSelectable,
@@ -105,7 +106,7 @@ export function VirtualFileList({
 
   const renderRowInner = (item: ScanItem, index: number) => {
     const isFocused = state.focusedItemId === item.id;
-    const isSelected = state.selectedIds.includes(item.id);
+    const isSelected = selectedIdSet.has(item.id);
     const selectable = isSelected || isItemSelectable(item.id);
 
     return (

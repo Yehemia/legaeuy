@@ -48,4 +48,7 @@ $RECYCLE.BIN/
 # Tooling lokal & catatan belajar pribadi (tidak di-commit)
 .superpowers/
 learn/
+.agents/
+skills-lock.json
+anti-slop/
 

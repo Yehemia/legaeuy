@@ -111,6 +111,7 @@ type AppAction =
   | { type: "SCAN_ERROR"; payload: ScanErrorEvent }
   | { type: "FOCUS_ITEM"; itemId: string | null }
   | { type: "TOGGLE_SELECT"; itemId: string }
+  | { type: "SELECT_ITEMS_BY_IDS"; itemIds: string[] }
   | { type: "SELECT_ALL_SAFE_JUNK" }
   | { type: "CLEAR_CATEGORY_SELECTION"; category: FindingCategory }
   | { type: "SELECT_ALL_EXTRA_DUPLICATES" }
@@ -493,6 +494,19 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
+    case "SELECT_ITEMS_BY_IDS": {
+      if (!state.scanResult || action.itemIds.length === 0) {
+        return state;
+      }
+      const next = new Set(state.selectedIds);
+      for (const id of action.itemIds) {
+        if (!next.has(id) && canSelectItem(state, id)) {
+          next.add(id);
+        }
+      }
+      return { ...state, selectedIds: Array.from(next) };
+    }
+
     case "SELECT_ALL_SAFE_JUNK": {
       if (!state.scanResult) {
         return state;
@@ -709,6 +723,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
 export interface AppStoreContextValue {
   state: AppState;
+  selectedIdSet: ReadonlySet<string>;
   focusedItem: ScanItem | null;
   selectionSummary: SelectionSummary;
   setActiveTab: (tab: NavTab) => void;
@@ -717,6 +732,7 @@ export interface AppStoreContextValue {
   toggleSidebarExpanded: () => void;
   focusItem: (itemId: string | null) => void;
   toggleSelectItem: (itemId: string) => void;
+  selectItemsByIds: (itemIds: string[]) => void;
   isItemSelectable: (itemId: string) => boolean;
   selectAllSafeJunk: () => void;
   clearCategorySelection: (category: FindingCategory) => void;
@@ -865,6 +881,10 @@ export function AppStoreProvider({
 
   const toggleSelectItem = useCallback((itemId: string) => {
     dispatch({ type: "TOGGLE_SELECT", itemId });
+  }, []);
+
+  const selectItemsByIds = useCallback((itemIds: string[]) => {
+    dispatch({ type: "SELECT_ITEMS_BY_IDS", itemIds });
   }, []);
 
   const isItemSelectable = useCallback(
@@ -1070,6 +1090,11 @@ export function AppStoreProvider({
     return collectAllScanItems(state.scanResult).get(state.focusedItemId) ?? null;
   }, [state.focusedItemId, state.scanResult]);
 
+  const selectedIdSet = useMemo<ReadonlySet<string>>(
+    () => new Set(state.selectedIds),
+    [state.selectedIds],
+  );
+
   const selectionSummary = useMemo(
     () => computeSelectionSummary(state),
     [state],
@@ -1078,6 +1103,7 @@ export function AppStoreProvider({
   const value = useMemo<AppStoreContextValue>(
     () => ({
       state,
+      selectedIdSet,
       focusedItem,
       selectionSummary,
       setActiveTab,
@@ -1086,6 +1112,7 @@ export function AppStoreProvider({
       toggleSidebarExpanded,
       focusItem,
       toggleSelectItem,
+      selectItemsByIds,
       isItemSelectable,
       selectAllSafeJunk,
       clearCategorySelection,
@@ -1106,6 +1133,7 @@ export function AppStoreProvider({
     }),
     [
       state,
+      selectedIdSet,
       focusedItem,
       selectionSummary,
       setActiveTab,
@@ -1114,6 +1142,7 @@ export function AppStoreProvider({
       toggleSidebarExpanded,
       focusItem,
       toggleSelectItem,
+      selectItemsByIds,
       isItemSelectable,
       selectAllSafeJunk,
       clearCategorySelection,

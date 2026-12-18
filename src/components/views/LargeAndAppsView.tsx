@@ -7,11 +7,18 @@ import { ScanActivityPanel } from "../shared/ScanActivityPanel";
 import { VirtualFileList } from "../shared/VirtualFileList";
 
 type SafetyFilter = "all" | SafetyLevel;
+type LargeSortMode = "sizeDesc" | "nameAsc";
 
 export function LargeAndAppsView() {
-  const { state, selectionSummary, startScan, clearCategorySelection } =
-    useAppStore();
+  const {
+    state,
+    selectionSummary,
+    startScan,
+    selectItemsByIds,
+    clearCategorySelection,
+  } = useAppStore();
   const [safetyFilter, setSafetyFilter] = useState<SafetyFilter>("all");
+  const [sortMode, setSortMode] = useState<LargeSortMode>("sizeDesc");
 
   const allItems = state.scanResult?.largeAndAppItems ?? [];
 
@@ -27,13 +34,20 @@ export function LargeAndAppsView() {
   );
 
   const filteredItems = useMemo(() => {
-    return allItems.filter((item) => {
+    const filtered = allItems.filter((item) => {
       if (safetyFilter !== "all" && item.safetyLevel !== safetyFilter) {
         return false;
       }
       return matchesSearchQuery(item, state.searchQuery);
     });
-  }, [allItems, safetyFilter, state.searchQuery]);
+
+    if (sortMode === "nameAsc") {
+      return [...filtered].sort((a, b) =>
+        a.displayName.localeCompare(b.displayName, "id-ID"),
+      );
+    }
+    return [...filtered].sort((a, b) => b.sizeBytes - a.sizeBytes);
+  }, [allItems, safetyFilter, sortMode, state.searchQuery]);
 
   if (!state.scanResult) {
     if (state.scanStatus === "scanning") {
@@ -69,53 +83,86 @@ export function LargeAndAppsView() {
       { id: "locked", label: "Dikunci", count: counts.locked },
     ];
 
+  const safeInFilterIds = filteredItems
+    .filter((i) => i.safetyLevel === "safeToDelete")
+    .map((i) => i.id);
+
   return (
     <div className="ledger-view-layout">
       <section className="surface-card ledger-control-bar">
         <div>
           <p className="view-toolbar__title num-tabular">
-            {filteredItems.length} item File Besar & Aplikasi
+            {filteredItems.length.toLocaleString("id-ID")} item File Besar &
+            Aplikasi
           </p>
           <p className="view-toolbar__sub num-tabular">
             Terpilih di kategori ini:{" "}
-            {selectionSummary.byCategory.largeAndApps.count} item (
-            {formatBytes(selectionSummary.byCategory.largeAndApps.bytes)})
+            {selectionSummary.byCategory.largeAndApps.count.toLocaleString(
+              "id-ID",
+            )}{" "}
+            item ({formatBytes(selectionSummary.byCategory.largeAndApps.bytes)})
           </p>
         </div>
 
-        <div
-          className="filter-tab-bar"
-          role="tablist"
-          aria-label="Filter status keamanan File Besar & Aplikasi"
-        >
-          {filterOptions.map((option) => {
-            const isActive = safetyFilter === option.id;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={`filter-tab-btn${isActive ? " filter-tab-btn--active" : ""}`}
-                onClick={() => setSafetyFilter(option.id)}
-              >
-                <span>{option.label}</span>
-                <span className="filter-tab-btn__count num-tabular">
-                  {option.count}
-                </span>
-              </button>
-            );
-          })}
+        <div className="ledger-toolbar-controls">
+          <div
+            className="filter-tab-bar"
+            role="tablist"
+            aria-label="Filter status keamanan File Besar & Aplikasi"
+          >
+            {filterOptions.map((option) => {
+              const isActive = safetyFilter === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`filter-tab-btn${isActive ? " filter-tab-btn--active" : ""}`}
+                  onClick={() => setSafetyFilter(option.id)}
+                >
+                  <span>{option.label}</span>
+                  <span className="filter-tab-btn__count num-tabular">
+                    {option.count.toLocaleString("id-ID")}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <label className="sort-control" htmlFor="large-sort-select">
+            <span className="sort-control__label">Urutkan</span>
+            <select
+              id="large-sort-select"
+              className="sort-select"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as LargeSortMode)}
+            >
+              <option value="sizeDesc">Terbesar</option>
+              <option value="nameAsc">Nama (A-Z)</option>
+            </select>
+          </label>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          disabled={selectionSummary.byCategory.largeAndApps.count === 0}
-          onClick={() => clearCategorySelection("largeAndApps")}
-        >
-          Kosongkan Pilihan
-        </button>
+        <div className="action-row">
+          {safeInFilterIds.length > 0 ? (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => selectItemsByIds(safeInFilterIds)}
+            >
+              Pilih Aman di Filter ({safeInFilterIds.length})
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={selectionSummary.byCategory.largeAndApps.count === 0}
+            onClick={() => clearCategorySelection("largeAndApps")}
+          >
+            Kosongkan Pilihan
+          </button>
+        </div>
       </section>
 
       <div className="trust-strip" role="note">

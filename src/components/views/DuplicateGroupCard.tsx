@@ -10,6 +10,7 @@ export interface DuplicateGroupCardProps {
 export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
   const {
     state,
+    selectedIdSet,
     focusItem,
     toggleSelectItem,
     isItemSelectable,
@@ -25,7 +26,7 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
   );
   const allMembersSelected =
     group.members.length > 0 &&
-    group.members.every((member) => state.selectedIds.includes(member.id));
+    group.members.every((member) => selectedIdSet.has(member.id));
   const displayedReclaimBytes = allowDeleteAll
     ? group.fileSizeBytes * group.members.length
     : group.reclaimableBytes;
@@ -94,7 +95,7 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
           {orderedMembers.map((member) => {
             const isKept = member.id === keptId;
             const isFocused = state.focusedItemId === member.id;
-            const isSelected = state.selectedIds.includes(member.id);
+            const isSelected = selectedIdSet.has(member.id);
             const selectable = isSelected || isItemSelectable(member.id);
             const checkboxDisabled = (!allowDeleteAll && isKept) || !selectable;
 
