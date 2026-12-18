@@ -225,3 +225,56 @@ fn walk_safe_parallel_matches_cloud_flags_excludes_roots_and_cancels() {
     assert!(cancelled_stats.cancelled);
     assert_eq!(cancelled_stats.visited_files, 0);
 }
+
+#[cfg(windows)]
+#[test]
+fn walk_safe_parallel_skips_real_windows_junction_without_infinite_loop() {
+    let temp = TempDir::new().expect("tempdir");
+    let parent = temp.path().join("parent");
+    fs::create_dir_all(&parent).expect("create parent");
+
+    fs::write(parent.join("alpha.txt"), b"alpha content").expect("write alpha");
+    fs::write(parent.join("zeta.txt"), b"zeta content").expect("write zeta");
+
+    let junction = parent.join("loop_junction");
+    let status = std::process::Command::new("cmd")
+        .args([
+            "/C",
+            "mklink",
+            "/J",
+            junction.to_str().expect("junction utf8"),
+            parent.to_str().expect("parent utf8"),
+        ])
+        .status()
+        .expect("run mklink /J");
+    assert!(status.success(), "mklink /J should succeed without admin");
+
+    let cancel = AtomicBool::new(false);
+    let options = WalkOptions {
+        cloud_roots: Vec::new(),
+        ..WalkOptions::default()
+    };
+
+    let visited = Mutex::new(Vec::new());
+    let stats = walk_safe_parallel(&parent, &options, 4, &cancel, |batch| {
+        let mut g = visited.lock().expect("lock");
+        for entry in batch {
+            if let Some(name) = entry.path.file_name().and_then(|n| n.to_str()) {
+                g.push(name.to_string());
+            }
+        }
+    });
+
+    let (dir_bytes, dir_files, dir_cancelled) = directory_physical_size(&parent, &cancel);
+    let _ = fs::remove_dir(&junction);
+
+    let mut names = visited.into_inner().expect("visited");
+    names.sort();
+    assert!(!stats.cancelled);
+    assert_eq!(stats.skipped_reparse_points, 1);
+    assert_eq!(stats.visited_files, 2);
+    assert_eq!(names, vec!["alpha.txt", "zeta.txt"]);
+    assert!(!dir_cancelled);
+    assert_eq!(dir_files, 2);
+    assert_eq!(dir_bytes, 25);
+}
