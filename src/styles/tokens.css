@@ -55,9 +55,9 @@
   --bg-input: #0e1420;
 
   /* Liquid Glass surfaces (R-10: only for IconRail, SafetyPanel, active modal) */
-  --bg-glass-scrim: rgba(18, 28, 44, 0.74);
-  --bg-glass-native: rgba(11, 18, 30, 0.56);
-  --bg-glass-inner: rgba(19, 26, 38, 0.54);
+  --bg-glass-scrim: rgba(18, 28, 44, 0.72);
+  --bg-glass-native: rgba(11, 18, 30, 0.24);
+  --bg-glass-inner: rgba(15, 23, 36, 0.42);
   --bg-glass-fallback: #141e2e;
   --glass-border: rgba(148, 163, 184, 0.26);
   --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.24);
@@ -124,9 +124,9 @@
   --bg-input: #ffffff;
 
   /* Liquid Glass surfaces (R-10) */
-  --bg-glass-scrim: rgba(255, 255, 255, 0.78);
-  --bg-glass-native: rgba(248, 250, 252, 0.58);
-  --bg-glass-inner: rgba(255, 255, 255, 0.58);
+  --bg-glass-scrim: rgba(255, 255, 255, 0.76);
+  --bg-glass-native: rgba(248, 250, 252, 0.24);
+  --bg-glass-inner: rgba(255, 255, 255, 0.44);
   --bg-glass-fallback: #ffffff;
   --glass-border: rgba(20, 23, 31, 0.14);
   --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.92);

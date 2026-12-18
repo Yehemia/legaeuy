@@ -24,6 +24,24 @@ pub(crate) fn apply_window_glass_theme(window: &WebviewWindow, theme: ThemeMode)
     #[cfg(target_os = "windows")]
     {
         use tauri::window::{Effect, EffectsBuilder};
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
+        use windows::Win32::UI::Controls::MARGINS;
+
+        if let Ok(raw_hwnd) = window.hwnd() {
+            let margins = MARGINS {
+                cxLeftWidth: -1,
+                cxRightWidth: -1,
+                cyTopHeight: -1,
+                cyBottomHeight: -1,
+            };
+            // SAFETY: `raw_hwnd` is a valid top-level window handle owned by the Tauri
+            // main window, and `DwmExtendFrameIntoClientArea` only reads `margins`
+            // synchronously for the duration of the call.
+            unsafe {
+                let _ = DwmExtendFrameIntoClientArea(HWND(raw_hwnd.0), &margins);
+            }
+        }
 
         let _ = window.set_effects(EffectsBuilder::new().effect(Effect::Acrylic).build());
     }
