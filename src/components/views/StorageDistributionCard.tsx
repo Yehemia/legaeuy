@@ -16,17 +16,55 @@ export function StorageDistributionCard({
     (sum, g) => sum + g.reclaimableBytes,
     0,
   );
-  const largeSafeOrCheckBytes = result.largeAndAppItems
+  const largeReviewableBytes = result.largeAndAppItems
     .filter((i) => i.safetyLevel !== "locked")
     .reduce((sum, i) => sum + i.sizeBytes, 0);
+  const lockedAppsBytes = result.largeAndAppItems
+    .filter((i) => i.safetyLevel === "locked")
+    .reduce((sum, i) => sum + i.sizeBytes, 0);
 
-  const totalBytes = junkBytes + duplicateBytes + largeSafeOrCheckBytes;
+  const reviewableTotalBytes =
+    junkBytes + duplicateBytes + largeReviewableBytes;
+  const fullDistributionBytes = reviewableTotalBytes + lockedAppsBytes;
 
-  const segments: Array<{
+  const barSegments: Array<{
+    id: string;
+    label: string;
+    bytes: number;
+    barClass: string;
+  }> = [
+    {
+      id: "junk",
+      label: "File Sampah",
+      bytes: junkBytes,
+      barClass: "dist-segment--junk",
+    },
+    {
+      id: "duplicate",
+      label: "File Duplikat",
+      bytes: duplicateBytes,
+      barClass: "dist-segment--duplicate",
+    },
+    {
+      id: "large",
+      label: "File Besar & Unduhan",
+      bytes: largeReviewableBytes,
+      barClass: "dist-segment--large",
+    },
+    {
+      id: "apps",
+      label: "Aplikasi Terkunci",
+      bytes: lockedAppsBytes,
+      barClass: "dist-segment--apps",
+    },
+  ];
+
+  const jumpCards: Array<{
     tab: NavTab;
     label: string;
     bytes: number;
     countLabel: string;
+    statusHint: string;
     barClass: string;
   }> = [
     {
@@ -34,6 +72,7 @@ export function StorageDistributionCard({
       label: "File Sampah",
       bytes: junkBytes,
       countLabel: `${result.junkItems.length} item`,
+      statusHint: "Tercentang otomatis",
       barClass: "dist-segment--junk",
     },
     {
@@ -41,13 +80,15 @@ export function StorageDistributionCard({
       label: "File Duplikat",
       bytes: duplicateBytes,
       countLabel: `${result.duplicateGroups.length} grup`,
+      statusHint: "Perlu tinjauan",
       barClass: "dist-segment--duplicate",
     },
     {
       tab: "largeAndApps",
       label: "File Besar & Sisa Aplikasi",
-      bytes: largeSafeOrCheckBytes,
+      bytes: largeReviewableBytes,
       countLabel: `${result.largeAndAppItems.length} item`,
+      statusHint: "Perlu tinjauan",
       barClass: "dist-segment--large",
     },
   ];
@@ -58,62 +99,85 @@ export function StorageDistributionCard({
       aria-label="Distribusi potensi ruang lega per kategori"
     >
       <div className="dist-card__header">
-        <h3 className="section-heading">
+        <h2 className="section-heading">
           Dari mana potensi ruang lega berasal?
-        </h3>
+        </h2>
         <span className="dist-card__total num-tabular">
-          Total temuan dapat ditinjau: {formatBytes(totalBytes)}
+          Total temuan dapat ditinjau: {formatBytes(reviewableTotalBytes)}
         </span>
       </div>
 
-      {totalBytes > 0 ? (
-        <div
-          className="dist-bar"
-          role="img"
-          aria-label={`Distribusi ruang: File Sampah ${formatPercent(junkBytes, totalBytes)}, File Duplikat ${formatPercent(duplicateBytes, totalBytes)}, File Besar ${formatPercent(largeSafeOrCheckBytes, totalBytes)}`}
-        >
-          {segments.map((seg) => {
-            if (seg.bytes <= 0) {
-              return null;
-            }
-            const widthPct = Math.max(4, (seg.bytes / totalBytes) * 100);
-            return (
-              <div
-                key={seg.tab}
-                className={`dist-segment ${seg.barClass}`}
-                style={{ width: `${widthPct}%` }}
-              />
-            );
-          })}
-        </div>
+      {fullDistributionBytes > 0 ? (
+        <>
+          <div
+            className="well-box dist-bar"
+            role="img"
+            aria-label={`Distribusi ruang: File Sampah ${formatPercent(junkBytes, fullDistributionBytes)}, File Duplikat ${formatPercent(duplicateBytes, fullDistributionBytes)}, File Besar ${formatPercent(largeReviewableBytes, fullDistributionBytes)}, Aplikasi Terkunci ${formatPercent(lockedAppsBytes, fullDistributionBytes)}`}
+          >
+            {barSegments.map((seg) => {
+              if (seg.bytes <= 0) {
+                return null;
+              }
+              const widthPct = Math.max(
+                4,
+                (seg.bytes / fullDistributionBytes) * 100,
+              );
+              return (
+                <div
+                  key={seg.id}
+                  className={`dist-segment ${seg.barClass}`}
+                  style={{ width: `${widthPct}%` }}
+                />
+              );
+            })}
+          </div>
+
+          <div className="dist-legend-row num-tabular">
+            {barSegments.map((seg) =>
+              seg.bytes > 0 ? (
+                <span key={seg.id} className="dist-legend-item">
+                  <span
+                    className={`legend-swatch ${seg.barClass}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {seg.label} ({formatPercent(seg.bytes, fullDistributionBytes)}
+                    )
+                  </span>
+                </span>
+              ) : null,
+            )}
+          </div>
+        </>
       ) : (
-        <p className="hero-summary__subtext" style={{ margin: 0 }}>
+        <p className="hero-summary__subtext">
           Tidak ditemukan tumpukan sampah atau duplikat baru pada area yang
           dipindai.
         </p>
       )}
 
       <div className="category-links">
-        {segments.map((seg) => (
+        {jumpCards.map((card) => (
           <button
-            key={seg.tab}
+            key={card.tab}
             type="button"
             className="category-jump-btn"
-            onClick={() => onSelectTab(seg.tab)}
+            onClick={() => onSelectTab(card.tab)}
           >
+            <span
+              className={`category-jump-btn__bar ${card.barClass}`}
+              aria-hidden="true"
+            />
             <span className="category-jump-btn__top">
-              <span
-                className={`legend-swatch ${seg.barClass}`}
-                aria-hidden="true"
-              />
-              <span className="category-jump-btn__label">{seg.label}</span>
+              <span className="category-jump-btn__label">{card.label}</span>
+              <span className="category-jump-btn__meta num-tabular">
+                {card.countLabel}
+              </span>
             </span>
             <span className="category-jump-btn__size num-tabular">
-              {formatBytes(seg.bytes)}
+              {formatBytes(card.bytes)}
             </span>
-            <span className="category-jump-btn__meta num-tabular">
-              {seg.countLabel}
-            </span>
+            <span className="category-jump-btn__meta">{card.statusHint}</span>
           </button>
         ))}
       </div>

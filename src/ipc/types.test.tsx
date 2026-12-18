@@ -23,7 +23,10 @@ describe("Fase 0 IPC contract and app shell baseline", () => {
   it("renders initial LegaEuy root component", () => {
     render(<App />);
     expect(
-      screen.getByRole("heading", { name: "LegaEuy" }),
+      screen.getByRole("navigation", { name: "Navigasi utama LegaEuy" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Ringkasan Penyimpanan" }),
     ).toBeInTheDocument();
   });
 });

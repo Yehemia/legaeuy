@@ -37,7 +37,7 @@ export function LargeAndAppsView() {
   if (!state.scanResult) {
     return (
       <section className="surface-card empty-state-card">
-        <h3 className="empty-state-card__title">Belum ada pemindaian aktif</h3>
+        <h2 className="empty-state-card__title">Belum ada pemindaian aktif</h2>
         <p className="empty-state-card__body">
           Jalankan Scan Cepat untuk memetakan file besar di Downloads, folder
           aplikasi aktif, serta folder sisa bekas uninstall.
@@ -62,8 +62,8 @@ export function LargeAndAppsView() {
     ];
 
   return (
-    <div className="workspace-stack">
-      <section className="surface-card view-toolbar">
+    <div className="ledger-view-layout">
+      <section className="surface-card ledger-control-bar">
         <div>
           <p className="view-toolbar__title num-tabular">
             {filteredItems.length} item File Besar & Aplikasi
@@ -75,9 +75,34 @@ export function LargeAndAppsView() {
           </p>
         </div>
 
+        <div
+          className="filter-tab-bar"
+          role="tablist"
+          aria-label="Filter status keamanan File Besar & Aplikasi"
+        >
+          {filterOptions.map((option) => {
+            const isActive = safetyFilter === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`filter-tab-btn${isActive ? " filter-tab-btn--active" : ""}`}
+                onClick={() => setSafetyFilter(option.id)}
+              >
+                <span>{option.label}</span>
+                <span className="filter-tab-btn__count num-tabular">
+                  {option.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn btn-ghost btn-sm"
           disabled={selectionSummary.byCategory.largeAndApps.count === 0}
           onClick={() => clearCategorySelection("largeAndApps")}
         >
@@ -85,32 +110,7 @@ export function LargeAndAppsView() {
         </button>
       </section>
 
-      <div
-        className="filter-tab-bar"
-        role="tablist"
-        aria-label="Filter status keamanan File Besar & Aplikasi"
-      >
-        {filterOptions.map((option) => {
-          const isActive = safetyFilter === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              className={`filter-tab-btn${isActive ? " filter-tab-btn--active" : ""}`}
-              onClick={() => setSafetyFilter(option.id)}
-            >
-              <span>{option.label}</span>
-              <span className="filter-tab-btn__count num-tabular">
-                {option.count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="info-callout" role="note">
+      <div className="trust-strip" role="note">
         Aplikasi aktif yang terdaftar di Windows selalu dikunci agar tidak
         terhapus manual. Folder sisa di Program Files akan meminta izin UAC
         resmi Windows saat dibersihkan.

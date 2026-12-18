@@ -111,7 +111,7 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
     });
 
     const themeBtn = screen.getByRole("button", {
-      name: /Ganti ke tema Clean Airy Light/i,
+      name: /Ganti ke tema Warm Paper Light/i,
     });
     fireEvent.click(themeBtn);
 
@@ -232,5 +232,35 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
         duplicateKeepOverrides: undefined,
       });
     });
+  });
+
+  it("opens Recycle Bin confirmation from compact selection action bar", async () => {
+    const ipc = createMockIpc();
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-ui-1",
+            scanResult: SAMPLE_SCAN_RESULT,
+            selectedIds: ["junk-1"],
+            focusedItemId: "junk-1",
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Bersihkan ke Recycle Bin" }),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Konfirmasi Pindah ke Recycle Bin" }),
+    ).toBeInTheDocument();
   });
 });

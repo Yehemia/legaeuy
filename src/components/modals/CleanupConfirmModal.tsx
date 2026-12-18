@@ -106,7 +106,7 @@ export function CleanupConfirmModal() {
               ke Recycle Bin, dan tidak dapat dipulihkan kembali.
             </div>
           ) : (
-            <div className="info-callout" role="note">
+            <div className="trust-strip" role="note">
               Seluruh item akan dipindahkan ke Recycle Bin Windows sehingga
               masih bisa kamu pulihkan sewaktu-waktu.
             </div>
@@ -129,7 +129,7 @@ export function CleanupConfirmModal() {
           ) : null}
 
           {state.isCleaning && state.cleanupProgress ? (
-            <div className="info-callout num-tabular" role="status">
+            <div className="trust-strip num-tabular" role="status">
               Memproses {state.cleanupProgress.processedCount} dari{" "}
               {state.cleanupProgress.totalCount}:{" "}
               {state.cleanupProgress.currentItemName}

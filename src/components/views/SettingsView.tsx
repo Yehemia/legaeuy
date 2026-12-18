@@ -53,10 +53,10 @@ export function SettingsView() {
   return (
     <div className="workspace-stack">
       <section className="surface-card settings-group">
-        <h3 className="section-heading">Tema Tampilan</h3>
+        <h2 className="section-heading">Tema Tampilan</h2>
         <p className="view-toolbar__sub">
-          Pilih tema yang paling nyaman dilihat. Kedua tema memenuhi standar
-          kontras WCAG AA untuk seluruh teks dan indikator keamanan.
+          Pilih tema yang paling nyaman dilihat. Kedua tema menggunakan bidang
+          matte solid yang memenuhi standar kontras WCAG AA.
         </p>
 
         <div className="theme-choice-grid">
@@ -70,11 +70,31 @@ export function SettingsView() {
             aria-pressed={state.settings.theme === "darkLiquidGlass"}
             onClick={() => void updateTheme("darkLiquidGlass")}
           >
+            <div
+              className="theme-preview-swatch theme-preview-swatch--dark"
+              aria-hidden="true"
+            >
+              <span
+                className="theme-preview-dot"
+                style={{ backgroundColor: "#2ac3a2" }}
+              />
+              <span className="theme-preview-lines">
+                <span
+                  className="theme-preview-line"
+                  style={{ backgroundColor: "#f3f2ec", width: "68%" }}
+                />
+                <span
+                  className="theme-preview-line"
+                  style={{ backgroundColor: "#95a09b", width: "44%" }}
+                />
+              </span>
+            </div>
             <span className="theme-choice-card__title">
-              Focused Dark Liquid Glass
+              Mineral Studio Dark
             </span>
             <span className="theme-choice-card__desc">
-              Dasar grafit gelap dengan aksen Clear Teal dan tepi kaca bening.
+              Kanvas mineral gelap tenang dengan aksen Botanical Jade dan Harbour
+              Cobalt.
             </span>
           </button>
 
@@ -88,10 +108,28 @@ export function SettingsView() {
             aria-pressed={state.settings.theme === "cleanAiryLight"}
             onClick={() => void updateTheme("cleanAiryLight")}
           >
-            <span className="theme-choice-card__title">Clean Airy Light</span>
+            <div
+              className="theme-preview-swatch theme-preview-swatch--light"
+              aria-hidden="true"
+            >
+              <span
+                className="theme-preview-dot"
+                style={{ backgroundColor: "#0d7a68" }}
+              />
+              <span className="theme-preview-lines">
+                <span
+                  className="theme-preview-line"
+                  style={{ backgroundColor: "#1a1f1d", width: "68%" }}
+                />
+                <span
+                  className="theme-preview-line"
+                  style={{ backgroundColor: "#525c58", width: "44%" }}
+                />
+              </span>
+            </div>
+            <span className="theme-choice-card__title">Warm Paper Light</span>
             <span className="theme-choice-card__desc">
-              Kanvas terang bersih dengan kontras teks gelap untuk ruangan
-              terang.
+              Kertas hangat bersih dengan tinta gelap tajam untuk ruangan terang.
             </span>
           </button>
         </div>
@@ -101,36 +139,38 @@ export function SettingsView() {
         className="surface-card settings-group"
         onSubmit={(event) => void handleSaveThresholds(event)}
       >
-        <h3 className="section-heading">Ambang Batas Pemindaian</h3>
+        <h2 className="section-heading">Ambang Batas Pemindaian</h2>
         <p className="view-toolbar__sub">
           Perubahan ambang batas berlaku pada sesi pemindaian berikutnya.
         </p>
 
-        <label className="settings-label" htmlFor="settings-min-large-mb">
-          Ukuran minimum File Besar (MB)
-          <input
-            id="settings-min-large-mb"
-            type="number"
-            min={10}
-            max={10240}
-            className="settings-input num-tabular"
-            value={minLargeMb}
-            onChange={(event) => setMinLargeMb(Number(event.target.value))}
-          />
-        </label>
+        <div className="settings-thresholds-grid">
+          <label className="settings-label" htmlFor="settings-min-large-mb">
+            Ukuran minimum File Besar (MB)
+            <input
+              id="settings-min-large-mb"
+              type="number"
+              min={10}
+              max={10240}
+              className="settings-input num-tabular"
+              value={minLargeMb}
+              onChange={(event) => setMinLargeMb(Number(event.target.value))}
+            />
+          </label>
 
-        <label className="settings-label" htmlFor="settings-min-dup-kb">
-          Ukuran minimum File Duplikat (KB)
-          <input
-            id="settings-min-dup-kb"
-            type="number"
-            min={4}
-            max={102400}
-            className="settings-input num-tabular"
-            value={minDupKb}
-            onChange={(event) => setMinDupKb(Number(event.target.value))}
-          />
-        </label>
+          <label className="settings-label" htmlFor="settings-min-dup-kb">
+            Ukuran minimum File Duplikat (KB)
+            <input
+              id="settings-min-dup-kb"
+              type="number"
+              min={4}
+              max={102400}
+              className="settings-input num-tabular"
+              value={minDupKb}
+              onChange={(event) => setMinDupKb(Number(event.target.value))}
+            />
+          </label>
+        </div>
 
         <div className="action-row">
           <button type="submit" className="btn btn-primary">

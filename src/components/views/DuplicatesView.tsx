@@ -27,7 +27,7 @@ export function DuplicatesView() {
   if (!state.scanResult) {
     return (
       <section className="surface-card empty-state-card">
-        <h3 className="empty-state-card__title">Belum ada pemindaian aktif</h3>
+        <h2 className="empty-state-card__title">Belum ada pemindaian aktif</h2>
         <p className="empty-state-card__body">
           Jalankan Scan Cepat atau pilih folder tertentu untuk menemukan file
           duplikat identik 100% berbasis isi BLAKE3.
@@ -50,7 +50,7 @@ export function DuplicatesView() {
 
   return (
     <div className="workspace-stack">
-      <section className="surface-card view-toolbar">
+      <section className="surface-card ledger-control-bar">
         <div>
           <p className="view-toolbar__title num-tabular">
             {filteredGroups.length} grup file duplikat (potensi hemat{" "}
@@ -67,7 +67,7 @@ export function DuplicatesView() {
         <div className="action-row">
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary btn-sm"
             disabled={state.scanResult.duplicateGroups.length === 0}
             onClick={selectAllExtraDuplicates}
           >
@@ -75,7 +75,7 @@ export function DuplicatesView() {
           </button>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-ghost btn-sm"
             disabled={selectionSummary.byCategory.duplicate.count === 0}
             onClick={() => clearCategorySelection("duplicate")}
           >
@@ -86,9 +86,9 @@ export function DuplicatesView() {
 
       {filteredGroups.length === 0 ? (
         <section className="surface-card empty-state-card">
-          <h3 className="empty-state-card__title">
+          <h2 className="empty-state-card__title">
             Tidak ditemukan file duplikat yang cocok
-          </h3>
+          </h2>
           <p className="empty-state-card__body">
             {state.searchQuery
               ? "Hapus kata kunci pencarian untuk menampilkan seluruh grup duplikat."

@@ -25,7 +25,7 @@ export function JunkView() {
   if (!state.scanResult) {
     return (
       <section className="surface-card empty-state-card">
-        <h3 className="empty-state-card__title">Belum ada pemindaian aktif</h3>
+        <h2 className="empty-state-card__title">Belum ada pemindaian aktif</h2>
         <p className="empty-state-card__body">
           Jalankan Scan Cepat untuk memeriksa folder sementara dan cache browser
           aman tanpa menyentuh cookie atau sesi login kamu.
@@ -47,8 +47,8 @@ export function JunkView() {
   const totalJunkBytes = filteredItems.reduce((sum, i) => sum + i.sizeBytes, 0);
 
   return (
-    <div className="workspace-stack">
-      <section className="surface-card view-toolbar">
+    <div className="ledger-view-layout">
+      <section className="surface-card ledger-control-bar">
         <div>
           <p className="view-toolbar__title num-tabular">
             {filteredItems.length} item file sampah (
@@ -63,7 +63,7 @@ export function JunkView() {
         <div className="action-row">
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary btn-sm"
             disabled={state.scanResult.junkItems.length === 0}
             onClick={selectAllSafeJunk}
           >
@@ -71,7 +71,7 @@ export function JunkView() {
           </button>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-ghost btn-sm"
             disabled={selectionSummary.byCategory.junk.count === 0}
             onClick={() => clearCategorySelection("junk")}
           >
@@ -81,7 +81,7 @@ export function JunkView() {
       </section>
 
       {hasBrowserCache ? (
-        <div className="info-callout" role="note">
+        <div className="trust-strip" role="note">
           LegaEuy hanya menyentuh folder cache murni pada daftar putih. Cookie,
           sandi tersimpan, dan sesi login tetap aman. Jika peramban masih
           terbuka, cache terkait dilewati otomatis.

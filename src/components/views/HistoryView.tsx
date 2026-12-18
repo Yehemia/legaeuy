@@ -19,7 +19,7 @@ export function HistoryView() {
 
   return (
     <div className="workspace-stack">
-      <section className="surface-card view-toolbar">
+      <section className="surface-card ledger-control-bar">
         <div>
           <p className="view-toolbar__title num-tabular">
             {state.history.length > 0
@@ -35,7 +35,7 @@ export function HistoryView() {
 
         <button
           type="button"
-          className="btn btn-secondary"
+          className="btn btn-secondary btn-sm"
           onClick={() => void refreshDrivesAndHistory()}
         >
           Muat Ulang Riwayat
@@ -44,9 +44,9 @@ export function HistoryView() {
 
       {state.history.length === 0 ? (
         <section className="surface-card empty-state-card">
-          <h3 className="empty-state-card__title">
+          <h2 className="empty-state-card__title">
             Belum ada riwayat pembersihan
-          </h3>
+          </h2>
           <p className="empty-state-card__body">
             Setelah kamu memindahkan file ke Recycle Bin atau menghapusnya
             secara permanen, ringkasan sesi akan tercatat otomatis di halaman
@@ -54,31 +54,32 @@ export function HistoryView() {
           </p>
         </section>
       ) : (
-        <ul className="finding-list">
-          {state.history.map((entry) => (
-            <li key={entry.id} className="surface-card history-card">
-              <div className="drive-card__top">
-                <strong className="history-card__mode">
+        <section
+          className="ledger-sheet ledger-sheet--auto"
+          aria-label="Daftar riwayat sesi pembersihan"
+        >
+          <ul className="finding-list">
+            {state.history.map((entry) => (
+              <li key={entry.id} className="history-ledger-row">
+                <span className="history-card__mode">
                   {formatDeleteModeLabel(entry.mode)}
-                </strong>
+                </span>
                 <span className="drive-card__fs num-tabular">
                   {formatUnixTimestamp(entry.timestampUnixSec)}
                 </span>
-              </div>
-              <div className="history-card__metrics num-tabular">
-                <span className="history-card__bytes">
-                  {formatBytes(entry.reclaimedBytes)} dilegakan
-                </span>
-                <span className="view-toolbar__sub">
+                <span className="view-toolbar__sub num-tabular">
                   {entry.succeededCount} berhasil
                   {entry.skippedCount > 0
                     ? `, ${entry.skippedCount} dilewati`
                     : ""}
                 </span>
-              </div>
-            </li>
-          ))}
-        </ul>
+                <span className="history-card__bytes num-tabular">
+                  {formatBytes(entry.reclaimedBytes)} dilegakan
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

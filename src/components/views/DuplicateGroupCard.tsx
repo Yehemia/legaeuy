@@ -30,6 +30,11 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
     ? group.fileSizeBytes * group.members.length
     : group.reclaimableBytes;
 
+  // Hold the kept reference copy steady at the top of the comparison group
+  const orderedMembers = [...group.members].sort((a, b) =>
+    a.id === keptId ? -1 : b.id === keptId ? 1 : 0,
+  );
+
   return (
     <section
       className="surface-card dup-group-card"
@@ -37,43 +42,43 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
     >
       <div className="dup-group-card__header">
         <div>
-          <h3 className="section-heading">
+          <h2 className="section-heading">
             {group.members.length} salinan identik (
             <span className="num-tabular">
               {formatBytes(group.fileSizeBytes)}
             </span>{" "}
             per file)
-          </h3>
-          <p className="view-toolbar__sub">
-            Sidik isi BLAKE3:{" "}
-            <span className="mono-path">{shortHash}</span>
-          </p>
+          </h2>
+          <div className="dup-group-card__title-meta">
+            <span className="view-toolbar__sub">Sidik isi BLAKE3:</span>
+            <span className="well-box dup-hash-pill mono-path">
+              {shortHash}
+            </span>
+          </div>
         </div>
         <div className="dup-group-card__header-actions">
           <span className="dup-group-card__reclaim num-tabular">
             Hemat hingga {formatBytes(displayedReclaimBytes)}
           </span>
-          <div className="dup-member-actions">
+          <button
+            type="button"
+            className={`btn btn-sm ${allowDeleteAll ? "btn-secondary" : "btn-ghost"}`}
+            aria-pressed={allowDeleteAll}
+            onClick={() => toggleAllowDeleteAllDuplicates(group.groupId)}
+          >
+            {allowDeleteAll
+              ? "Kunci lagi salinan asli"
+              : "Buka kunci salinan asli"}
+          </button>
+          {allowDeleteAll && !allMembersSelected ? (
             <button
               type="button"
-              className={`btn btn-sm ${allowDeleteAll ? "btn-secondary" : "btn-ghost"}`}
-              aria-pressed={allowDeleteAll}
-              onClick={() => toggleAllowDeleteAllDuplicates(group.groupId)}
+              className="btn btn-danger btn-sm"
+              onClick={() => selectAllInDuplicateGroup(group.groupId)}
             >
-              {allowDeleteAll
-                ? "Kunci lagi salinan asli"
-                : "Buka kunci salinan asli"}
+              Pilih semua salinan
             </button>
-            {allowDeleteAll && !allMembersSelected ? (
-              <button
-                type="button"
-                className="btn btn-danger btn-sm"
-                onClick={() => selectAllInDuplicateGroup(group.groupId)}
-              >
-                Pilih semua salinan
-              </button>
-            ) : null}
-          </div>
+          ) : null}
         </div>
       </div>
 
@@ -84,81 +89,87 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
         </div>
       ) : null}
 
-      <ul className="finding-list">
-        {group.members.map((member) => {
-          const isKept = member.id === keptId;
-          const isFocused = state.focusedItemId === member.id;
-          const isSelected = state.selectedIds.includes(member.id);
-          const selectable = isSelected || isItemSelectable(member.id);
-          const checkboxDisabled = (!allowDeleteAll && isKept) || !selectable;
+      <div className="ledger-sheet ledger-sheet--auto">
+        <ul className="finding-list">
+          {orderedMembers.map((member) => {
+            const isKept = member.id === keptId;
+            const isFocused = state.focusedItemId === member.id;
+            const isSelected = state.selectedIds.includes(member.id);
+            const selectable = isSelected || isItemSelectable(member.id);
+            const checkboxDisabled = (!allowDeleteAll && isKept) || !selectable;
 
-          return (
-            <li
-              key={member.id}
-              className={`finding-row dup-member-row${isFocused ? " finding-row--focused" : ""}`}
-            >
-              <input
-                type="checkbox"
-                className="sr-checkbox"
-                aria-label={
-                  isKept && !allowDeleteAll
-                    ? `${member.displayName} dipertahankan sebagai salinan asli`
-                    : isKept
-                      ? `Pilih salinan asli ${member.displayName}`
-                      : `Pilih salinan ${member.displayName}`
-                }
-                checked={isSelected}
-                disabled={checkboxDisabled}
-                onChange={() => toggleSelectItem(member.id)}
-              />
-
-              <button
-                type="button"
-                className="finding-row__select-btn"
-                aria-pressed={isFocused}
-                onClick={() => focusItem(member.id)}
+            return (
+              <li
+                key={member.id}
+                className={`finding-row dup-member-row${
+                  isKept ? " dup-member-row--kept" : ""
+                }${isFocused ? " finding-row--focused" : ""}`}
               >
-                <span className="finding-row__name">{member.displayName}</span>
-                <span className="finding-row__path">
-                  {member.parentDir || member.path}
-                </span>
-              </button>
-
-              {isKept ? (
-                <span
-                  className={
-                    allowDeleteAll
-                      ? "kept-pill kept-pill--unlocked"
-                      : "kept-pill"
+                <input
+                  type="checkbox"
+                  className="sr-checkbox"
+                  aria-label={
+                    isKept && !allowDeleteAll
+                      ? `${member.displayName} dipertahankan sebagai salinan asli`
+                      : isKept
+                        ? `Pilih salinan asli ${member.displayName}`
+                        : `Pilih salinan ${member.displayName}`
                   }
+                  checked={isSelected}
+                  disabled={checkboxDisabled}
+                  onChange={() => toggleSelectItem(member.id)}
+                />
+
+                <button
+                  type="button"
+                  className="finding-row__select-btn"
+                  aria-pressed={isFocused}
+                  onClick={() => focusItem(member.id)}
                 >
-                  {allowDeleteAll
-                    ? "Salinan Asli (Bisa Dihapus)"
-                    : "Disimpan (Asli)"}
-                </span>
-              ) : (
-                <div className="dup-member-actions">
-                  {member.safetyLevel !== "safeToDelete" ? (
-                    <SafetyBadge
-                      level={member.safetyLevel}
-                      ruleCode={member.explanation.ruleCode}
-                    />
-                  ) : null}
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() =>
-                      setDuplicateKeptItem(group.groupId, member.id)
-                    }
-                  >
-                    Jadikan Asli
-                  </button>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                  <span className="finding-row__name">{member.displayName}</span>
+                  <span className="finding-row__path">
+                    {member.parentDir || member.path}
+                  </span>
+                </button>
+
+                {isKept ? (
+                  <div className="dup-member-actions">
+                    <span
+                      className={
+                        allowDeleteAll
+                          ? "kept-pill kept-pill--unlocked"
+                          : "kept-pill"
+                      }
+                    >
+                      {allowDeleteAll
+                        ? "Salinan Asli (Bisa Dihapus)"
+                        : "Disimpan (Asli)"}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="dup-member-actions">
+                    {member.safetyLevel !== "safeToDelete" ? (
+                      <SafetyBadge
+                        level={member.safetyLevel}
+                        ruleCode={member.explanation.ruleCode}
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        setDuplicateKeptItem(group.groupId, member.id)
+                      }
+                    >
+                      Jadikan Asli
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </section>
   );
 }

@@ -8,6 +8,16 @@ export interface OverviewViewProps {
   onOpenTargetPicker: () => void;
 }
 
+function formatDurationMs(durationMs: number): string {
+  if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    return "< 1 mdtk";
+  }
+  if (durationMs < 1000) {
+    return `${Math.round(durationMs)} mdtk`;
+  }
+  return `${(durationMs / 1000).toFixed(1)} dtk`;
+}
+
 export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
   const {
     state,
@@ -19,6 +29,8 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
   } = useAppStore();
 
   const isScanning = state.scanStatus === "scanning";
+  const hasDrives = state.drives.length > 0;
+  const primaryDrive = state.drives[0];
 
   const topReviewItems = state.scanResult
     ? [
@@ -41,8 +53,10 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
 
       {state.initialError ? (
         <section className="surface-card" role="alert">
-          <h3 className="section-heading">Gagal membaca info penyimpanan</h3>
-          <p className="hero-summary__subtext">{state.initialError}</p>
+          <h2 className="section-heading">Gagal membaca info penyimpanan</h2>
+          <p className="hero-summary__subtext" style={{ marginTop: "6px" }}>
+            {state.initialError}
+          </p>
           <div style={{ marginTop: "12px" }}>
             <button
               type="button"
@@ -55,74 +69,93 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
         </section>
       ) : null}
 
-      {isScanning ? (
-        <section
-          className="surface-card surface-card--panel"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="hero-summary">
-            <div>
-              <p className="hero-summary__eyebrow">
-                Sedang memindai:{" "}
-                {state.scanProgress?.phase ?? "Menyiapkan pemindai"}
-              </p>
-              <p className="hero-summary__metric num-tabular">
-                {formatBytes(state.scanProgress?.discoveredBytes ?? 0)}
-              </p>
-              <p className="hero-summary__subtext num-tabular">
-                {state.scanProgress?.scannedFilesCount ?? 0} file telah
-                diperiksa
-                {state.activeScanTarget ? ` di ${state.activeScanTarget}` : ""}.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={() => void cancelActiveScan()}
+      <div
+        className={`overview-workbench${hasDrives ? " overview-workbench--with-drives" : ""}`}
+      >
+        <div>
+          {isScanning ? (
+            <section
+              className="surface-card surface-card--panel overview-hero-card"
+              role="status"
+              aria-live="polite"
             >
-              Batalkan Scan
-            </button>
-          </div>
-
-          {state.scanProgress?.currentPath ? (
-            <p className="mono-path scan-current-path">
-              {state.scanProgress.currentPath}
-            </p>
-          ) : null}
-        </section>
-      ) : state.scanStatus === "error" && state.scanError ? (
-        <section className="surface-card surface-card--panel" role="alert">
-          <h3 className="section-heading">
-            Pemindaian terhenti karena galat akses
-          </h3>
-          <p className="hero-summary__subtext">{state.scanError.message}</p>
-          <p className="mono-path">{state.scanError.targetPath}</p>
-          <div className="action-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void startScan("quick")}
-            >
-              Ulangi Scan Cepat
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onOpenTargetPicker}
-            >
-              Pilih Lokasi Lain
-            </button>
-          </div>
-        </section>
-      ) : state.scanResult ? (
-        <>
-          <section className="surface-card surface-card--panel">
-            <div className="hero-summary">
-              <div>
-                <p className="hero-summary__eyebrow">
-                  Potensi ruang aman untuk dilegakan
+              <div className="overview-hero-card__top">
+                <div className="overview-hero-card__meta-row">
+                  <span className="status-tag status-tag--accent">
+                    {state.scanProgress?.phase ?? "Menyiapkan pemindai"}
+                  </span>
+                </div>
+                <p className="hero-summary__metric num-tabular">
+                  {formatBytes(state.scanProgress?.discoveredBytes ?? 0)}
                 </p>
+                <p className="hero-summary__subtext num-tabular">
+                  {state.scanProgress?.scannedFilesCount ?? 0} file telah
+                  diperiksa
+                  {state.activeScanTarget ? ` di ${state.activeScanTarget}` : ""}
+                  .
+                </p>
+              </div>
+
+              {state.scanProgress?.currentPath ? (
+                <div className="well-box scan-path-well mono-path">
+                  {state.scanProgress.currentPath}
+                </div>
+              ) : null}
+
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => void cancelActiveScan()}
+                >
+                  Batalkan Scan
+                </button>
+              </div>
+            </section>
+          ) : state.scanStatus === "error" && state.scanError ? (
+            <section
+              className="surface-card surface-card--panel overview-hero-card"
+              role="alert"
+            >
+              <div className="overview-hero-card__top">
+                <h2 className="hero-summary__title">
+                  Pemindaian terhenti karena galat akses
+                </h2>
+                <p className="hero-summary__subtext">
+                  {state.scanError.message}
+                </p>
+              </div>
+              <div className="well-box scan-path-well mono-path">
+                {state.scanError.targetPath}
+              </div>
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void startScan("quick")}
+                >
+                  Ulangi Scan Cepat
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onOpenTargetPicker}
+                >
+                  Pilih Lokasi Lain
+                </button>
+              </div>
+            </section>
+          ) : state.scanResult ? (
+            <section className="surface-card surface-card--panel overview-hero-card">
+              <div className="overview-hero-card__top">
+                <div className="overview-hero-card__meta-row">
+                  <span className="status-tag status-tag--accent">
+                    Potensi ruang aman untuk dilegakan
+                  </span>
+                  <span className="status-tag num-tabular">
+                    Selesai dalam {formatDurationMs(state.scanResult.durationMs)}
+                  </span>
+                </div>
                 <p className="hero-summary__metric num-tabular">
                   {formatBytes(state.scanResult.totalSafeReclaimableBytes)}
                 </p>
@@ -132,16 +165,77 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
                   tinjauan kamu.
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={onOpenTargetPicker}
-              >
-                Pindai Drive / Folder Lain
-              </button>
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onOpenTargetPicker}
+                >
+                  Pindai Drive / Folder Lain
+                </button>
+              </div>
+            </section>
+          ) : (
+            <section className="surface-card surface-card--panel overview-hero-card">
+              <div className="overview-hero-card__top">
+                <h2 className="hero-summary__title">
+                  Belum ada pemindaian aktif
+                </h2>
+                <p className="hero-summary__subtext">
+                  {primaryDrive
+                    ? `Drive ${primaryDrive.mountPoint} menyisakan ${formatBytes(primaryDrive.availableBytes)} dari ${formatBytes(primaryDrive.totalBytes)}. Jalankan Scan Cepat untuk memeriksa Downloads, file sementara, cache browser aman, dan sisa aplikasi.`
+                    : "Jalankan Scan Cepat untuk memeriksa Downloads, file sementara, cache browser aman, dan sisa aplikasi."}
+                </p>
+              </div>
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void startScan("quick")}
+                >
+                  Jalankan Scan Cepat
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onOpenTargetPicker}
+                >
+                  Pilih Drive / Folder
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
+
+        {hasDrives ? (
+          <section
+            className="drive-rack"
+            aria-label="Kondisi drive penyimpanan"
+          >
+            <div className="drive-rack__header">
+              <h2 className="section-heading">Kondisi Drive Saat Ini</h2>
+              <span className="view-toolbar__sub num-tabular">
+                {state.drives.length} partisi terdeteksi
+              </span>
+            </div>
+            <div className="drive-rack__list">
+              {state.drives.map((drive) => (
+                <DriveRingCard
+                  key={drive.mountPoint}
+                  drive={drive}
+                  isScanning={isScanning}
+                  onScanDrive={(mountPoint) =>
+                    void startScan("deepDrive", mountPoint)
+                  }
+                />
+              ))}
             </div>
           </section>
+        ) : null}
+      </div>
 
+      {state.scanResult ? (
+        <>
           <StorageDistributionCard
             result={state.scanResult}
             onSelectTab={setActiveTab}
@@ -149,20 +243,20 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
 
           {topReviewItems.length > 0 ? (
             <section
-              className="surface-card"
+              className="ledger-sheet ledger-sheet--auto"
               aria-label="Temuan terbesar untuk ditinjau cepat"
             >
-              <div className="dist-card__header">
-                <h3 className="section-heading">Temuan terbesar saat ini</h3>
+              <div className="ledger-sheet__header-bar">
+                <h2 className="section-heading">Temuan terbesar saat ini</h2>
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-ghost btn-sm"
                   onClick={() => setActiveTab("largeAndApps")}
                 >
                   Lihat Semua File Besar
                 </button>
               </div>
-              <ul className="finding-list" style={{ marginTop: "12px" }}>
+              <ul className="finding-list">
                 {topReviewItems.map((item) => {
                   const isFocused = state.focusedItemId === item.id;
                   return (
@@ -197,57 +291,6 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
             </section>
           ) : null}
         </>
-      ) : (
-        <section className="surface-card surface-card--panel">
-          <div className="hero-summary">
-            <div>
-              <p className="hero-summary__eyebrow">Belum Ada Pemindaian</p>
-              <h3 className="section-heading" style={{ fontSize: "1.25rem" }}>
-                Belum ada pemindaian aktif
-              </h3>
-              <p className="hero-summary__subtext">
-                Jalankan Scan Cepat untuk memeriksa Downloads, file sementara,
-                cache browser aman, dan sisa aplikasi.
-              </p>
-            </div>
-            <div className="action-row">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void startScan("quick")}
-              >
-                Jalankan Scan Cepat
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={onOpenTargetPicker}
-              >
-                Pilih Drive / Folder
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {state.drives.length > 0 ? (
-        <section aria-label="Kondisi drive penyimpanan">
-          <h3 className="section-heading" style={{ marginBottom: "12px" }}>
-            Kondisi Drive Saat Ini
-          </h3>
-          <div className="drive-grid">
-            {state.drives.map((drive) => (
-              <DriveRingCard
-                key={drive.mountPoint}
-                drive={drive}
-                isScanning={isScanning}
-                onScanDrive={(mountPoint) =>
-                  void startScan("deepDrive", mountPoint)
-                }
-              />
-            ))}
-          </div>
-        </section>
       ) : null}
     </div>
   );

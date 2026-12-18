@@ -13,7 +13,7 @@ export interface VirtualFileListProps {
   emptyDescription: string;
 }
 
-const ESTIMATED_ROW_HEIGHT = 72;
+const ESTIMATED_ROW_HEIGHT = 64;
 const VIRTUALIZATION_THRESHOLD = 50;
 
 export function VirtualFileList({
@@ -55,7 +55,7 @@ export function VirtualFileList({
   if (items.length === 0) {
     return (
       <section className="surface-card empty-state-card">
-        <h3 className="empty-state-card__title">{emptyTitle}</h3>
+        <h2 className="empty-state-card__title">{emptyTitle}</h2>
         <p className="empty-state-card__body">{emptyDescription}</p>
       </section>
     );
@@ -158,49 +158,66 @@ export function VirtualFileList({
     );
   };
 
+  const ledgerHead = (
+    <div className="ledger-head" aria-hidden="true">
+      <span>Pilih</span>
+      <span>Berkas & Lokasi</span>
+      <span>Status</span>
+      <span className="ledger-head__size">Ukuran</span>
+    </div>
+  );
+
   if (!useVirtual) {
     return (
-      <ul className="finding-list" aria-label={ariaLabel}>
-        {items.map((item, index) => (
-          <li key={item.id}>{renderRowInner(item, index)}</li>
-        ))}
-      </ul>
+      <div className="ledger-sheet">
+        {ledgerHead}
+        <div className="virtual-list-viewport">
+          <ul className="finding-list" aria-label={ariaLabel}>
+            {items.map((item, index) => (
+              <li key={item.id}>{renderRowInner(item, index)}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
     );
   }
 
   const virtualRows = virtualizer.getVirtualItems();
 
   return (
-    <div
-      ref={scrollParentRef}
-      className="virtual-list-viewport"
-      role="region"
-      aria-label={ariaLabel}
-    >
+    <div className="ledger-sheet">
+      {ledgerHead}
       <div
-        className="virtual-list-inner"
-        style={{ height: `${virtualizer.getTotalSize()}px` }}
+        ref={scrollParentRef}
+        className="virtual-list-viewport"
+        role="region"
+        aria-label={ariaLabel}
       >
-        {virtualRows.map((virtualRow) => {
-          const item = items[virtualRow.index];
-          if (!item) {
-            return null;
-          }
+        <div
+          className="virtual-list-inner"
+          style={{ height: `${virtualizer.getTotalSize()}px` }}
+        >
+          {virtualRows.map((virtualRow) => {
+            const item = items[virtualRow.index];
+            if (!item) {
+              return null;
+            }
 
-          return (
-            <div
-              key={item.id}
-              data-index={virtualRow.index}
-              ref={virtualizer.measureElement}
-              className="virtual-list-slot"
-              style={{
-                transform: `translateY(${virtualRow.start}px)`,
-              }}
-            >
-              {renderRowInner(item, virtualRow.index)}
-            </div>
-          );
-        })}
+            return (
+              <div
+                key={item.id}
+                data-index={virtualRow.index}
+                ref={virtualizer.measureElement}
+                className="virtual-list-slot"
+                style={{
+                  transform: `translateY(${virtualRow.start}px)`,
+                }}
+              >
+                {renderRowInner(item, virtualRow.index)}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

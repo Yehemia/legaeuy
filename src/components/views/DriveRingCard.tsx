@@ -7,7 +7,7 @@ export interface DriveRingCardProps {
   onScanDrive: (mountPoint: string) => void;
 }
 
-const RING_RADIUS = 25;
+const RING_RADIUS = 23;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export function DriveRingCard({
@@ -26,28 +26,28 @@ export function DriveRingCard({
     <article className="surface-card drive-ring-card">
       <div className="drive-ring-card__body">
         <div className="drive-ring-graphic" aria-hidden="true">
-          <svg width="64" height="64" viewBox="0 0 64 64">
+          <svg width="60" height="60" viewBox="0 0 60 60">
             <circle
-              cx="32"
-              cy="32"
+              cx="30"
+              cy="30"
               r={RING_RADIUS}
               fill="none"
-              stroke="var(--border-subtle)"
+              stroke="var(--bg-well)"
               strokeWidth="6"
             />
             <circle
-              cx="32"
-              cy="32"
+              cx="30"
+              cy="30"
               r={RING_RADIUS}
               fill="none"
               stroke={
-                isNearFull ? "var(--locked-border)" : "var(--accent-primary)"
+                isNearFull ? "var(--locked-border)" : "var(--brand-cobalt)"
               }
               strokeWidth="6"
               strokeLinecap="round"
               strokeDasharray={RING_CIRCUMFERENCE}
               strokeDashoffset={strokeDashoffset}
-              transform="rotate(-90 32 32)"
+              transform="rotate(-90 30 30)"
             />
           </svg>
           <span className="drive-ring-graphic__pct num-tabular">
@@ -57,11 +57,11 @@ export function DriveRingCard({
 
         <div className="drive-ring-card__info">
           <div className="drive-card__top">
-            <h4 className="drive-card__name">
+            <h3 className="drive-card__name">
               {drive.label
                 ? `${drive.label} (${drive.mountPoint})`
                 : drive.mountPoint}
-            </h4>
+            </h3>
             <span className="drive-card__fs">{drive.fileSystem}</span>
           </div>
           <p className="drive-ring-card__detail num-tabular">
@@ -73,7 +73,7 @@ export function DriveRingCard({
 
       <button
         type="button"
-        className="btn btn-secondary btn-block"
+        className="btn btn-secondary btn-sm btn-block"
         disabled={isScanning}
         onClick={() => onScanDrive(drive.mountPoint)}
       >

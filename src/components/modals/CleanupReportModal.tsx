@@ -60,7 +60,7 @@ export function CleanupReportModal() {
 
         <div className="modal-body">
           <div className="report-metric-box">
-            <span className="hero-summary__eyebrow">
+            <span className="view-toolbar__sub">
               Ruang berhasil dilegakan
             </span>
             <p className="report-metric-box__value num-tabular">
@@ -82,7 +82,7 @@ export function CleanupReportModal() {
               </h3>
               <ul className="finding-list report-skip-list">
                 {report.skippedItems.map((item) => (
-                  <li key={item.path} className="surface-card report-skip-item">
+                  <li key={item.path} className="report-skip-item">
                     <div className="drive-card__top">
                       <strong>{item.displayName}</strong>
                       <span className="num-tabular">
