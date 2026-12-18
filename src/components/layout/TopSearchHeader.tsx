@@ -45,6 +45,13 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
   const isScanning = state.scanStatus === "scanning";
   const isDark = state.settings.theme === "darkLiquidGlass";
 
+  const scopeLabel = isScanning
+    ? state.activeScanTarget || "Memindai..."
+    : state.scanResult
+      ? state.activeScanTarget ||
+        (state.scanResult.mode === "quick" ? "Scan Cepat" : "Target Terpilih")
+      : null;
+
   const handlePickFolderFallback = async () => {
     if (onOpenTargetPicker) {
       onOpenTargetPicker();
@@ -69,10 +76,14 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
   return (
     <header className="top-header">
       <div className="top-header__titles">
-        <h1 className="top-header__brand">LegaEuy</h1>
-        <h2 className="top-header__view-title">
+        <h1 className="top-header__view-title">
           {TAB_TITLES[state.activeTab]}
-        </h2>
+        </h1>
+        {scopeLabel ? (
+          <span className="top-header__scope-tag" title={scopeLabel}>
+            {scopeLabel}
+          </span>
+        ) : null}
       </div>
 
       <div className="top-header__controls">
@@ -90,7 +101,11 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
             value={state.searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
           />
-          {state.searchQuery ? (
+          {!state.searchQuery ? (
+            <kbd className="search-field__kbd" aria-hidden="true">
+              Ctrl+F
+            </kbd>
+          ) : (
             <button
               type="button"
               className="search-field__clear"
@@ -99,7 +114,7 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
             >
               <CloseIcon size={14} />
             </button>
-          ) : null}
+          )}
         </div>
 
         {isScanning ? (
@@ -131,13 +146,13 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
 
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn btn-ghost btn-icon"
           aria-label={
             isDark
-              ? "Ganti ke tema Clean Airy Light"
-              : "Ganti ke tema Focused Dark Liquid Glass"
+              ? "Ganti ke tema Warm Paper Light"
+              : "Ganti ke tema Mineral Studio Dark"
           }
-          title={isDark ? "Tema Terang" : "Tema Gelap"}
+          title={isDark ? "Warm Paper Light" : "Mineral Studio Dark"}
           onClick={() =>
             void updateTheme(isDark ? "cleanAiryLight" : "darkLiquidGlass")
           }

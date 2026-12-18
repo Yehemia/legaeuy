@@ -1,22 +1,25 @@
-/* LegaEuy Design Tokens (DESIGN.md)
- * Supports two verified WCAG AA themes:
- * - darkLiquidGlass (default)
- * - cleanAiryLight
+/* LegaEuy v2 Design Tokens (DESIGN.md v2.0)
+ * Tactile Mineral & Warm Paper Workbench
+ * Two verified WCAG AA themes (internal keys preserved for settings compatibility):
+ * - darkLiquidGlass: Mineral Studio Dark (default)
+ * - cleanAiryLight: Warm Paper Light
  */
 
 :root {
   /* Typography */
-  --font-sans: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui,
-    -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Segoe UI Variable Text",
+    "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Segoe UI Variable Display",
+    "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
 
   /* Fluid type scale */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 0.9375rem;
-  --text-lg: 1.125rem;
-  --text-xl: clamp(1.25rem, 1.8vw, 1.5rem);
-  --text-hero: clamp(1.75rem, 3vw, 2.35rem);
+  --text-lg: 1.0625rem;
+  --text-xl: clamp(1.2rem, 1.6vw, 1.4rem);
+  --text-hero: clamp(2rem, 3.3vw, 2.75rem);
 
   /* Spacing scale */
   --space-1: 4px;
@@ -28,16 +31,17 @@
   --space-8: 32px;
 
   /* Radius scale (R-11: deliberate hierarchy, no uniform pills) */
-  --radius-panel: 18px;
+  --radius-panel: 16px;
   --radius-card: 12px;
-  --radius-control: 10px;
+  --radius-control: 8px;
   --radius-badge: 6px;
 
   /* Motion (MOTION 1: functional feedback only) */
-  --motion-fast: 150ms ease-out;
+  --motion-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
 
   /* Layout dimensions */
-  --rail-width: 64px;
+  --rail-width: 68px;
+  --rail-expanded-width: 208px;
   --safety-panel-width: 344px;
   --target-min: 44px;
 }
@@ -46,130 +50,129 @@
 [data-theme="darkLiquidGlass"] {
   color-scheme: dark;
 
-  /* Surfaces */
-  --bg-canvas: #0b0f17;
-  --bg-card: #131a26;
-  --bg-card-elevated: #182233;
-  --bg-card-hover: #1b273b;
-  --bg-row-selected: #172736;
-  --bg-input: #0e1420;
-
-  /* Liquid Glass surfaces (R-10: only for IconRail, SafetyPanel, active modal) */
-  --bg-glass-scrim: rgba(18, 28, 44, 0.72);
-  --bg-glass-native: rgba(11, 18, 30, 0.24);
-  --bg-glass-inner: rgba(15, 23, 36, 0.42);
-  --bg-glass-fallback: #141e2e;
-  --glass-border: rgba(148, 163, 184, 0.26);
-  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  --glass-sheen: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.06) 0%,
-    rgba(255, 255, 255, 0) 42%
-  );
-  --glass-backdrop: blur(20px) saturate(145%);
-
-  /* Selective elevation shadows (R-12: only SafetyPanel & modal) */
-  --shadow-elevated: 0 16px 40px rgba(2, 6, 14, 0.52);
+  /* Solid tactile surfaces (3 planes + recessed well) */
+  --bg-shell: #0f1211;
+  --bg-canvas: #161b1a;
+  --bg-card: #1d2422;
+  --bg-card-elevated: #232c29;
+  --bg-card-hover: #28332f;
+  --bg-well: #111514;
+  --bg-inspector: #19201e;
+  --bg-row-selected: #182b26;
+  --bg-input: #111514;
 
   /* Text hierarchy (WCAG AA verified >= 4.5:1) */
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
+  --text-primary: #f3f2ec;
+  --text-secondary: #c8cec9;
+  --text-muted: #95a09b;
 
-  /* Primary accent (Clear Teal) */
-  --accent-primary: #2dd4bf;
-  --accent-primary-hover: #5eead4;
-  --accent-primary-active: #14b8a6;
-  --accent-primary-text: #042f2e;
-  --accent-subtle: rgba(45, 212, 191, 0.14);
-  --accent-border: rgba(45, 212, 191, 0.42);
+  /* Primary accent (Botanical Jade) & companion accents */
+  --accent-primary: #2ac3a2;
+  --accent-primary-hover: #47d1b3;
+  --accent-primary-active: #1fa88a;
+  --accent-primary-text: #08221d;
+  --accent-subtle: rgba(42, 195, 162, 0.14);
+  --accent-border: #289980;
+
+  --brand-cobalt: #5ba3f8;
+  --brand-cobalt-subtle: rgba(91, 163, 248, 0.14);
+  --accent-copper: #f4a259;
+  --accent-copper-subtle: rgba(244, 162, 89, 0.15);
+
+  /* Categorical storage data spectrum (separate from safety alert badges) */
+  --cat-junk: #2ac3a2;
+  --cat-duplicate: #f4a259;
+  --cat-large: #5ba3f8;
+  --cat-apps: #c084fc;
 
   /* Borders & interactive edges (WCAG 1.4.11 >= 3:1 for controls) */
-  --border-subtle: rgba(148, 163, 184, 0.18);
-  --border-control: #526580;
-  --border-strong: rgba(148, 163, 184, 0.36);
+  --border-subtle: rgba(200, 206, 201, 0.13);
+  --border-strong: rgba(200, 206, 201, 0.26);
+  --border-control: #6e7f78;
 
   /* Safety semantics (3-signal badges) */
-  --safe-text: #5eead4;
-  --safe-bg: #0f292a;
-  --safe-border: #1d5e5a;
+  --safe-text: #6ee7b7;
+  --safe-bg: #122b24;
+  --safe-border: #22785f;
 
-  --check-text: #fde68a;
-  --check-bg: #2b2110;
-  --check-border: #785820;
+  --check-text: #fcd34d;
+  --check-bg: #2d2110;
+  --check-border: #96691e;
 
   --locked-text: #fda4af;
-  --locked-bg: #2d1520;
-  --locked-border: #882d4d;
+  --locked-bg: #31151b;
+  --locked-border: #9a344d;
 
   /* Danger action */
   --danger-text: #fda4af;
-  --danger-bg: #2d1520;
-  --danger-bg-hover: #3f1b2b;
-  --danger-border: #9f1239;
+  --danger-bg: #31151b;
+  --danger-bg-hover: #431b24;
+  --danger-border: #ad3955;
 
-  /* Keyboard focus ring (8.15:1 on #131A26) */
-  --focus-ring: #38bdf8;
+  /* Keyboard focus ring (6.05:1 on #1D2422) */
+  --focus-ring: #5ba3f8;
+
+  /* Selective elevation shadow (overlay drawer & active modal only per R-12) */
+  --shadow-overlay: 0 20px 48px rgba(4, 8, 7, 0.64);
+  --bevel-control: inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.24);
 }
 
 [data-theme="cleanAiryLight"] {
   color-scheme: light;
 
-  /* Surfaces */
-  --bg-canvas: #f3f5f8;
+  /* Solid tactile surfaces (Warm Paper Light) */
+  --bg-shell: #efece6;
+  --bg-canvas: #f8f6f1;
   --bg-card: #ffffff;
-  --bg-card-elevated: #f8fafc;
-  --bg-card-hover: #eef2f6;
-  --bg-row-selected: #e6f4f2;
+  --bg-card-elevated: #f3efe8;
+  --bg-card-hover: #eae4da;
+  --bg-well: #e6e1d8;
+  --bg-inspector: #f2eee6;
+  --bg-row-selected: #e2f2ee;
   --bg-input: #ffffff;
 
-  /* Liquid Glass surfaces (R-10) */
-  --bg-glass-scrim: rgba(255, 255, 255, 0.76);
-  --bg-glass-native: rgba(248, 250, 252, 0.24);
-  --bg-glass-inner: rgba(255, 255, 255, 0.44);
-  --bg-glass-fallback: #ffffff;
-  --glass-border: rgba(20, 23, 31, 0.14);
-  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  --glass-sheen: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.42) 0%,
-    rgba(255, 255, 255, 0) 42%
-  );
-  --glass-backdrop: blur(20px) saturate(145%);
-
-  /* Selective elevation shadows (R-12) */
-  --shadow-elevated: 0 14px 32px rgba(15, 23, 42, 0.1);
-
   /* Text hierarchy (WCAG AA verified >= 4.5:1) */
-  --text-primary: #14171f;
-  --text-secondary: #475569;
-  --text-muted: #526075;
+  --text-primary: #1a1f1d;
+  --text-secondary: #434c48;
+  --text-muted: #525c58;
 
-  /* Primary accent (Deep Clear Teal) */
-  --accent-primary: #0f766e;
-  --accent-primary-hover: #115e59;
-  --accent-primary-active: #134e4a;
+  /* Primary accent (Deep Botanical Jade) & companion accents */
+  --accent-primary: #0d7a68;
+  --accent-primary-hover: #0a6354;
+  --accent-primary-active: #084f43;
   --accent-primary-text: #ffffff;
-  --accent-subtle: rgba(15, 118, 110, 0.1);
-  --accent-border: rgba(15, 118, 110, 0.36);
+  --accent-subtle: rgba(13, 122, 104, 0.11);
+  --accent-border: #338c7b;
+
+  --brand-cobalt: #1d5bd6;
+  --brand-cobalt-subtle: rgba(29, 91, 214, 0.1);
+  --accent-copper: #9a3f04;
+  --accent-copper-subtle: rgba(154, 63, 4, 0.11);
+
+  /* Categorical storage data spectrum */
+  --cat-junk: #0b6b5b;
+  --cat-duplicate: #9a3f04;
+  --cat-large: #1d5bd6;
+  --cat-apps: #7e22ce;
 
   /* Borders & interactive edges */
-  --border-subtle: rgba(20, 23, 31, 0.11);
-  --border-control: #64748b;
-  --border-strong: rgba(20, 23, 31, 0.24);
+  --border-subtle: rgba(26, 31, 29, 0.12);
+  --border-strong: rgba(26, 31, 29, 0.24);
+  --border-control: #66726d;
 
   /* Safety semantics */
-  --safe-text: #115e59;
-  --safe-bg: #e6f7f4;
-  --safe-border: #6bc4b6;
+  --safe-text: #0b5d4e;
+  --safe-bg: #e3f5f0;
+  --safe-border: #52ab99;
 
-  --check-text: #92400e;
+  --check-text: #854d0e;
   --check-bg: #fef3c7;
-  --check-border: #d9a043;
+  --check-border: #c48c2f;
 
   --locked-text: #9f1239;
   --locked-bg: #ffe4e6;
-  --locked-border: #e16e84;
+  --locked-border: #d6647a;
 
   /* Danger action */
   --danger-text: #9f1239;
@@ -177,6 +180,11 @@
   --danger-bg-hover: #fecdd3;
   --danger-border: #be123c;
 
-  /* Keyboard focus ring (4.10:1 on #FFFFFF) */
-  --focus-ring: #0284c7;
+  /* Keyboard focus ring (5.97:1 on #FFFFFF) */
+  --focus-ring: #1d5bd6;
+
+  /* Selective elevation shadow (overlay drawer & active modal only per R-12) */
+  --shadow-overlay: 0 18px 42px rgba(26, 31, 29, 0.16);
+  --bevel-control: inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 1px 2px rgba(26, 31, 29, 0.08);
 }

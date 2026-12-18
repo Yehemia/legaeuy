@@ -64,11 +64,14 @@ export function SafetyPanel() {
           </div>
         ) : (
           <>
-            <div>
+            <div className="safety-panel__status-row">
               <SafetyBadge
                 level={focusedItem.safetyLevel}
                 ruleCode={focusedItem.explanation.ruleCode}
               />
+              <span className="safety-panel__size-chip num-tabular">
+                {formatBytes(focusedItem.sizeBytes)}
+              </span>
             </div>
 
             <h3 className="safety-panel__item-name">
@@ -88,11 +91,6 @@ export function SafetyPanel() {
             </section>
 
             <dl className="safety-panel__meta">
-              <dt>Ukuran Fisik</dt>
-              <dd className="num-tabular">
-                {formatBytes(focusedItem.sizeBytes)}
-              </dd>
-
               {focusedItem.explanation.owningAppName ? (
                 <>
                   <dt>Aplikasi</dt>
@@ -114,10 +112,14 @@ export function SafetyPanel() {
 
               <dt>Kode Aturan</dt>
               <dd className="mono-path">{focusedItem.explanation.ruleCode}</dd>
-
-              <dt>Lokasi</dt>
-              <dd className="mono-path">{focusedItem.path}</dd>
             </dl>
+
+            <div className="safety-panel__path-block">
+              <span className="safety-panel__path-label">Lokasi Berkas</span>
+              <div className="well-box safety-panel__path-well mono-path">
+                {focusedItem.path}
+              </div>
+            </div>
 
             {focusedItem.explanation.isCloudSynced ? (
               <div className="safety-panel__notice" role="note">
@@ -169,6 +171,26 @@ export function SafetyPanel() {
       </div>
 
       <footer className="safety-panel__footer">
+        {selectionSummary.totalCount > 0 ? (
+          <div className="safety-panel__breakdown num-tabular">
+            {selectionSummary.byCategory.junk.count > 0 ? (
+              <span className="safety-panel__cat-chip">
+                Sampah: {selectionSummary.byCategory.junk.count}
+              </span>
+            ) : null}
+            {selectionSummary.byCategory.duplicate.count > 0 ? (
+              <span className="safety-panel__cat-chip">
+                Duplikat: {selectionSummary.byCategory.duplicate.count}
+              </span>
+            ) : null}
+            {selectionSummary.byCategory.largeAndApps.count > 0 ? (
+              <span className="safety-panel__cat-chip">
+                Besar: {selectionSummary.byCategory.largeAndApps.count}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="safety-panel__summary-row">
           <span className="safety-panel__summary-label num-tabular">
             {selectionSummary.totalCount} item terpilih lintas kategori
@@ -189,7 +211,7 @@ export function SafetyPanel() {
           </button>
           <button
             type="button"
-            className="btn btn-danger btn-block"
+            className="btn btn-danger-outline btn-block"
             disabled={!canClean}
             onClick={() => openCleanupConfirm("permanent")}
           >

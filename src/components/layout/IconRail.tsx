@@ -95,7 +95,12 @@ export function IconRail() {
         onClick={() => setActiveTab(item.id)}
       >
         {item.icon}
-        <span className="rail-btn__label">{item.shortLabel}</span>
+        <span className="rail-btn__full-label" aria-hidden="true">
+          {item.label}
+        </span>
+        <span className="rail-btn__label" aria-hidden="true">
+          {item.shortLabel}
+        </span>
         {badgeCount > 0 ? (
           <span className="rail-btn__badge num-tabular" aria-hidden="true">
             {badgeLabel}
@@ -110,6 +115,9 @@ export function IconRail() {
       <div className="icon-rail__group">
         <div className="icon-rail__brand" title="LegaEuy">
           <LegaEuyLogoMark />
+          <span className="icon-rail__brand-name" aria-hidden="true">
+            LegaEuy
+          </span>
         </div>
         {PRIMARY_NAV.map(renderButton)}
       </div>
