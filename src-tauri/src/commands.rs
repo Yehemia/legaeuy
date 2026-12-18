@@ -282,7 +282,7 @@ pub fn update_settings(
         .save_settings(&settings)
         .map_err(|err| err.to_string())?;
     if let Some(window) = app.get_webview_window("main") {
-        crate::apply_window_glass_theme(&window, settings.theme);
+        crate::apply_native_window_theme(&window, settings.theme);
     }
     Ok(settings)
 }

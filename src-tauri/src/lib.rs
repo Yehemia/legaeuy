@@ -12,39 +12,13 @@ use models::ThemeMode;
 use storage::local_store::LocalStore;
 use tauri::{Manager, Theme, WebviewWindow};
 
-/// Applies native OS window theme and Windows Acrylic backdrop to the main window.
-/// Failures on unsupported OS versions are ignored so the app falls back to CSS styling.
-pub(crate) fn apply_window_glass_theme(window: &WebviewWindow, theme: ThemeMode) {
+/// Synchronizes native OS window frame theme (titlebar) with the active LegaEuy theme.
+pub(crate) fn apply_native_window_theme(window: &WebviewWindow, theme: ThemeMode) {
     let native_theme = match theme {
         ThemeMode::DarkLiquidGlass => Theme::Dark,
         ThemeMode::CleanAiryLight => Theme::Light,
     };
     let _ = window.set_theme(Some(native_theme));
-
-    #[cfg(target_os = "windows")]
-    {
-        use tauri::window::{Effect, EffectsBuilder};
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
-        use windows::Win32::UI::Controls::MARGINS;
-
-        if let Ok(raw_hwnd) = window.hwnd() {
-            let margins = MARGINS {
-                cxLeftWidth: -1,
-                cxRightWidth: -1,
-                cyTopHeight: -1,
-                cyBottomHeight: -1,
-            };
-            // SAFETY: `raw_hwnd` is a valid top-level window handle owned by the Tauri
-            // main window, and `DwmExtendFrameIntoClientArea` only reads `margins`
-            // synchronously for the duration of the call.
-            unsafe {
-                let _ = DwmExtendFrameIntoClientArea(HWND(raw_hwnd.0), &margins);
-            }
-        }
-
-        let _ = window.set_effects(EffectsBuilder::new().effect(Effect::Acrylic).build());
-    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -58,7 +32,7 @@ pub fn run() {
         .manage(AppState::new(store))
         .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
-                apply_window_glass_theme(&window, initial_theme);
+                apply_native_window_theme(&window, initial_theme);
             }
             Ok(())
         })
