@@ -136,9 +136,10 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
             <button
               type="button"
               className="btn btn-danger"
+              disabled={state.isCancellingScan}
               onClick={() => void cancelActiveScan()}
             >
-              Batalkan Scan
+              {state.isCancellingScan ? "Membatalkan..." : "Batalkan Scan"}
             </button>
           ) : (
             <>

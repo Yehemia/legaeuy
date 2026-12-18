@@ -87,9 +87,38 @@ pub fn start_scan(
     let scan_id_bg = scan_id.clone();
 
     std::thread::spawn(move || {
+        use std::sync::atomic::Ordering;
+
+        let emit_cancelled = || {
+            if let Ok(mut cache) = scan_cache.lock() {
+                cache.abort_scan(&scan_id_bg);
+            }
+            let _ = app.emit(
+                EVENT_SCAN_CANCELLED,
+                ScanCancelledEvent {
+                    scan_id: scan_id_bg.clone(),
+                },
+            );
+        };
+
+        if cancel_token.load(Ordering::Acquire) {
+            emit_cancelled();
+            return;
+        }
+
         let env = ClassificationEnv::from_system();
         let app_index = AppIndex::load_from_windows();
+        if cancel_token.load(Ordering::Acquire) {
+            emit_cancelled();
+            return;
+        }
+
         let active_processes = collect_active_process_paths();
+        if cancel_token.load(Ordering::Acquire) {
+            emit_cancelled();
+            return;
+        }
+
         let target_label = request.target_path.clone().unwrap_or_default();
 
         let result = execute_scan(
@@ -101,29 +130,31 @@ pub fn start_scan(
             JunkScanOptions::default(),
             &cancel_token,
             |progress| {
-                let _ = app.emit(EVENT_SCAN_PROGRESS, progress);
+                if !cancel_token.load(Ordering::Acquire) {
+                    let _ = app.emit(EVENT_SCAN_PROGRESS, progress);
+                }
             },
         );
 
         match result {
             Ok(Some(payload)) => {
+                if cancel_token.load(Ordering::Acquire) {
+                    emit_cancelled();
+                    return;
+                }
                 if let Ok(mut cache) = scan_cache.lock() {
                     cache.finish_scan(&scan_id_bg, payload.clone());
                 }
                 let _ = app.emit(EVENT_SCAN_COMPLETED, payload);
             }
             Ok(None) => {
-                if let Ok(mut cache) = scan_cache.lock() {
-                    cache.abort_scan(&scan_id_bg);
-                }
-                let _ = app.emit(
-                    EVENT_SCAN_CANCELLED,
-                    ScanCancelledEvent {
-                        scan_id: scan_id_bg,
-                    },
-                );
+                emit_cancelled();
             }
             Err(message) => {
+                if cancel_token.load(Ordering::Acquire) {
+                    emit_cancelled();
+                    return;
+                }
                 if let Ok(mut cache) = scan_cache.lock() {
                     cache.abort_scan(&scan_id_bg);
                 }

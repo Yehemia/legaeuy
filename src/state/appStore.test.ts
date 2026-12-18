@@ -279,4 +279,66 @@ describe("appStore reducer and safety invariants", () => {
     expect(cleaned.selectedIds).toEqual(["junk-chrome"]);
     expect(cleaned.lastCleanupReport?.reclaimedBytes).toBe(25_000_000);
   });
+
+  it("ignores stale scan progress events during and after scan cancellation", () => {
+    const started = appReducer(INITIAL_APP_STATE, {
+      type: "SCAN_STARTED",
+      scanId: "scan-cancel-1",
+      mode: "customFolder",
+      targetPath: "C:\\Users\\Demo",
+    });
+
+    const activeProgress = appReducer(started, {
+      type: "SCAN_PROGRESS",
+      payload: {
+        scanId: "scan-cancel-1",
+        phase: "scanning_files",
+        currentPath: "C:\\Users\\Demo\\a.bin",
+        scannedFilesCount: 500,
+        discoveredBytes: 50_000_000,
+      },
+    });
+    expect(activeProgress.scanProgress?.scannedFilesCount).toBe(500);
+
+    // User clicks Batalkan Scan -> enters cancelling state and ignores trailing progress
+    const cancelling = appReducer(activeProgress, {
+      type: "SCAN_CANCEL_REQUESTED",
+    });
+    expect(cancelling.isCancellingScan).toBe(true);
+
+    const ignoredWhileCancelling = appReducer(cancelling, {
+      type: "SCAN_PROGRESS",
+      payload: {
+        scanId: "scan-cancel-1",
+        phase: "scanning_files",
+        currentPath: "C:\\Users\\Demo\\b.bin",
+        scannedFilesCount: 600,
+        discoveredBytes: 60_000_000,
+      },
+    });
+    expect(ignoredWhileCancelling.scanProgress?.scannedFilesCount).toBe(500);
+
+    // Backend emits scan://cancelled -> returns to idle with activeScanId cleared
+    const cancelled = appReducer(ignoredWhileCancelling, {
+      type: "SCAN_CANCELLED",
+      scanId: "scan-cancel-1",
+    });
+    expect(cancelled.scanStatus).toBe("idle");
+    expect(cancelled.isCancellingScan).toBe(false);
+    expect(cancelled.activeScanId).toBeNull();
+
+    // Trailing scan://progress after cancellation must NEVER resurrect scanning state
+    const afterStaleProgress = appReducer(cancelled, {
+      type: "SCAN_PROGRESS",
+      payload: {
+        scanId: "scan-cancel-1",
+        phase: "scanning_files",
+        currentPath: "C:\\Users\\Demo\\late.bin",
+        scannedFilesCount: 700,
+        discoveredBytes: 70_000_000,
+      },
+    });
+    expect(afterStaleProgress.scanStatus).toBe("idle");
+    expect(afterStaleProgress.activeScanId).toBeNull();
+  });
 });

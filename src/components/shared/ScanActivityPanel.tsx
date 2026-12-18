@@ -72,9 +72,10 @@ export function ScanActivityPanel() {
         <button
           type="button"
           className="btn btn-danger"
+          disabled={state.isCancellingScan}
           onClick={() => void cancelActiveScan()}
         >
-          Batalkan Scan
+          {state.isCancellingScan ? "Membatalkan Scan..." : "Batalkan Scan"}
         </button>
       </div>
     </section>

@@ -63,6 +63,7 @@ export interface AppState {
   settings: UserSettings;
   history: CleanupHistoryEntry[];
   scanStatus: ScanStatus;
+  isCancellingScan: boolean;
   activeScanId: string | null;
   activeScanMode: ScanMode | null;
   activeScanTarget: string | null;
@@ -103,6 +104,7 @@ type AppAction =
     }
   | { type: "SCAN_PROGRESS"; payload: ScanProgressEvent }
   | { type: "SCAN_COMPLETED"; payload: ScanResultPayload }
+  | { type: "SCAN_CANCEL_REQUESTED" }
   | { type: "SCAN_CANCELLED"; scanId: string }
   | { type: "SCAN_ERROR"; payload: ScanErrorEvent }
   | { type: "FOCUS_ITEM"; itemId: string | null }
@@ -135,6 +137,7 @@ export const INITIAL_APP_STATE: AppState = {
   settings: DEFAULT_USER_SETTINGS,
   history: [],
   scanStatus: "idle",
+  isCancellingScan: false,
   activeScanId: null,
   activeScanMode: null,
   activeScanTarget: null,
@@ -366,6 +369,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         scanStatus: "scanning",
+        isCancellingScan: false,
         activeScanId: action.scanId,
         activeScanMode: action.mode,
         activeScanTarget: action.targetPath ?? null,
@@ -376,12 +380,16 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case "SCAN_PROGRESS":
-      if (state.activeScanId && action.payload.scanId !== state.activeScanId) {
+      if (
+        state.scanStatus !== "scanning" ||
+        state.isCancellingScan ||
+        !state.activeScanId ||
+        action.payload.scanId !== state.activeScanId
+      ) {
         return state;
       }
       return {
         ...state,
-        scanStatus: "scanning",
         scanProgress: action.payload,
       };
 
@@ -406,6 +414,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         scanStatus: "results",
+        isCancellingScan: false,
         activeScanId: action.payload.scanId,
         scanProgress: null,
         scanError: null,
@@ -417,13 +426,27 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
+    case "SCAN_CANCEL_REQUESTED":
+      if (state.scanStatus !== "scanning") {
+        return state;
+      }
+      return {
+        ...state,
+        isCancellingScan: true,
+      };
+
     case "SCAN_CANCELLED":
-      if (state.activeScanId && action.scanId !== state.activeScanId) {
+      if (
+        state.activeScanId &&
+        action.scanId &&
+        action.scanId !== state.activeScanId
+      ) {
         return state;
       }
       return {
         ...state,
         scanStatus: state.scanResult ? "results" : "idle",
+        isCancellingScan: false,
         activeScanId: state.scanResult?.scanId ?? null,
         scanProgress: null,
       };
@@ -435,6 +458,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         scanStatus: "error",
+        isCancellingScan: false,
         scanProgress: null,
         scanError: action.payload,
       };
@@ -920,16 +944,18 @@ export function AppStoreProvider({
   );
 
   const cancelActiveScan = useCallback(async () => {
-    if (!state.activeScanId) {
+    if (state.scanStatus !== "scanning") {
       return;
     }
+    const targetScanId = state.activeScanId ?? "";
+    dispatch({ type: "SCAN_CANCEL_REQUESTED" });
     try {
-      await api.cancelScan(state.activeScanId);
+      await api.cancelScan(targetScanId);
     } catch {
-      // Cancellation will settle via backend event or fallback
-      dispatch({ type: "SCAN_CANCELLED", scanId: state.activeScanId });
+      // Backend already finished or could not match ID: settle UI cleanly right away
+      dispatch({ type: "SCAN_CANCELLED", scanId: targetScanId });
     }
-  }, [api, state.activeScanId]);
+  }, [api, state.activeScanId, state.scanStatus]);
 
   const openCleanupConfirm = useCallback((mode: DeleteMode | null) => {
     dispatch({ type: "OPEN_CLEANUP_CONFIRM", mode });
