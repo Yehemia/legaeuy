@@ -7,11 +7,11 @@
 
 :root {
   /* Typography */
-  --font-sans: "Plus Jakarta Sans", "Segoe UI Variable Text",
+  --font-sans: "Figtree", "Segoe UI Variable Text",
     "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-display: "Plus Jakarta Sans", "Segoe UI Variable Display",
+  --font-display: "Figtree", "Segoe UI Variable Display",
     "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+  --font-mono: "Cascadia Mono", "Consolas", monospace;
 
   /* Fluid type scale */
   --text-xs: 0.75rem;

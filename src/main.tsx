@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
+import "./assets/fonts/figtree/font.css";
 import "./styles/tokens.css";
 import "./styles/global.css";
 import "./styles/shell.css";

@@ -77,8 +77,8 @@ Palet diperluas secara terarah: dasar netral mineral/kertas hangat, aksen utama 
 
 ## 4. Tipografi & Hierarki Baca (`R-06`)
 
-- **Huruf Antarmuka Utama:** `Plus Jakarta Sans` (fallback ke `Segoe UI Variable Text`, `Segoe UI Variable`, `Segoe UI`, `sans-serif`). Terbuka, hangat untuk bahasa Indonesia sehari-hari, dan tegas di ukuran kecil.
-- **Huruf Angka Kapasitas & Ekstensi Teknis:** `Plus Jakarta Sans` dengan properti wajib `font-variant-numeric: tabular-nums` pada seluruh kolom ukuran (`MB`, `GB`), persentase, dan hitungan item. `JetBrains Mono` khusus untuk blok alamat path Windows dan kode sidik `BLAKE3`.
+- **Huruf Antarmuka Utama:** `Figtree` (dibundel luring via `src/assets/fonts/figtree/` dengan lisensi SIL OFL 1.1, fallback ke `Segoe UI Variable Text`, `Segoe UI Variable`, `Segoe UI`, `sans-serif`). Geometris hangat, bersih, dan ramah untuk pengguna umum Indonesia di berbagai ukuran layar.
+- **Huruf Angka Kapasitas & Ekstensi Teknis:** `Figtree` dengan properti wajib `font-variant-numeric: tabular-nums` pada seluruh kolom ukuran (`MB`, `GB`), persentase, dan hitungan item. `Cascadia Mono` / `Consolas` khusus untuk blok alamat path Windows dan kode sidik `BLAKE3`.
 - **Larangan Tipografi:** Dilarang menggunakan judul *monospace* berukuran besar atau label huruf kapital dengan jarak antarhuruf melebar ekstrem. Semua teks tetap terbaca hingga perbesaran 200% tanpa terpotong.
 
 ## 5. Tata Letak Responsif 4-Tahap Jendela Windows (`R-03`, `R-05`, `R-11`, `R-12`)
