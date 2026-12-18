@@ -1,28 +1,22 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 
 import { useAppStore } from "../../state/appStore";
 import { formatBytes, formatDeleteModeLabel } from "../../utils/format";
 import { CloseIcon } from "../icons/LegaEuyIcons";
+import { useModalFocusTrap } from "./useModalFocusTrap";
 
 export function CleanupReportModal() {
   const { state, dismissCleanupReport } = useAppStore();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const report = state.lastCleanupReport;
 
-  useEffect(() => {
-    if (!report) {
-      return undefined;
-    }
-    closeBtnRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        dismissCleanupReport();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [dismissCleanupReport, report]);
+  useModalFocusTrap({
+    isOpen: Boolean(report),
+    dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose: dismissCleanupReport,
+  });
 
   if (!report) {
     return null;
@@ -39,6 +33,7 @@ export function CleanupReportModal() {
       }}
     >
       <div
+        ref={dialogRef}
         className="modal-surface"
         role="dialog"
         aria-modal="true"

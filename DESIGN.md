@@ -17,7 +17,7 @@ Aplikasi desktop utilitas penyimpanan Windows untuk pengguna umum, bergaya *Tact
 |---|---|---|
 | `ENERGY` | `2` (Seimbang) | Angka potensi ruang lega dan sisa kapasitas drive tampil tegas sebagai fokus utama layar, di atas permukaan mineral gelap atau kertas hangat yang tidak menyilaukan mata. |
 | `RHYTHM` | `2` (Terstruktur dengan variasi fungsi) | Paruh atas *Ringkasan* memakai komposisi asimetris (fokus metrik di kiri + rak drive di kanan), diikuti *Data Picture* proporsional 4-spektrum dan lembar *ledger* daftar berkas yang rapat, bukan kotak seragam. |
-| `MOTION` | `1` (Fungsional & Tenang) | Gerakan hanya hadir pada umpan balik `hover`, tekan tombol taktil (`translateY(1px)` selama `140ms`), laci panel responsif, dan progres pemindaian aktif. Seluruh transisi non-esensial berhenti otomatis saat `prefers-reduced-motion: reduce` aktif. Tidak ada animasi denyut atau *loop* tanpa henti. |
+| `MOTION` | `1` (Fungsional & Tenang) | Gerakan hanya hadir pada umpan balik `hover`, tekan tombol taktil (`translateY(1px)` selama `140ms`), laci panel responsif, dan sapuan pemindaian aktif (`ScanActivityPanel` saat kartu terlihat atau rel tipis `header-scan-rail` saat pengguna berada di tab lain). Seluruh animasi scan memakai warna solid `--accent-primary` tanpa gradasi, menyediakan tombol `Jeda Animasi` untuk gerakan > 5 detik (`R-39`), dan berhenti otomatis saat `prefers-reduced-motion: reduce` aktif. |
 
 ### Motif Identitas (Identity Motif)
 1. **Lapisan Material Matte Solid (3 Bidang + Cekungan Mekanis):** Kedalaman layar dibangun melalui perbedaan nilai permukaan solid: bingkai luar & rail navigasi (`--bg-shell`), lembar kerja utama (`--bg-canvas`), modul kartu (`--bg-card`), serta cekungan mekanis (`--bg-well`) untuk trek kapasitas, tab filter tersegmentasi, dan kotak lokasi path.
@@ -64,7 +64,7 @@ Palet diperluas secara terarah: dasar netral mineral/kertas hangat, aksen utama 
 | Kartu & Tabel (`--bg-card`) | `#FFFFFF` | Teks Utama `#1A1F1D` | `16.70:1` (Lolos AA 4.5:1) |
 | Teks Sekunder (`--text-secondary`) | `#434C48` | Di atas `#F8F6F1` | `8.22:1` (Lolos AA 4.5:1) |
 | Teks Redup (`--text-muted`) | `#525C58` | Di atas `#F8F6F1` | `6.57:1` (Lolos AA 4.5:1) |
-| Cekungan Mekanis (`--bg-well`) | `#E6E1D8` | Teks Redup `#47504C` | `6.40:1` (Lolos AA 4.5:1) |
+| Cekungan Mekanis (`--bg-well`) | `#E6E1D8` | Teks Redup `#525C58` | `5.32:1` (Lolos AA 4.5:1) |
 | Aksi Utama Botanical Jade (`--accent-primary`) | `#0D7A68` | Teks Tombol `#FFFFFF` | `5.25:1` (Lolos AA 4.5:1) |
 | Teks Aksen di Latar Lembut (`--accent-subtle-text`) | `#09584B` | Di atas `--accent-subtle` (`#D4DED7` / `#DCE7E1` / `#E2EFED`) | `6.11:1` / `6.59:1` / `7.09:1` (Lolos AA 4.5:1) |
 | Lencana `Aman Dihapus` | Teks `#0B5D4E` | Latar `#E3F5F0` | `6.91:1` (Lolos AA 4.5:1) |
@@ -86,7 +86,7 @@ Palet diperluas secara terarah: dasar netral mineral/kertas hangat, aksen utama 
 Jendela desktop Windows memiliki ukuran minimum `560 x 480 px` agar mendukung *Maximize*, *Restore Down*, dan *Windows Snap* setengah layar secara mulus:
 
 1. **Tahap 1, Layar Penuh / Lebar (`>= 1440px`):** Rail navigasi kiri ringkas (`68px`) yang dapat dilebarkan/diciutkan langsung oleh pengguna (`232px` via tombol pengubah sidebar) menampilkan ikon + label lengkap + angka temuan, area kerja tengah fleksibel, dan Panel Dossier Keamanan kanan (`368px`).
-2. **Tahap 2, Desktop Standar (`1100px` s.d. `1439px`):** Rail ikon kompak (`68px`, juga mendukung mode lebar `232px`) + ruang kerja tengah fleksibel + Panel Dossier Keamanan kanan (`344px`). Header atas tampil rapi dalam satu baris.
+2. **Tahap 2, Desktop Standar (`1100px` s.d. `1439px`):** Rail ikon kompak (`68px`, juga mendukung mode lebar `232px`) + ruang kerja tengah fleksibel + Panel Dossier Keamanan kanan (`344px`). Header atas tampil satu baris saat lebar kolom kerja > `1060px` dan otomatis melompat rapi ke grid 2-baris via `@container workspacecol (max-width: 1060px)` ketika jendela tidak dimaksimalkan menampilkan tag target scan atau sidebar diperluas.
 3. **Tahap 3, Windows Snap Setengah Layar (`720px` s.d. `1099px`):** Rail ikon kiri (`64px`) + ruang kerja tengah penuh; Panel Keamanan berubah menjadi laci geser kanan (*slide-over drawer*), didampingi *Compact Cleanup Bar* di tepi bawah layar ketika ada item terpilih agar eksekusi ke Recycle Bin tetap satu klik.
 4. **Tahap 4, Jendela Mini & Zoom 200% (`< 720px`):** Navigasi berpindah ke bilah bawah, kontrol header tersusun rapi tanpa *horizontal overflow*, dan daftar file memakai CSS `@container` untuk melipat kolom tabel secara otomatis.
 5. **Tinggi Fleksibel Tanpa Double Scrollbar:** Halaman daftar (`File Sampah`, `File Besar & Aplikasi`) mengisi tinggi viewport secara fleksibel (`flex: 1; min-height: 0`) sehingga hanya ada satu area gulir vertikal.
@@ -116,3 +116,5 @@ Jendela desktop Windows memiliki ukuran minimum `560 x 480 px` agar mendukung *M
 4. **Mengapa mengganti kartu baris terpisah menjadi *Unified Ledger* dengan kepala kolom tetap?** Supaya ribuan temuan terbaca cepat seperti buku kas ruang penyimpanan tanpa kelelahan visual kotak di dalam kotak dan tanpa scrollbar ganda.
 5. **Mengapa mengangkat Rak Kondisi Drive ke paruh atas `Ringkasan` bersama fokus metrik?** Supaya sejak detik pertama aplikasi dibuka, pengguna langsung melihat sisa ruang nyata di setiap drive sebelum menjalankan pemindaian.
 6. **Mengapa memindahkan lokasi path Windows ke blok lebar penuh di Panel Keamanan?** Supaya alamat folder Windows yang panjang terbaca utuh tanpa terpotong di kolom metadata sempit sebelum pengguna mengambil keputusan hapus.
+7. **Mengapa animasi pemindaian folder memakai sapuan solid `--accent-primary`, rel header bersyarat, dan tombol `Jeda Animasi`?** Supaya pengguna mendapat umpan balik nyata bahwa pemindai masih membaca direktori tanpa menumpuk dua bilah gerak sekaligus, tetap selaras dengan permukaan matte solid, dan mudah dijeda pada pemindaian drive berdurasi panjang.
+8. **Mengapa membundel font variabel `Figtree` secara luring?** Supaya tipografi antarmuka tampil hangat, geometris, dan konsisten di semua mesin Windows tanpa panggilan jaringan eksternal dan mematuhi kebijakan CSP `font-src 'self' data:`.

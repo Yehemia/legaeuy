@@ -258,6 +258,14 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     expect(screen.getByText(/Memindai File Sampah/i)).toBeInTheDocument();
     expect(screen.getByText("Membaca")).toBeInTheDocument();
 
+    // Pause scan animation control (R-39) toggles cleanly without cancelling scan
+    const pauseBtn = screen.getByRole("button", { name: "Jeda Animasi" });
+    expect(pauseBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(pauseBtn);
+    expect(
+      screen.getByRole("button", { name: "Lanjutkan Animasi" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
     // Switching to another scan category tab while scanning keeps showing live scan progress
     fireEvent.click(screen.getByRole("button", { name: "File Sampah" }));
     expect(screen.getByText(/Memindai File Sampah/i)).toBeInTheDocument();
@@ -265,6 +273,12 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     expect(
       screen.queryByText(/Belum ada pemindaian aktif/i),
     ).not.toBeInTheDocument();
+
+    // Switching to History while scanning shows the paused header scan rail toggle
+    fireEvent.click(screen.getByRole("button", { name: "Riwayat" }));
+    expect(
+      screen.getByRole("button", { name: "Lanjutkan Animasi" }),
+    ).toBeInTheDocument();
 
     const cancelButtons = screen.getAllByRole("button", {
       name: "Batalkan Scan",
@@ -488,10 +502,38 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       expect(ipc.getDrivesOverview).toHaveBeenCalled();
     });
 
-    // Open target dialog from header
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Pilih Drive / Folder" })[0]!,
-    );
+    // Open target dialog from header and verify Tab focus trap + Escape focus restoration (R-32)
+    const openPickerBtn = screen.getAllByRole("button", {
+      name: "Pilih Drive / Folder",
+    })[0]!;
+    openPickerBtn.focus();
+    fireEvent.click(openPickerBtn);
+    const targetDialog = screen.getByRole("dialog", {
+      name: "Pilih Drive atau Folder untuk Dipindai",
+    });
+    expect(targetDialog).toBeInTheDocument();
+
+    const closeIconBtn = screen.getByRole("button", {
+      name: "Tutup dialog pilih target pemindaian",
+    });
+    const footerCloseBtn = screen.getByRole("button", { name: "Tutup" });
+    expect(document.activeElement).toBe(closeIconBtn);
+
+    // Shift+Tab from first focusable wraps to last focusable inside modal
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(footerCloseBtn);
+
+    // Tab from last focusable wraps back to first focusable inside modal
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(closeIconBtn);
+
+    // Escape closes dialog and restores focus to trigger button
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(openPickerBtn);
+
+    // Re-open target dialog and trigger custom folder scan
+    fireEvent.click(openPickerBtn);
     expect(
       screen.getByRole("dialog", {
         name: "Pilih Drive atau Folder untuk Dipindai",

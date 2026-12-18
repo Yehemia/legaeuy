@@ -2,15 +2,18 @@ import { useAppStore } from "../../state/appStore";
 import { formatBytes } from "../../utils/format";
 
 export function ScanActivityPanel() {
-  const { state, cancelActiveScan } = useAppStore();
+  const { state, cancelActiveScan, toggleScanMotionPaused } = useAppStore();
   const phase = state.scanProgress?.phase ?? "Menyiapkan pemindai";
   const discoveredBytes = state.scanProgress?.discoveredBytes ?? 0;
   const scannedCount = state.scanProgress?.scannedFilesCount ?? 0;
   const currentPath = state.scanProgress?.currentPath ?? "";
+  const isPaused = state.isScanMotionPaused;
 
   return (
     <section
-      className="surface-card surface-card--panel overview-hero-card scan-active-card"
+      className={`surface-card surface-card--panel overview-hero-card scan-active-card${
+        isPaused ? " scan-active-card--motion-paused" : ""
+      }`}
       role="status"
       aria-live="polite"
     >
@@ -75,6 +78,14 @@ export function ScanActivityPanel() {
           onClick={() => void cancelActiveScan()}
         >
           Batalkan Scan
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          aria-pressed={isPaused}
+          onClick={toggleScanMotionPaused}
+        >
+          {isPaused ? "Lanjutkan Animasi" : "Jeda Animasi"}
         </button>
       </div>
     </section>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "../../state/appStore";
 import { formatBytes, formatPercent } from "../../utils/format";
 import { CloseIcon } from "../icons/LegaEuyIcons";
+import { useModalFocusTrap } from "./useModalFocusTrap";
 
 export interface ScanTargetDialogProps {
   isOpen: boolean;
@@ -17,23 +18,21 @@ export function ScanTargetDialog({
 }: ScanTargetDialogProps) {
   const { state, startScan } = useAppStore();
   const [pickerMessage, setPickerMessage] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    if (!isOpen) {
-      return undefined;
+    if (isOpen) {
+      setPickerMessage(null);
     }
-    setPickerMessage(null);
-    closeBtnRef.current?.focus();
+  }, [isOpen]);
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  useModalFocusTrap({
+    isOpen,
+    dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+  });
 
   if (!isOpen) {
     return null;
@@ -82,6 +81,7 @@ export function ScanTargetDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className="modal-surface"
         role="dialog"
         aria-modal="true"

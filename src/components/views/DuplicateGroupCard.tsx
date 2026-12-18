@@ -105,20 +105,24 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
                   isKept ? " dup-member-row--kept" : ""
                 }${isFocused ? " finding-row--focused" : ""}`}
               >
-                <input
-                  type="checkbox"
-                  className="sr-checkbox"
-                  aria-label={
-                    isKept && !allowDeleteAll
-                      ? `${member.displayName} dipertahankan sebagai salinan asli`
-                      : isKept
-                        ? `Pilih salinan asli ${member.displayName}`
-                        : `Pilih salinan ${member.displayName}`
-                  }
-                  checked={isSelected}
-                  disabled={checkboxDisabled}
-                  onChange={() => toggleSelectItem(member.id)}
-                />
+                <label
+                  className={`sr-checkbox-hit${checkboxDisabled ? " sr-checkbox-hit--disabled" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-checkbox"
+                    aria-label={
+                      isKept && !allowDeleteAll
+                        ? `${member.displayName} dipertahankan sebagai salinan asli`
+                        : isKept
+                          ? `Pilih salinan asli ${member.displayName}`
+                          : `Pilih salinan ${member.displayName}`
+                    }
+                    checked={isSelected}
+                    disabled={checkboxDisabled}
+                    onChange={() => toggleSelectItem(member.id)}
+                  />
+                </label>
 
                 <button
                   type="button"

@@ -24,6 +24,7 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
     setInspectorOpen,
     startScan,
     cancelActiveScan,
+    toggleScanMotionPaused,
     updateTheme,
   } = useAppStore();
 
@@ -44,6 +45,14 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
 
   const isScanning = state.scanStatus === "scanning";
   const isDark = state.settings.theme === "darkLiquidGlass";
+  const isScanPanelVisible =
+    isScanning &&
+    (state.activeTab === "overview" ||
+      (!state.scanResult &&
+        (state.activeTab === "junk" ||
+          state.activeTab === "duplicates" ||
+          state.activeTab === "largeAndApps")));
+  const showHeaderScanRail = isScanning && !isScanPanelVisible;
 
   const scopeLabel = isScanning
     ? state.activeScanTarget || "Memindai..."
@@ -125,13 +134,27 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
           </div>
 
           {isScanning ? (
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={() => void cancelActiveScan()}
-            >
-              Batalkan Scan
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => void cancelActiveScan()}
+              >
+                Batalkan Scan
+              </button>
+              {showHeaderScanRail ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  aria-pressed={state.isScanMotionPaused}
+                  onClick={toggleScanMotionPaused}
+                >
+                  {state.isScanMotionPaused
+                    ? "Lanjutkan Animasi"
+                    : "Jeda Animasi"}
+                </button>
+              ) : null}
+            </>
           ) : (
             <>
               <button
@@ -186,8 +209,13 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
         </div>
       </div>
 
-      {isScanning ? (
-        <div className="header-scan-rail" aria-hidden="true">
+      {showHeaderScanRail ? (
+        <div
+          className={`header-scan-rail${
+            state.isScanMotionPaused ? " header-scan-rail--paused" : ""
+          }`}
+          aria-hidden="true"
+        >
           <span className="header-scan-rail__bar" />
         </div>
       ) : null}

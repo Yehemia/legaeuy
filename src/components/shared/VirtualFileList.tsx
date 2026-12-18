@@ -112,14 +112,18 @@ export function VirtualFileList({
       <div
         className={`finding-row${isFocused ? " finding-row--focused" : ""}`}
       >
-        <input
-          type="checkbox"
-          className="sr-checkbox"
-          aria-label={`Pilih ${item.displayName}`}
-          checked={isSelected}
-          disabled={!selectable}
-          onChange={() => toggleSelectItem(item.id)}
-        />
+        <label
+          className={`sr-checkbox-hit${!selectable ? " sr-checkbox-hit--disabled" : ""}`}
+        >
+          <input
+            type="checkbox"
+            className="sr-checkbox"
+            aria-label={`Pilih ${item.displayName}`}
+            checked={isSelected}
+            disabled={!selectable}
+            onChange={() => toggleSelectItem(item.id)}
+          />
+        </label>
 
         <button
           ref={(node) => {

@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 
 import { useAppStore } from "../../state/appStore";
 import { formatBytes } from "../../utils/format";
 import { CloseIcon } from "../icons/LegaEuyIcons";
+import { useModalFocusTrap } from "./useModalFocusTrap";
 
 export function CleanupConfirmModal() {
   const {
@@ -12,23 +13,21 @@ export function CleanupConfirmModal() {
     executeSelectedCleanup,
   } = useAppStore();
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const mode = state.pendingCleanupMode;
 
-  useEffect(() => {
-    if (!mode) {
-      return undefined;
-    }
-    cancelBtnRef.current?.focus();
+  const handleClose = useCallback(() => {
+    openCleanupConfirm(null);
+  }, [openCleanupConfirm]);
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !state.isCleaning) {
-        openCleanupConfirm(null);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mode, openCleanupConfirm, state.isCleaning]);
+  useModalFocusTrap({
+    isOpen: Boolean(mode),
+    dialogRef,
+    initialFocusRef: cancelBtnRef,
+    canClose: !state.isCleaning,
+    onClose: handleClose,
+  });
 
   if (!mode) {
     return null;
@@ -48,6 +47,7 @@ export function CleanupConfirmModal() {
       }}
     >
       <div
+        ref={dialogRef}
         className="modal-surface"
         role="dialog"
         aria-modal="true"
