@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { SafetyLevel } from "../../ipc/types";
 import { useAppStore } from "../../state/appStore";
 import { formatBytes, matchesSearchQuery } from "../../utils/format";
+import { ScanActivityPanel } from "../shared/ScanActivityPanel";
 import { VirtualFileList } from "../shared/VirtualFileList";
 
 type SafetyFilter = "all" | SafetyLevel;
@@ -35,6 +36,13 @@ export function LargeAndAppsView() {
   }, [allItems, safetyFilter, state.searchQuery]);
 
   if (!state.scanResult) {
+    if (state.scanStatus === "scanning") {
+      return (
+        <div className="workspace-stack">
+          <ScanActivityPanel />
+        </div>
+      );
+    }
     return (
       <section className="surface-card empty-state-card">
         <h2 className="empty-state-card__title">Belum ada pemindaian aktif</h2>

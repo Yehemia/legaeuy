@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import { useAppStore } from "../../state/appStore";
 import { formatBytes, matchesSearchQuery } from "../../utils/format";
+import { ScanActivityPanel } from "../shared/ScanActivityPanel";
 import { VirtualFileList } from "../shared/VirtualFileList";
 
 export function JunkView() {
@@ -23,6 +24,13 @@ export function JunkView() {
   }, [state.scanResult, state.searchQuery]);
 
   if (!state.scanResult) {
+    if (state.scanStatus === "scanning") {
+      return (
+        <div className="workspace-stack">
+          <ScanActivityPanel />
+        </div>
+      );
+    }
     return (
       <section className="surface-card empty-state-card">
         <h2 className="empty-state-card__title">Belum ada pemindaian aktif</h2>

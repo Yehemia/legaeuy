@@ -1,6 +1,7 @@
 import { useAppStore } from "../../state/appStore";
 import { formatBytes } from "../../utils/format";
 import { SafetyBadge } from "../shared/SafetyBadge";
+import { ScanActivityPanel } from "../shared/ScanActivityPanel";
 import { DriveRingCard } from "./DriveRingCard";
 import { StorageDistributionCard } from "./StorageDistributionCard";
 
@@ -24,7 +25,6 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
     setActiveTab,
     focusItem,
     startScan,
-    cancelActiveScan,
     refreshDrivesAndHistory,
   } = useAppStore();
 
@@ -74,44 +74,7 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
       >
         <div>
           {isScanning ? (
-            <section
-              className="surface-card surface-card--panel overview-hero-card"
-              role="status"
-              aria-live="polite"
-            >
-              <div className="overview-hero-card__top">
-                <div className="overview-hero-card__meta-row">
-                  <span className="status-tag status-tag--accent">
-                    {state.scanProgress?.phase ?? "Menyiapkan pemindai"}
-                  </span>
-                </div>
-                <p className="hero-summary__metric num-tabular">
-                  {formatBytes(state.scanProgress?.discoveredBytes ?? 0)}
-                </p>
-                <p className="hero-summary__subtext num-tabular">
-                  {state.scanProgress?.scannedFilesCount ?? 0} file telah
-                  diperiksa
-                  {state.activeScanTarget ? ` di ${state.activeScanTarget}` : ""}
-                  .
-                </p>
-              </div>
-
-              {state.scanProgress?.currentPath ? (
-                <div className="well-box scan-path-well mono-path">
-                  {state.scanProgress.currentPath}
-                </div>
-              ) : null}
-
-              <div className="action-row">
-                <button
-                  type="button"
-                  className="btn btn-danger"
-                  onClick={() => void cancelActiveScan()}
-                >
-                  Batalkan Scan
-                </button>
-              </div>
-            </section>
+            <ScanActivityPanel />
           ) : state.scanStatus === "error" && state.scanError ? (
             <section
               className="surface-card surface-card--panel overview-hero-card"

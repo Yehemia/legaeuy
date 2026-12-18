@@ -256,6 +256,16 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     });
 
     expect(screen.getByText(/Memindai File Sampah/i)).toBeInTheDocument();
+    expect(screen.getByText("Membaca")).toBeInTheDocument();
+
+    // Switching to another scan category tab while scanning keeps showing live scan progress
+    fireEvent.click(screen.getByRole("button", { name: "File Sampah" }));
+    expect(screen.getByText(/Memindai File Sampah/i)).toBeInTheDocument();
+    expect(screen.getByText("C:\\Users\\Demo\\Downloads")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Belum ada pemindaian aktif/i),
+    ).not.toBeInTheDocument();
+
     const cancelButtons = screen.getAllByRole("button", {
       name: "Batalkan Scan",
     });

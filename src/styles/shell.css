@@ -172,6 +172,7 @@
 }
 
 .top-header {
+  position: relative;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -203,6 +204,7 @@
 .top-header__scope-tag {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   padding: 3px 8px;
   border-radius: var(--radius-badge);
   background-color: var(--bg-well);
@@ -214,7 +216,47 @@
   min-width: 0;
   max-width: 34ch;
   overflow: hidden;
+}
+
+.top-header__scope-tag-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-header__scope-tag--scanning {
+  background-color: var(--accent-subtle);
+  border-color: var(--accent-border);
+  color: var(--accent-subtle-text);
+}
+
+.header-scan-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+  background-color: var(--bg-well);
+  pointer-events: none;
+}
+
+.header-scan-rail__bar {
+  display: block;
+  width: 32%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--brand-cobalt), var(--accent-primary));
+  will-change: transform;
+  animation: legaeuy-scan-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-scan-rail__bar {
+    animation: none;
+    width: 40%;
+    transform: translateX(75%);
+  }
 }
 
 .top-header__controls {

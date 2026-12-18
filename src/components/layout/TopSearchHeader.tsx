@@ -80,8 +80,14 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
           {TAB_TITLES[state.activeTab]}
         </h1>
         {scopeLabel ? (
-          <span className="top-header__scope-tag" title={scopeLabel}>
-            {scopeLabel}
+          <span
+            className={`top-header__scope-tag${isScanning ? " top-header__scope-tag--scanning" : ""}`}
+            title={scopeLabel}
+          >
+            {isScanning ? (
+              <span className="scan-phase-indicator" aria-hidden="true" />
+            ) : null}
+            <span className="top-header__scope-tag-text">{scopeLabel}</span>
           </span>
         ) : null}
       </div>
@@ -179,6 +185,12 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
           </button>
         </div>
       </div>
+
+      {isScanning ? (
+        <div className="header-scan-rail" aria-hidden="true">
+          <span className="header-scan-rail__bar" />
+        </div>
+      ) : null}
     </header>
   );
 }
