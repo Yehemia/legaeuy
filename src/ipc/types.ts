@@ -126,6 +126,9 @@ export interface ScanProgressEvent {
   currentPath: string;
   scannedFilesCount: number;
   discoveredBytes: number;
+  elapsedMs?: number;
+  estimatedRemainingSec?: number;
+  phaseProgressPercent?: number;
 }
 
 export interface ScanCancelledEvent {

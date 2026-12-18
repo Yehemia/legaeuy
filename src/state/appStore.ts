@@ -64,6 +64,7 @@ export interface AppState {
   history: CleanupHistoryEntry[];
   scanStatus: ScanStatus;
   isCancellingScan: boolean;
+  scanStartedAtMs: number | null;
   activeScanId: string | null;
   activeScanMode: ScanMode | null;
   activeScanTarget: string | null;
@@ -101,6 +102,7 @@ type AppAction =
       scanId: string;
       mode: ScanMode;
       targetPath?: string;
+      startedAtMs?: number;
     }
   | { type: "SCAN_PROGRESS"; payload: ScanProgressEvent }
   | { type: "SCAN_COMPLETED"; payload: ScanResultPayload }
@@ -138,6 +140,7 @@ export const INITIAL_APP_STATE: AppState = {
   history: [],
   scanStatus: "idle",
   isCancellingScan: false,
+  scanStartedAtMs: null,
   activeScanId: null,
   activeScanMode: null,
   activeScanTarget: null,
@@ -370,6 +373,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         scanStatus: "scanning",
         isCancellingScan: false,
+        scanStartedAtMs: action.startedAtMs ?? Date.now(),
         activeScanId: action.scanId,
         activeScanMode: action.mode,
         activeScanTarget: action.targetPath ?? null,
@@ -415,6 +419,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         scanStatus: "results",
         isCancellingScan: false,
+        scanStartedAtMs: null,
         activeScanId: action.payload.scanId,
         scanProgress: null,
         scanError: null,
@@ -447,6 +452,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         scanStatus: state.scanResult ? "results" : "idle",
         isCancellingScan: false,
+        scanStartedAtMs: null,
         activeScanId: state.scanResult?.scanId ?? null,
         scanProgress: null,
       };
@@ -459,6 +465,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         scanStatus: "error",
         isCancellingScan: false,
+        scanStartedAtMs: null,
         scanProgress: null,
         scanError: action.payload,
       };

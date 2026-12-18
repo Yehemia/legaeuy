@@ -210,6 +210,12 @@ pub struct ScanProgressEvent {
     pub current_path: String,
     pub scanned_files_count: u64,
     pub discovered_bytes: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimated_remaining_sec: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase_progress_percent: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

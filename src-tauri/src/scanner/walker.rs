@@ -44,6 +44,8 @@ pub struct WalkOptions {
     pub max_depth: Option<usize>,
     pub cloud_roots: Vec<PathBuf>,
     pub excluded_roots: Vec<PathBuf>,
+    /// Case-insensitive exact directory names to skip when descending (e.g. `.git`, `node_modules`).
+    pub excluded_dir_names: Vec<String>,
     pub compute_physical_size: bool,
     pub emit_dirs: bool,
 }
@@ -54,6 +56,7 @@ impl Default for WalkOptions {
             max_depth: None,
             cloud_roots: detect_cloud_roots(),
             excluded_roots: Vec::new(),
+            excluded_dir_names: Vec::new(),
             compute_physical_size: true,
             emit_dirs: false,
         }
@@ -231,6 +234,19 @@ impl NormalizedRoots {
         let path_key = normalize_path_key(path);
         self.contains_key(&path_key)
     }
+}
+
+#[inline]
+fn is_excluded_dir_name(path: &Path, excluded_names: &[String]) -> bool {
+    if excluded_names.is_empty() {
+        return false;
+    }
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    excluded_names
+        .iter()
+        .any(|excluded| name.eq_ignore_ascii_case(excluded))
 }
 
 /// Returns true if `path` equals `root` or lies strictly inside `root` (case-insensitive).
@@ -436,7 +452,10 @@ where
 
         let path = entry.path();
         if walkdir_is_dir {
-            if entry.depth() > 0 && excluded_roots.contains_path(path) {
+            if entry.depth() > 0
+                && (is_excluded_dir_name(path, &options.excluded_dir_names)
+                    || excluded_roots.contains_path(path))
+            {
                 iter.skip_current_dir();
                 continue;
             }
@@ -640,7 +659,9 @@ where
 
                                 let path = entry.path();
                                 if meta.is_dir() {
-                                    if excluded_roots.contains_path(&path) {
+                                    if is_excluded_dir_name(&path, &options.excluded_dir_names)
+                                        || excluded_roots.contains_path(&path)
+                                    {
                                         continue;
                                     }
                                     let child_in_cloud =

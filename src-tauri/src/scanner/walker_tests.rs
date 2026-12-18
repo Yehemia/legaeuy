@@ -193,9 +193,17 @@ fn walk_safe_parallel_matches_cloud_flags_excludes_roots_and_cancels() {
     fs::write(excluded.join("ignore.txt"), b"skip").expect("skip");
 
     let cancel = AtomicBool::new(false);
+    let git_dir = temp.path().join("Local").join(".git");
+    let node_mods = temp.path().join("Local").join("node_modules");
+    fs::create_dir_all(&git_dir).expect("git");
+    fs::create_dir_all(&node_mods).expect("node_modules");
+    fs::write(git_dir.join("HEAD"), b"ref: refs/heads/main").expect("head");
+    fs::write(node_mods.join("pkg.js"), b"module.exports = {}").expect("pkg");
+
     let options = WalkOptions {
         cloud_roots: vec![onedrive],
         excluded_roots: vec![excluded],
+        excluded_dir_names: vec![".git".to_string(), "node_modules".to_string()],
         ..WalkOptions::default()
     };
 

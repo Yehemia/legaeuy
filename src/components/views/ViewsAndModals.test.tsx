@@ -241,10 +241,13 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
             activeScanId: "scan-live",
             scanProgress: {
               scanId: "scan-live",
-              phase: "Memindai File Sampah",
+              phase: "duplicates",
               currentPath: "C:\\Users\\Demo\\Downloads",
               scannedFilesCount: 142,
               discoveredBytes: 85_000_000,
+              elapsedMs: 12_000,
+              estimatedRemainingSec: 18,
+              phaseProgressPercent: 64,
             },
           },
         }}
@@ -255,12 +258,22 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       expect(ipc.getDrivesOverview).toHaveBeenCalled();
     });
 
-    expect(screen.getByText(/Memindai File Sampah/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Mencocokkan File Duplikat \(BLAKE3\)/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Durasi 00:12/i)).toBeInTheDocument();
+    expect(screen.getByText(/Estimasi sisa ~18 dtk \(64%\)/i)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "64",
+    );
     expect(screen.getByText("Membaca")).toBeInTheDocument();
 
     // Switching to another scan category tab while scanning keeps showing live scan progress
     fireEvent.click(screen.getByRole("button", { name: "File Sampah" }));
-    expect(screen.getByText(/Memindai File Sampah/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Mencocokkan File Duplikat \(BLAKE3\)/i),
+    ).toBeInTheDocument();
     expect(screen.getByText("C:\\Users\\Demo\\Downloads")).toBeInTheDocument();
     expect(
       screen.queryByText(/Belum ada pemindaian aktif/i),

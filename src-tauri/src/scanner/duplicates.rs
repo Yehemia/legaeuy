@@ -2,8 +2,9 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::time::Instant;
 
 use uuid::Uuid;
 
@@ -29,6 +30,14 @@ pub struct DuplicateCandidate {
     pub is_cloud_synced: bool,
 }
 
+/// Real measured progress snapshot emitted during duplicate hashing stages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DuplicateProgress {
+    pub processed: u64,
+    pub percent: u8,
+    pub estimated_remaining_sec: Option<u64>,
+}
+
 /// Runs the 3-stage BLAKE3 duplicate detection pipeline from `docs/TDD.md` Section 5.3:
 /// 1. Exact byte size grouping (`>= min_duplicate_bytes`)
 /// 2. Partial 8 KB BLAKE3 fingerprint (4 KB head + 4 KB tail)
@@ -43,7 +52,7 @@ pub fn find_duplicates<F>(
     mut on_progress: F,
 ) -> Vec<DuplicateGroup>
 where
-    F: FnMut(&Path, u64) + Send,
+    F: FnMut(&Path, DuplicateProgress) + Send,
 {
     if cancel_token.load(Ordering::Acquire) {
         return Vec::new();
@@ -73,6 +82,8 @@ where
     let stage2_workers = max_workers
         .clamp(1, MAX_HASH_THREADS)
         .min(stage2_queue.len());
+    let stage2_total = stage2_queue.len() as u64;
+    let stage2_started = Instant::now();
     let stage2_index = AtomicUsize::new(0);
     let stage2_hashed = AtomicUsize::new(0);
     let stage2_results: Mutex<Vec<(DuplicateCandidate, [u8; 32])>> =
@@ -94,8 +105,23 @@ where
                 }
                 if let Some(partial) = compute_partial_blake3(&cand.path, cand.size_bytes) {
                     let count = stage2_hashed.fetch_add(1, Ordering::Relaxed) as u64 + 1;
+                    let percent = ((count.saturating_mul(50)) / stage2_total.max(1)).min(50) as u8;
+                    let elapsed = stage2_started.elapsed().as_secs_f64();
+                    let eta = if count >= 4 && elapsed >= 0.5 {
+                        let remaining = stage2_total.saturating_sub(count) as f64;
+                        Some(((elapsed / count as f64) * remaining).ceil() as u64)
+                    } else {
+                        None
+                    };
                     if let Ok(mut cb) = progress_cb.try_lock() {
-                        cb(&cand.path, count);
+                        cb(
+                            &cand.path,
+                            DuplicateProgress {
+                                processed: count,
+                                percent,
+                                estimated_remaining_sec: eta,
+                            },
+                        );
                     }
                     if let Ok(mut guard) = stage2_results.lock() {
                         guard.push((cand.clone(), partial));
@@ -133,6 +159,9 @@ where
     let worker_count = max_workers
         .clamp(1, MAX_HASH_THREADS)
         .min(stage3_queue.len());
+    let stage3_total_bytes: u64 = stage3_queue.iter().map(|c| c.size_bytes).sum();
+    let stage3_done_bytes = AtomicU64::new(0);
+    let stage3_started = Instant::now();
     let next_index = AtomicUsize::new(0);
     let results: Mutex<Vec<(DuplicateCandidate, String)>> =
         Mutex::new(Vec::with_capacity(stage3_queue.len()));
@@ -152,8 +181,29 @@ where
                 }
                 if let Some(full_hash) = compute_full_blake3(&cand.path, cancel_token) {
                     let count = stage2_hashed.fetch_add(1, Ordering::Relaxed) as u64 + 1;
+                    let done_bytes = stage3_done_bytes
+                        .fetch_add(cand.size_bytes, Ordering::Relaxed)
+                        .saturating_add(cand.size_bytes);
+                    let pct_part = ((u128::from(done_bytes) * 50)
+                        / u128::from(stage3_total_bytes.max(1)))
+                    .min(50) as u8;
+                    let percent = 50 + pct_part;
+                    let elapsed = stage3_started.elapsed().as_secs_f64();
+                    let eta = if done_bytes > 0 && elapsed >= 0.5 {
+                        let remaining = stage3_total_bytes.saturating_sub(done_bytes) as f64;
+                        Some(((elapsed / done_bytes as f64) * remaining).ceil() as u64)
+                    } else {
+                        None
+                    };
                     if let Ok(mut cb) = progress_cb.try_lock() {
-                        cb(&cand.path, count);
+                        cb(
+                            &cand.path,
+                            DuplicateProgress {
+                                processed: count,
+                                percent,
+                                estimated_remaining_sec: eta,
+                            },
+                        );
                     }
                     if let Ok(mut guard) = results.lock() {
                         guard.push((cand.clone(), full_hash));

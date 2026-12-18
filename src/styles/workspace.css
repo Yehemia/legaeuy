@@ -166,6 +166,13 @@
   animation: legaeuy-scan-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+.scan-track__bar--determinate {
+  width: 100%;
+  transform-origin: left center;
+  animation: none;
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
 .scan-path-well--active {
   display: flex;
   align-items: center;
@@ -216,7 +223,7 @@
     opacity: 0.85;
   }
 
-  .scan-track__bar {
+  .scan-track__bar:not(.scan-track__bar--determinate) {
     animation: none;
     width: 42%;
     transform: translateX(65%);

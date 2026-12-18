@@ -255,7 +255,12 @@ where
     let mut scanned_files_count = 0u64;
     let mut discovered_bytes = 0u64;
 
-    let mut emit_progress = |phase: &str, path: &Path, files: u64, bytes: u64| {
+    let mut emit_progress = |phase: &str,
+                             path: &Path,
+                             files: u64,
+                             bytes: u64,
+                             eta_sec: Option<u64>,
+                             percent: Option<u8>| {
         if throttle.should_emit(phase) {
             on_progress(ScanProgressEvent {
                 scan_id: scan_id.to_string(),
@@ -263,6 +268,9 @@ where
                 current_path: path.to_string_lossy().into_owned(),
                 scanned_files_count: files,
                 discovered_bytes: bytes,
+                elapsed_ms: Some(started_at.elapsed().as_millis() as u64),
+                estimated_remaining_sec: eta_sec,
+                phase_progress_percent: percent,
             });
         }
     };
@@ -279,9 +287,9 @@ where
             junk_items = scan_junk(env, app_index, junk_options, cancel_token, |p, files, bytes| {
                 scanned_files_count = files;
                 discovered_bytes = bytes;
-                emit_progress("junk", p, scanned_files_count, discovered_bytes);
+                emit_progress("junk", p, scanned_files_count, discovered_bytes, None, None);
             });
-            if cancel_token.load(Ordering::Relaxed) {
+            if cancel_token.load(Ordering::Acquire) {
                 return Ok(None);
             }
 
@@ -296,10 +304,17 @@ where
                 &mut seen_large_paths,
                 &mut |p| {
                     scanned_files_count += 1;
-                    emit_progress("large_and_apps", p, scanned_files_count, discovered_bytes);
+                    emit_progress(
+                        "large_and_apps",
+                        p,
+                        scanned_files_count,
+                        discovered_bytes,
+                        None,
+                        None,
+                    );
                 },
             );
-            if cancel_token.load(Ordering::Relaxed) {
+            if cancel_token.load(Ordering::Acquire) {
                 return Ok(None);
             }
 
@@ -312,10 +327,17 @@ where
                 &mut large_and_app_items,
                 &mut seen_large_paths,
                 &mut |p| {
-                    emit_progress("large_and_apps", p, scanned_files_count, discovered_bytes);
+                    emit_progress(
+                        "large_and_apps",
+                        p,
+                        scanned_files_count,
+                        discovered_bytes,
+                        None,
+                        None,
+                    );
                 },
             );
-            if cancel_token.load(Ordering::Relaxed) {
+            if cancel_token.load(Ordering::Acquire) {
                 return Ok(None);
             }
 
@@ -340,7 +362,14 @@ where
                     &mut |p, files, bytes| {
                         scanned_files_count = scanned_files_count.saturating_add(files);
                         discovered_bytes = discovered_bytes.saturating_add(bytes);
-                        emit_progress("scanning_files", p, scanned_files_count, discovered_bytes);
+                        emit_progress(
+                            "scanning_files",
+                            p,
+                            scanned_files_count,
+                            discovered_bytes,
+                            None,
+                            None,
+                        );
                     },
                 );
             }
@@ -367,9 +396,9 @@ where
                 junk_items = scan_junk(env, app_index, junk_options, cancel_token, |p, files, bytes| {
                     scanned_files_count = files;
                     discovered_bytes = bytes;
-                    emit_progress("junk", p, scanned_files_count, discovered_bytes);
+                    emit_progress("junk", p, scanned_files_count, discovered_bytes, None, None);
                 });
-                if cancel_token.load(Ordering::Relaxed) {
+                if cancel_token.load(Ordering::Acquire) {
                     return Ok(None);
                 }
                 inspect_program_files_dirs(
@@ -381,10 +410,17 @@ where
                     &mut large_and_app_items,
                     &mut seen_large_paths,
                     &mut |p| {
-                        emit_progress("large_and_apps", p, scanned_files_count, discovered_bytes);
+                        emit_progress(
+                            "large_and_apps",
+                            p,
+                            scanned_files_count,
+                            discovered_bytes,
+                            None,
+                            None,
+                        );
                     },
                 );
-                if cancel_token.load(Ordering::Relaxed) {
+                if cancel_token.load(Ordering::Acquire) {
                     return Ok(None);
                 }
             }
@@ -404,7 +440,14 @@ where
                 &mut |p, files, bytes| {
                     scanned_files_count = scanned_files_count.saturating_add(files);
                     discovered_bytes = discovered_bytes.saturating_add(bytes);
-                    emit_progress("scanning_files", p, scanned_files_count, discovered_bytes);
+                    emit_progress(
+                        "scanning_files",
+                        p,
+                        scanned_files_count,
+                        discovered_bytes,
+                        None,
+                        None,
+                    );
                 },
             );
         }
@@ -425,8 +468,15 @@ where
         env,
         app_index,
         cancel_token,
-        |p, hashed| {
-            emit_progress("duplicates", p, scanned_files_count + hashed, discovered_bytes);
+        |p, dup_progress| {
+            emit_progress(
+                "duplicates",
+                p,
+                scanned_files_count.saturating_add(dup_progress.processed),
+                discovered_bytes,
+                dup_progress.estimated_remaining_sec,
+                Some(dup_progress.percent),
+            );
         },
     );
 
@@ -614,15 +664,44 @@ fn collect_walk_findings<F>(
         return;
     }
 
+    // Exclude OS-locked, already-handled, and volatile internal roots unless explicitly targeted.
+    let candidate_excluded_roots = [
+        env.windows_dir.clone(),
+        env.program_files.clone(),
+        env.program_files_x86.clone(),
+        env.program_data.clone(),
+        env.program_files.join("WindowsApps"),
+        env.local_app_data.join("Microsoft").join("Windows"),
+        env.local_app_data.join("Packages"),
+        env.temp_dir.clone(),
+        root.join("$Recycle.Bin"),
+        root.join("System Volume Information"),
+        root.join("Recovery"),
+    ];
+    let excluded_roots: Vec<PathBuf> = candidate_excluded_roots
+        .into_iter()
+        .filter(|excluded| !is_path_under_root(root, excluded))
+        .collect();
+
+    let excluded_dir_names: Vec<String> = [
+        ".git",
+        "node_modules",
+        ".cargo",
+        ".rustup",
+        ".venv",
+        "__pycache__",
+        ".gradle",
+        ".nuget",
+    ]
+    .iter()
+    .map(|s| (*s).to_string())
+    .collect();
+
     let options = WalkOptions {
         max_depth: None,
         cloud_roots: env.cloud_roots.clone(),
-        excluded_roots: vec![
-            env.windows_dir.clone(),
-            env.program_data.join("Microsoft"),
-            env.program_files.join("WindowsApps"),
-            env.local_app_data.join("Microsoft").join("Windows"),
-        ],
+        excluded_roots,
+        excluded_dir_names,
         compute_physical_size: true,
         emit_dirs: false,
     };
