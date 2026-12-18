@@ -212,6 +212,108 @@ pub async fn execute_cleanup(
     Ok(outcome.batch_result)
 }
 
+/// Normalizes Windows paths from scan items or frontend inputs so Shell APIs and
+/// `explorer.exe` receive clean backslash-separated paths without `\\?\` prefixes.
+fn normalize_windows_explorer_path(raw: &str) -> String {
+    let slash_fixed = raw.trim().replace('/', "\\");
+    let without_verbatim = slash_fixed
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&slash_fixed)
+        .to_string();
+    if without_verbatim.len() > 3 && without_verbatim.ends_with('\\') {
+        without_verbatim.trim_end_matches('\\').to_string()
+    } else {
+        without_verbatim
+    }
+}
+
+#[cfg(windows)]
+fn build_explorer_select_raw_arg(normalized_path: &str) -> String {
+    format!("/select,\"{normalized_path}\"")
+}
+
+#[cfg(windows)]
+struct PidlGuard(*mut windows::Win32::UI::Shell::Common::ITEMIDLIST);
+
+#[cfg(windows)]
+impl Drop for PidlGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: `self.0` was allocated by `ILCreateFromPathW` and has not been freed yet.
+            unsafe {
+                windows::Win32::UI::Shell::ILFree(Some(self.0.cast_const()));
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn open_in_explorer_shell(normalized_path: &str) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{
+        ILCreateFromPathW, ILFindLastID, SHOpenFolderAndSelectItems,
+    };
+
+    struct ComGuard;
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            // SAFETY: Matches a successful `CoInitializeEx` call on this dedicated STA thread.
+            unsafe { CoUninitialize() };
+        }
+    }
+
+    // SAFETY: Dedicated STA thread created solely for this Shell call.
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok() }
+        .map_err(|e| format!("Gagal menginisialisasi COM STA: {e}"))?;
+    let _com = ComGuard;
+
+    let to_wide = |p: &Path| -> Vec<u16> {
+        p.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+
+    let target = Path::new(normalized_path);
+    let wide_target = to_wide(target);
+
+    // SAFETY: `wide_target` is null-terminated UTF-16 alive for `ILCreateFromPathW`.
+    let item_pidl = PidlGuard(unsafe { ILCreateFromPathW(PCWSTR(wide_target.as_ptr())) });
+    if item_pidl.0.is_null() {
+        return Err("Gagal membentuk PIDL target untuk File Explorer.".to_string());
+    }
+
+    if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
+        let wide_parent = to_wide(parent);
+        // SAFETY: `wide_parent` is null-terminated UTF-16 alive for `ILCreateFromPathW`.
+        let parent_pidl = PidlGuard(unsafe { ILCreateFromPathW(PCWSTR(wide_parent.as_ptr())) });
+        if !parent_pidl.0.is_null() {
+            // SAFETY: `item_pidl.0` is a valid full ITEMIDLIST allocated by `ILCreateFromPathW`;
+            // `ILFindLastID` returns a non-owning pointer to its final child segment.
+            let child_pidl = unsafe { ILFindLastID(item_pidl.0.cast_const()) };
+            if !child_pidl.is_null() {
+                let children = [child_pidl.cast_const()];
+                // SAFETY: Both `parent_pidl.0` and `children` point to valid ITEMIDLISTs on an STA thread.
+                return unsafe {
+                    SHOpenFolderAndSelectItems(
+                        parent_pidl.0.cast_const(),
+                        Some(&children),
+                        0,
+                    )
+                }
+                .map_err(|e| format!("SHOpenFolderAndSelectItems gagal: {e}"));
+            }
+        }
+    }
+
+    // Drive root or path without parent: open folder directly.
+    // SAFETY: `item_pidl.0` is a valid ITEMIDLIST and `cidl` is None (0).
+    unsafe { SHOpenFolderAndSelectItems(item_pidl.0.cast_const(), None, 0) }
+        .map_err(|e| format!("SHOpenFolderAndSelectItems gagal: {e}"))
+}
+
 /// 5. Opens Windows File Explorer highlighting the selected file or folder.
 #[tauri::command]
 pub fn open_in_explorer(path: String) -> Result<(), String> {
@@ -219,15 +321,28 @@ pub fn open_in_explorer(path: String) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("Jalur berkas kosong.".to_string());
     }
-    let target = Path::new(trimmed);
+
+    let normalized = normalize_windows_explorer_path(trimmed);
+    let target = Path::new(&normalized);
     if !target.exists() {
         return Err("Berkas atau folder sudah tidak ditemukan di disk.".to_string());
     }
 
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+
+        let path_owned = normalized.clone();
+        let shell_result = std::thread::spawn(move || open_in_explorer_shell(&path_owned))
+            .join()
+            .map_err(|_| "Thread pembuka File Explorer berhenti tidak terduga.".to_string())?;
+
+        if shell_result.is_ok() {
+            return Ok(());
+        }
+
         Command::new("explorer.exe")
-            .arg(format!("/select,{}", target.display()))
+            .raw_arg(build_explorer_select_raw_arg(&normalized))
             .spawn()
             .map_err(|e| format!("Gagal membuka File Explorer: {e}"))?;
         Ok(())
@@ -285,4 +400,37 @@ pub fn update_settings(
         crate::apply_native_window_theme(&window, settings.theme);
     }
     Ok(settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_windows_explorer_paths_cleanly() {
+        assert_eq!(
+            normalize_windows_explorer_path(r"  \\?\C:\Program Files\Figma\  "),
+            r"C:\Program Files\Figma"
+        );
+        assert_eq!(
+            normalize_windows_explorer_path("C:/Users/Demo/Downloads/setup.msi"),
+            r"C:\Users\Demo\Downloads\setup.msi"
+        );
+        assert_eq!(normalize_windows_explorer_path(r"C:\"), r"C:\");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn formats_raw_explorer_select_argument_after_flag() {
+        assert_eq!(
+            build_explorer_select_raw_arg(r"C:\Program Files\Figma"),
+            r#"/select,"C:\Program Files\Figma""#
+        );
+    }
+
+    #[test]
+    fn open_in_explorer_rejects_empty_and_missing_paths() {
+        assert!(open_in_explorer("   ".to_string()).is_err());
+        assert!(open_in_explorer(r"C:\__legaeuy_nonexistent_path_12345__".to_string()).is_err());
+    }
 }
