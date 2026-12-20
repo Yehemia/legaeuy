@@ -30,6 +30,7 @@ import { TreemapPanel } from "./TreemapPanel";
 type FolderSortMode = "sizeDesc" | "nameAsc";
 
 const PAGE_LIMIT = 200;
+const DISPLAY_ROW_STEP = 15;
 const OTHERS_TARGET_INDEX = 12;
 
 function getNarrowViewportInitial(): boolean {
@@ -96,6 +97,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<FolderSortMode>("sizeDesc");
+  const [visibleRowLimit, setVisibleRowLimit] = useState<number>(DISPLAY_ROW_STEP);
   const [isTreemapCollapsed, setIsTreemapCollapsed] = useState<boolean>(
     getNarrowViewportInitial,
   );
@@ -180,6 +182,11 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
         setLoadedChildren((prev) =>
           append ? [...prev, ...payload.children] : payload.children,
         );
+        if (append) {
+          setVisibleRowLimit((prev) => prev + DISPLAY_ROW_STEP);
+        } else {
+          setVisibleRowLimit(DISPLAY_ROW_STEP);
+        }
         registerFolderMapItems(payload.children.map((entry) => entry.item));
       } catch (error) {
         if (seq !== requestSeqRef.current) {
@@ -334,11 +341,24 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
     return [...filtered].sort((a, b) => b.item.sizeBytes - a.item.sizeBytes);
   }, [loadedChildren, sortMode, state.searchQuery]);
 
+  const isSearching = state.searchQuery.trim().length > 0;
+
+  const displayedEntries = useMemo(
+    () => (isSearching ? visibleEntries : visibleEntries.slice(0, visibleRowLimit)),
+    [isSearching, visibleEntries, visibleRowLimit],
+  );
+
+  const hasHiddenLoadedRows =
+    !isSearching && visibleEntries.length > visibleRowLimit;
+
   const focusLedgerEntryAtIndex = useCallback(
     (index: number): boolean => {
       const targetEntry = visibleEntries[index];
       if (!targetEntry) {
         return false;
+      }
+      if (!isSearching && index >= visibleRowLimit) {
+        setVisibleRowLimit(index + 1);
       }
       focusItem(targetEntry.item.id);
       const rowButton = rowButtonRefs.current.get(targetEntry.item.id);
@@ -350,7 +370,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
       }
       return true;
     },
-    [focusItem, visibleEntries],
+    [focusItem, isSearching, visibleEntries, visibleRowLimit],
   );
 
   useEffect(() => {
@@ -510,6 +530,12 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
 
   const totalSizeBytes = currentNode?.sizeBytes ?? folderMapRoot.totalBytes;
   const hasMorePages = loadedChildren.length < totalChildrenCount;
+  const canCollapseRows =
+    !isSearching &&
+    visibleRowLimit > DISPLAY_ROW_STEP &&
+    visibleEntries.length > DISPLAY_ROW_STEP;
+  const showPaginationBar =
+    hasHiddenLoadedRows || hasMorePages || canCollapseRows;
 
   return (
     <div className="ledger-view-layout folder-map-view">
@@ -688,7 +714,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
             </div>
           ) : (
             <ul className="finding-list">
-              {visibleEntries.map((entry) => {
+              {displayedEntries.map((entry) => {
                 const { item } = entry;
                 const isFocused = state.focusedItemId === item.id;
                 const isChecked = selectedIdSet.has(item.id);
@@ -837,20 +863,46 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
           )}
         </div>
 
-        {hasMorePages ? (
+        {showPaginationBar ? (
           <div className="pagination-bar folder-map-pagination">
             <span className="pagination-bar__info num-tabular">
-              Menampilkan {loadedChildren.length.toLocaleString("id-ID")} dari{" "}
-              {totalChildrenCount.toLocaleString("id-ID")} entri
+              Menampilkan {displayedEntries.length.toLocaleString("id-ID")} dari{" "}
+              {Math.max(totalChildrenCount, visibleEntries.length).toLocaleString(
+                "id-ID",
+              )}{" "}
+              entri
             </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={isLoadingMore}
-              onClick={handleLoadMore}
-            >
-              {isLoadingMore ? "Memuat..." : "Muat lebih banyak"}
-            </button>
+            <div className="action-row">
+              {canCollapseRows ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setVisibleRowLimit(DISPLAY_ROW_STEP)}
+                >
+                  Ringkas ke {DISPLAY_ROW_STEP}
+                </button>
+              ) : null}
+              {hasHiddenLoadedRows ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() =>
+                    setVisibleRowLimit((prev) => prev + DISPLAY_ROW_STEP)
+                  }
+                >
+                  Tampilkan {DISPLAY_ROW_STEP} lagi
+                </button>
+              ) : hasMorePages ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={isLoadingMore}
+                  onClick={handleLoadMore}
+                >
+                  {isLoadingMore ? "Memuat..." : "Muat lebih banyak"}
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </section>

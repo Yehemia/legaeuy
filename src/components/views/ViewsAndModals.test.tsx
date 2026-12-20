@@ -1859,4 +1859,109 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     expect(targetRowBtn).toHaveAttribute("aria-pressed", "true");
     expect(document.activeElement).toBe(targetRowBtn);
   });
+
+  it("paginates loaded folder map rows at 15 items with expand and collapse controls", async () => {
+    const scanWithRoot: ScanResultPayload = {
+      ...RICH_SCAN_RESULT,
+      folderMapRoot: {
+        rootNodeId: "root",
+        rootLabel: "C:\\Users\\Demo",
+        rootPath: "C:\\Users\\Demo",
+        totalBytes: 35_000_000,
+        totalItems: 35,
+        isVirtualQuickRoot: true,
+      },
+    };
+
+    const manyEntries = Array.from({ length: 35 }, (_, idx) => {
+      const rank = String(idx + 1).padStart(2, "0");
+      return {
+        item: {
+          id: `fm-page-${rank}`,
+          path: `C:\\Users\\Demo\\file-${rank}.bin`,
+          displayName: `file-${rank}.bin`,
+          parentDir: "C:\\Users\\Demo",
+          isDirectory: false,
+          sizeBytes: (35 - idx) * 1_000_000,
+          modifiedUnixSec: 1_700_000_000,
+          category: "folderMap" as const,
+          safetyLevel: "checkFirst" as const,
+          explanation: {
+            headline: `Headline file-${rank}`,
+            detail: "Detail file",
+            ruleCode: "SR-FM-FILE",
+            isCloudSynced: false,
+            requiresAdminToClean: false,
+            canOpenUninstaller: false,
+          },
+          defaultChecked: false,
+        },
+        nodeId: `node-page-${rank}`,
+        hasChildren: false,
+        itemCount: 1,
+        sharePercent: 2.8,
+        containsLockedDescendant: false,
+        isDevArtifact: false,
+        isSyntheticSummary: false,
+      };
+    });
+
+    const ipc = createMockIpc({
+      getFolderChildren: vi.fn().mockResolvedValue({
+        currentNode: {
+          nodeId: "root",
+          name: "C:\\Users\\Demo",
+          path: "C:\\Users\\Demo",
+          sizeBytes: 35_000_000,
+          itemCount: 35,
+          isVirtualRoot: true,
+        },
+        breadcrumbs: [
+          { nodeId: "root", label: "C:\\Users\\Demo", path: "C:\\Users\\Demo" },
+        ],
+        children: manyEntries,
+        totalChildrenCount: 35,
+      }),
+    });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "folderMap",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: scanWithRoot,
+          },
+        }}
+      />,
+    );
+
+    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    await waitFor(() => {
+      expect(within(ledger).getByText("file-01.bin")).toBeInTheDocument();
+    });
+
+    expect(within(ledger).getByText("file-15.bin")).toBeInTheDocument();
+    expect(within(ledger).queryByText("file-16.bin")).not.toBeInTheDocument();
+    expect(
+      within(ledger).getByText("Menampilkan 15 dari 35 entri"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(ledger).getByRole("button", { name: "Tampilkan 15 lagi" }),
+    );
+    expect(within(ledger).getByText("file-30.bin")).toBeInTheDocument();
+    expect(within(ledger).queryByText("file-31.bin")).not.toBeInTheDocument();
+    expect(
+      within(ledger).getByText("Menampilkan 30 dari 35 entri"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(ledger).getByRole("button", { name: "Ringkas ke 15" }),
+    );
+    expect(within(ledger).queryByText("file-16.bin")).not.toBeInTheDocument();
+  });
 });
