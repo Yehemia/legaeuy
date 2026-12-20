@@ -27,11 +27,11 @@ use crate::models::{
 
 use duplicates::{find_duplicates, DuplicateCandidate};
 use folder_tree::{FolderTreeSection, FolderTreeStore, ShallowDirSummary};
-use junk::{scan_junk, JunkScanOptions};
+use junk::{scan_junk_with_exclusions, JunkScanOptions};
 use walker::{
     directory_physical_size, is_path_under_root, is_reparse_or_cloud_placeholder,
     is_reparse_point, normalize_path_key, physical_file_size_from_meta, recommended_scan_workers,
-    walk_safe_parallel, WalkEntry, WalkOptions,
+    walk_safe_parallel, NormalizedRoots, WalkEntry, WalkOptions,
 };
 
 /// Returns directory names summarized as single dev-artifact entries in `FolderTreeStore`
@@ -391,11 +391,42 @@ pub fn execute_scan_with_tree<F>(
     junk_options: JunkScanOptions,
     drive_used_bytes: Option<u64>,
     cancel_token: &AtomicBool,
+    on_progress: F,
+) -> Result<Option<ScanOutcome>, String>
+where
+    F: FnMut(ScanProgressEvent) + Send,
+{
+    execute_scan_with_tree_and_exclusions(
+        scan_id,
+        request,
+        env,
+        app_index,
+        active_process_paths,
+        junk_options,
+        drive_used_bytes,
+        &[],
+        cancel_token,
+        on_progress,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn execute_scan_with_tree_and_exclusions<F>(
+    scan_id: &str,
+    request: &StartScanRequest,
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    junk_options: JunkScanOptions,
+    drive_used_bytes: Option<u64>,
+    user_excluded_roots: &[PathBuf],
+    cancel_token: &AtomicBool,
     mut on_progress: F,
 ) -> Result<Option<ScanOutcome>, String>
 where
     F: FnMut(ScanProgressEvent) + Send,
 {
+    let user_excluded = NormalizedRoots::from_paths(user_excluded_roots);
     let started_at = Instant::now();
     if cancel_token.load(Ordering::Acquire) {
         return Ok(None);
@@ -435,11 +466,18 @@ where
     let folder_tree: Option<FolderTreeStore> = match request.mode {
         ScanMode::Quick => {
             // Phase 1: Junk Allowlist
-            junk_items = scan_junk(env, app_index, junk_options, cancel_token, |p, files, bytes| {
-                scanned_files_count = files;
-                discovered_bytes = bytes;
-                emit_progress("junk", p, scanned_files_count, discovered_bytes, None, None);
-            });
+            junk_items = scan_junk_with_exclusions(
+                env,
+                app_index,
+                junk_options,
+                user_excluded_roots,
+                cancel_token,
+                |p, files, bytes| {
+                    scanned_files_count = files;
+                    discovered_bytes = bytes;
+                    emit_progress("junk", p, scanned_files_count, discovered_bytes, None, None);
+                },
+            );
             if cancel_token.load(Ordering::Acquire) {
                 return Ok(None);
             }
@@ -450,6 +488,7 @@ where
                 app_index,
                 active_process_paths,
                 request.min_large_file_bytes,
+                &user_excluded,
                 cancel_token,
                 &mut large_and_app_items,
                 &mut seen_large_paths,
@@ -474,6 +513,7 @@ where
                 app_index,
                 active_process_paths,
                 request.min_large_file_bytes,
+                &user_excluded,
                 cancel_token,
                 &mut large_and_app_items,
                 &mut seen_large_paths,
@@ -500,6 +540,9 @@ where
                 if cancel_token.load(Ordering::Acquire) {
                     return Ok(None);
                 }
+                if user_excluded.contains_path(&root) {
+                    continue;
+                }
                 let mut tree_entries = Vec::new();
                 collect_walk_findings(
                     &root,
@@ -508,6 +551,7 @@ where
                     active_process_paths,
                     request.min_large_file_bytes,
                     request.min_duplicate_bytes,
+                    user_excluded_roots,
                     cancel_token,
                     &mut large_and_app_items,
                     &mut seen_large_paths,
@@ -542,23 +586,25 @@ where
             // Single-pass AppData\Local & AppData\Roaming walk: reuse already-scanned
             // junk cache sizes as summaries, skip heavy locked Microsoft\Windows & Packages,
             // and derive AppData large-folder findings directly from the walked entries.
-            let (appdata_sections, appdata_summaries) = collect_quick_appdata_tree_sections(
-                env,
-                &junk_items,
-                cancel_token,
-                &mut |p, files, bytes| {
-                    scanned_files_count = scanned_files_count.saturating_add(files);
-                    discovered_bytes = discovered_bytes.saturating_add(bytes);
-                    emit_progress(
-                        "scanning_files",
-                        p,
-                        scanned_files_count,
-                        discovered_bytes,
-                        None,
-                        None,
-                    );
-                },
-            );
+            let (appdata_sections, appdata_summaries) =
+                collect_quick_appdata_tree_sections_with_exclusions(
+                    env,
+                    &junk_items,
+                    user_excluded_roots,
+                    cancel_token,
+                    &mut |p, files, bytes| {
+                        scanned_files_count = scanned_files_count.saturating_add(files);
+                        discovered_bytes = discovered_bytes.saturating_add(bytes);
+                        emit_progress(
+                            "scanning_files",
+                            p,
+                            scanned_files_count,
+                            discovered_bytes,
+                            None,
+                            None,
+                        );
+                    },
+                );
             if cancel_token.load(Ordering::Acquire) {
                 return Ok(None);
             }
@@ -603,11 +649,18 @@ where
                 && (is_path_under_root(&env.local_app_data, &target)
                     || is_path_under_root(&env.windows_dir, &target))
             {
-                junk_items = scan_junk(env, app_index, junk_options, cancel_token, |p, files, bytes| {
-                    scanned_files_count = files;
-                    discovered_bytes = bytes;
-                    emit_progress("junk", p, scanned_files_count, discovered_bytes, None, None);
-                });
+                junk_items = scan_junk_with_exclusions(
+                    env,
+                    app_index,
+                    junk_options,
+                    user_excluded_roots,
+                    cancel_token,
+                    |p, files, bytes| {
+                        scanned_files_count = files;
+                        discovered_bytes = bytes;
+                        emit_progress("junk", p, scanned_files_count, discovered_bytes, None, None);
+                    },
+                );
                 if cancel_token.load(Ordering::Acquire) {
                     return Ok(None);
                 }
@@ -616,6 +669,7 @@ where
                     app_index,
                     active_process_paths,
                     request.min_large_file_bytes,
+                    &user_excluded,
                     cancel_token,
                     &mut large_and_app_items,
                     &mut seen_large_paths,
@@ -646,6 +700,7 @@ where
                     active_process_paths,
                     request.min_large_file_bytes,
                     Some(&target),
+                    &user_excluded,
                     cancel_token,
                     &mut large_and_app_items,
                     &mut seen_large_paths,
@@ -673,6 +728,7 @@ where
                 active_process_paths,
                 request.min_large_file_bytes,
                 request.min_duplicate_bytes,
+                user_excluded_roots,
                 cancel_token,
                 &mut large_and_app_items,
                 &mut seen_large_paths,
@@ -766,6 +822,7 @@ fn inspect_downloads_dir<F>(
     app_index: &AppIndex,
     active_process_paths: &[PathBuf],
     min_large_file_bytes: u64,
+    user_excluded: &NormalizedRoots,
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
@@ -773,7 +830,10 @@ fn inspect_downloads_dir<F>(
 ) where
     F: FnMut(&Path),
 {
-    if !env.downloads_dir.is_dir() || is_reparse_point(&env.downloads_dir) {
+    if !env.downloads_dir.is_dir()
+        || is_reparse_point(&env.downloads_dir)
+        || user_excluded.contains_path(&env.downloads_dir)
+    {
         return;
     }
     let Ok(entries) = fs::read_dir(&env.downloads_dir) else {
@@ -785,7 +845,7 @@ fn inspect_downloads_dir<F>(
             break;
         }
         let path = entry.path();
-        if is_reparse_or_cloud_placeholder(&path) {
+        if user_excluded.contains_path(&path) || is_reparse_or_cloud_placeholder(&path) {
             continue;
         }
         let Ok(meta) = fs::symlink_metadata(&path) else {
@@ -845,6 +905,7 @@ fn inspect_program_files_dirs<F>(
     app_index: &AppIndex,
     active_process_paths: &[PathBuf],
     min_large_file_bytes: u64,
+    user_excluded: &NormalizedRoots,
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
@@ -854,7 +915,10 @@ fn inspect_program_files_dirs<F>(
     F: FnMut(&Path),
 {
     for pf_root in [&env.program_files, &env.program_files_x86] {
-        if !pf_root.is_dir() || is_reparse_point(pf_root) {
+        if !pf_root.is_dir()
+            || is_reparse_point(pf_root)
+            || user_excluded.contains_path(pf_root)
+        {
             continue;
         }
         let Ok(entries) = fs::read_dir(pf_root) else {
@@ -865,7 +929,7 @@ fn inspect_program_files_dirs<F>(
                 break;
             }
             let path = entry.path();
-            if is_reparse_point(&path) {
+            if user_excluded.contains_path(&path) || is_reparse_point(&path) {
                 continue;
             }
             let Ok(meta) = fs::symlink_metadata(&path) else {
@@ -927,6 +991,7 @@ fn inspect_appdata_dirs<F>(
     active_process_paths: &[PathBuf],
     min_large_file_bytes: u64,
     target_filter: Option<&Path>,
+    user_excluded: &NormalizedRoots,
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
@@ -948,6 +1013,7 @@ fn inspect_appdata_dirs<F>(
         if cancel_token.load(Ordering::Acquire)
             || !appdata_root.is_dir()
             || is_reparse_point(appdata_root)
+            || user_excluded.contains_path(appdata_root)
         {
             continue;
         }
@@ -960,7 +1026,7 @@ fn inspect_appdata_dirs<F>(
                 break;
             }
             let path = entry.path();
-            if is_reparse_or_cloud_placeholder(&path) {
+            if user_excluded.contains_path(&path) || is_reparse_or_cloud_placeholder(&path) {
                 continue;
             }
             let Ok(meta) = fs::symlink_metadata(&path) else {
@@ -993,6 +1059,7 @@ fn inspect_appdata_dirs<F>(
                     app_index,
                     active_process_paths,
                     min_large_file_bytes,
+                    user_excluded,
                     cancel_token,
                     out,
                     seen,
@@ -1009,6 +1076,7 @@ fn inspect_appdata_dirs<F>(
                     app_index,
                     active_process_paths,
                     min_large_file_bytes,
+                    user_excluded,
                     cancel_token,
                     out,
                     seen,
@@ -1041,6 +1109,7 @@ fn inspect_appdata_container<F>(
     app_index: &AppIndex,
     active_process_paths: &[PathBuf],
     min_large_file_bytes: u64,
+    user_excluded: &NormalizedRoots,
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
@@ -1057,7 +1126,7 @@ fn inspect_appdata_container<F>(
             break;
         }
         let sub_path = entry.path();
-        if is_reparse_or_cloud_placeholder(&sub_path) {
+        if user_excluded.contains_path(&sub_path) || is_reparse_or_cloud_placeholder(&sub_path) {
             continue;
         }
         let Ok(meta) = fs::symlink_metadata(&sub_path) else {
@@ -1220,6 +1289,7 @@ fn collect_appdata_large_items_from_sections(
     }
 }
 
+#[cfg(test)]
 fn collect_quick_appdata_tree_sections<F>(
     env: &ClassificationEnv,
     junk_items: &[ScanItem],
@@ -1229,6 +1299,26 @@ fn collect_quick_appdata_tree_sections<F>(
 where
     F: FnMut(&Path, u64, u64) + Send,
 {
+    collect_quick_appdata_tree_sections_with_exclusions(
+        env,
+        junk_items,
+        &[],
+        cancel_token,
+        on_progress,
+    )
+}
+
+fn collect_quick_appdata_tree_sections_with_exclusions<F>(
+    env: &ClassificationEnv,
+    junk_items: &[ScanItem],
+    user_excluded_roots: &[PathBuf],
+    cancel_token: &AtomicBool,
+    on_progress: &mut F,
+) -> (Vec<FolderTreeSection>, Vec<ShallowDirSummary>)
+where
+    F: FnMut(&Path, u64, u64) + Send,
+{
+    let user_excluded = NormalizedRoots::from_paths(user_excluded_roots);
     let mut sections = Vec::new();
     let mut summaries = Vec::new();
     let ms_win = env.local_app_data.join("Microsoft").join("Windows");
@@ -1323,6 +1413,15 @@ where
         }
     }
 
+    for dir in user_excluded_roots {
+        if is_path_under_root(dir, &env.local_app_data) {
+            local_excluded.push(dir.clone());
+        }
+        if is_path_under_root(dir, &env.roaming_app_data) {
+            roaming_excluded.push(dir.clone());
+        }
+    }
+
     let mut roots: Vec<(&str, &Path, Vec<PathBuf>)> = vec![(
         "AppData\\Local",
         &env.local_app_data,
@@ -1344,6 +1443,7 @@ where
         if cancel_token.load(Ordering::Acquire)
             || !root_path.is_dir()
             || is_reparse_point(root_path)
+            || user_excluded.contains_path(root_path)
         {
             continue;
         }
@@ -1365,10 +1465,21 @@ where
             if batch.is_empty() || cancel_token.load(Ordering::Acquire) {
                 return;
             }
+            let filtered_batch: Vec<WalkEntry> = if user_excluded.is_empty() {
+                batch
+            } else {
+                batch
+                    .into_iter()
+                    .filter(|entry| !user_excluded.contains_path(&entry.path))
+                    .collect()
+            };
+            if filtered_batch.is_empty() {
+                return;
+            }
             let mut batch_files = 0u64;
             let mut batch_bytes = 0u64;
             let mut sample_path: Option<PathBuf> = None;
-            for entry in &batch {
+            for entry in &filtered_batch {
                 if entry.is_dir {
                     if entry.is_dev_artifact {
                         batch_files = batch_files.saturating_add(entry.dev_artifact_item_count);
@@ -1386,13 +1497,13 @@ where
                 }
             }
             if sample_path.is_none() {
-                sample_path = batch.first().map(|e| e.path.clone());
+                sample_path = filtered_batch.first().map(|e| e.path.clone());
             }
             if let Ok(mut guard) = collector.lock() {
                 if let Some(ref p) = sample_path {
                     (guard.on_progress)(p, batch_files, batch_bytes);
                 }
-                guard.entries.extend(batch);
+                guard.entries.extend(filtered_batch);
             }
         });
         let entries = collector
@@ -1442,6 +1553,7 @@ fn collect_walk_findings<F>(
     active_process_paths: &[PathBuf],
     min_large_file_bytes: u64,
     min_duplicate_bytes: u64,
+    user_excluded_roots: &[PathBuf],
     cancel_token: &AtomicBool,
     large_out: &mut Vec<ScanItem>,
     seen_large: &mut HashSet<String>,
@@ -1452,7 +1564,8 @@ fn collect_walk_findings<F>(
 ) where
     F: FnMut(&Path, u64, u64) + Send,
 {
-    if !root.is_dir() || is_reparse_point(root) {
+    let user_excluded = NormalizedRoots::from_paths(user_excluded_roots);
+    if !root.is_dir() || is_reparse_point(root) || user_excluded.contains_path(root) {
         return;
     }
 
@@ -1473,10 +1586,12 @@ fn collect_walk_findings<F>(
     ];
     candidate_excluded_roots.extend(shader_cache_roots(env));
     candidate_excluded_roots.extend(dev_cache_roots(env));
-    let excluded_roots: Vec<PathBuf> = candidate_excluded_roots
+    let mut excluded_roots: Vec<PathBuf> = candidate_excluded_roots
         .into_iter()
         .filter(|excluded| !is_path_under_root(root, excluded))
         .collect();
+    // User exclusions always win regardless of the targeted scan root.
+    excluded_roots.extend(user_excluded_roots.iter().cloned());
 
     let options = WalkOptions {
         max_depth: None,
@@ -1524,6 +1639,9 @@ fn collect_walk_findings<F>(
         for entry in batch {
             if cancel_token.load(Ordering::Acquire) {
                 return;
+            }
+            if user_excluded.contains_path(&entry.path) {
+                continue;
             }
             if entry.is_dir {
                 if entry.is_dev_artifact {

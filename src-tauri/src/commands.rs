@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
@@ -20,7 +20,9 @@ use crate::models::{
 use crate::scanner::folder_tree::DEFAULT_FOLDER_CHILDREN_LIMIT;
 use crate::scanner::junk::JunkScanOptions;
 use crate::scanner::walker::normalize_path_key;
-use crate::scanner::{collect_active_process_paths, execute_scan_with_tree, ScanSessionCache};
+use crate::scanner::{
+    collect_active_process_paths, execute_scan_with_tree_and_exclusions, ScanSessionCache,
+};
 use crate::storage::local_store::LocalStore;
 
 pub const EVENT_SCAN_PROGRESS: &str = "scan://progress";
@@ -89,6 +91,15 @@ pub fn start_scan(
 
     let scan_cache = Arc::clone(&state.scan_cache);
     let scan_id_bg = scan_id.clone();
+    let user_excluded_roots: Vec<PathBuf> = state
+        .store
+        .load_settings()
+        .ok()
+        .and_then(|s| sanitize_excluded_paths(&s.excluded_paths).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
 
     std::thread::spawn(move || {
         use std::sync::atomic::Ordering;
@@ -130,7 +141,7 @@ pub fn start_scan(
             None
         };
 
-        let result = execute_scan_with_tree(
+        let result = execute_scan_with_tree_and_exclusions(
             &scan_id_bg,
             &request,
             &env,
@@ -138,6 +149,7 @@ pub fn start_scan(
             &active_processes,
             JunkScanOptions::default(),
             drive_used_bytes,
+            &user_excluded_roots,
             &cancel_token,
             |progress| {
                 if !cancel_token.load(Ordering::Acquire) {
