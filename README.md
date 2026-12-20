@@ -7,12 +7,29 @@ Berbeda dari pembersih penyimpanan biasa yang hanya menampilkan ukuran file atau
 ## Fitur Utama
 
 - **Ringkasan & Kondisi Drive:** Menampilkan kapasitas setiap drive lokal, distribusi ruang penyimpanan, dan estimasi ruang yang siap dilegakan.
-- **Pembersih File Sampah Berbasis Allowlist (`SR-JNK-*`):** Memindai folder sementara sistem dan cache murni browser (Chrome, Edge, Brave, Opera, Vivaldi, Firefox) tanpa pernah menyentuh `Cookies`, `Login Data`, `Local Storage`, `Sessions`, atau folder profil `%APPDATA%\Mozilla\Firefox`.
+- **Pembersih File Sampah Berbasis Allowlist (`SR-JNK-*`):** Memindai `%TEMP%`, `CrashDumps`, shader cache GPU, cache murni browser (Chrome, Edge, Brave, Opera, Vivaldi, Firefox), aplikasi harian (Discord, Spotify, VS Code, Steam, Teams), cache MSIX sempit, serta cache developer (`npm`, `pnpm`, `Yarn`, `pip`, `Cargo`, `Gradle`, `NuGet` yang default tidak tercentang) tanpa pernah menyentuh `Cookies`, `Login Data`, `Local Storage`, `Sessions`, atau folder profil `%APPDATA%\Mozilla\Firefox`.
 - **Pencari File Duplikat 3 Tahap (`BLAKE3`):** Mengelompokkan file identik lewat ukuran fisik, partial hash 8 KB (awal + tengah + akhir), lalu full hash 128 KB. Sistem selalu menjaga minimal satu salinan asli (`keptItemId`) dan menolak penghapusan 100% anggota grup di backend maupun UI.
-- **Pemeriksa File Besar, Downloads, & Aplikasi Aktif:** Mendeteksi mentahan installer di `Downloads` serta mengindeks aplikasi Win32 (Registry) dan MSIX aktif sehingga folder program aktif di `Program Files` terkunci otomatis.
-- **Aman terhadap NTFS Junction & OneDrive Cloud:** Penjelajah file tidak mengikuti *reparse point / junction* dan tidak pernah membuka atau mengunduh paksa file *cloud-only* OneDrive.
+- **Peta Folder & Visual Treemap:** Menelusuri folder terbesar secara berjenjang lengkap dengan *squarified treemap* 10 warna matte mineral teruji kontras, ringkasan artefak proyek dev (`node_modules`, `target`, `.venv`, `.git`), serta pelestarian ukuran cache bersih pada *Scan Mendalam* drive `C:\`.
+- **Pemeriksa File Besar, Downloads, & Aplikasi Aktif:** Mendeteksi mentahan installer di `Downloads` serta mengindeks aplikasi Win32 (Registry) dan MSIX aktif sehingga folder program aktif di `Program Files` dan `%LocalAppData%\Programs` terkunci otomatis.
+- **Daftar Pengecualian & Riwayat Ringkas:** Memungkinkan pengguna mengecualikan folder atau file pribadi langsung dari scan maupun pembersihan (`excludedPaths`), serta menyimpan riwayat sesi ringkas per kategori (maksimal 100 sesi) lengkap dengan tombol *Hapus Semua Riwayat*.
+- **Aman terhadap NTFS Junction, OneDrive Cloud, & HDD Mekanis:** Penjelajah file (`FindFirstFileExW`) tidak mengikuti *reparse point / junction*, tidak membuka file *cloud-only* OneDrive, dan otomatis menurunkan jumlah worker ke 1 thread bila mendeteksi HDD mekanis agar head disk tidak terbebani.
 - **Penghapusan Aman ke Recycle Bin & UAC Sesuai Kebutuhan:** Pembersihan standar memakai COM `IFileOperation` agar file masuk ke Recycle Bin Windows. Hapus permanen dan elevasi UAC hanya berjalan saat diminta secara eksplisit.
-- **100% Offline & Dua Tema Teruji WCAG AA:** Tidak ada telemetri, tidak ada pemanggilan jaringan eksternal, serta mendukung tema **Focused Dark Liquid Glass** dan **Clean Airy Light**.
+- **100% Offline & Dua Tema Teruji WCAG AA:** Tidak ada telemetri, tidak ada pemanggilan jaringan eksternal, serta mendukung tema **Focused Dark Matte Mineral** dan **Clean Airy Light** melalui halaman Pengaturan.
+
+## Mengunduh & Memasang (v1.0.0)
+
+Unduh installer resmi dari halaman [GitHub Releases](https://github.com/Yehemia/legaeuy/releases):
+
+- **`.exe` (NSIS, disarankan untuk mahasiswa):** Pemasangan cepat per pengguna (`currentUser`) tanpa wajib hak Administrator/UAC.
+- **`.msi` (Windows Installer):** Pilihan standar untuk pemasangan terkelola.
+
+> **Catatan Windows SmartScreen:** Build publik `v1.0.0` belum menggunakan sertifikat *code signing* berbayar, sehingga Windows SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* saat installer pertama kali dibuka. Pastikan file diunduh langsung dari repositori resmi ini, lalu klik **More info** dan **Run anyway** bila sudah yakin.
+
+Untuk memeriksa integritas file unduhan di PowerShell:
+
+```powershell
+Get-FileHash .\LegaEuy_1.0.0_x64-setup.exe -Algorithm SHA256
+```
 
 ## Prasyarat Pengembangan
 
@@ -74,7 +91,7 @@ Hasil kompilasi dan installer tersimpan di:
 
 | Dokumen | Isi & Kegunaan |
 |---|---|
-| [DESIGN.md](DESIGN.md) | Sistem desain visual *Focused Dark Liquid Glass* & *Clean Airy Light*, palet warna teruji kontras WCAG AA, tipografi, dan tata letak 3 kolom. |
+| [DESIGN.md](DESIGN.md) | Sistem desain visual *Matte Mineral* & *Clean Airy Light*, palet warna teruji kontras WCAG AA, tipografi, dan tata letak responsif. |
 | [docs/PRD.md](docs/PRD.md) | *Product Requirements Document*: kebutuhan fungsional (`FR-01` s/d `FR-18`), alur pengguna, dan 4 *UI states*. |
 | [docs/TDD.md](docs/TDD.md) | *Technical Design Document*: arsitektur Tauri v2, kontrak IPC (`camelCase`), pipa duplikat 3 tahap, dan eksekutor pembersihan. |
 | [docs/SAFETY-RULES.md](docs/SAFETY-RULES.md) | Matriks prioritas klasifikasi keamanan 7 tingkat (`SR-*`), *allowlist* cache browser, dan standar bahasa penjelasan. |

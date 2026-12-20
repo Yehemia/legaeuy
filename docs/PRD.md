@@ -1,10 +1,10 @@
 # Product Requirements Document (PRD): LegaEuy
 
-Versi Dokumen: 1.1
+Versi Dokumen: 1.2
 Tanggal: 2026-12-20
 Nama Produk: **LegaEuy**
 Platform Target: Windows 10 (WebView2) & Windows 11 (x64)
-Status: Disetujui sebagai Acuan Pengembangan v1.1
+Status: Disetujui sebagai Acuan Rilis v1.0.0
 
 ## 1. Gambaran Umum Produk
 
@@ -100,7 +100,8 @@ Alat pembersih konvensional umumnya hanya menyajikan daftar path teknis atau lan
 | FR-16 | Eksekusi Hapus Permanen | Menghapus item terpilih langsung dari sistem file setelah konfirmasi eksplisit. | Menampilkan peringatan tidak dapat dikembalikan beserta rincian ukuran per kategori sebelum dijalankan. |
 | FR-17 | Elevasi UAC Sesuai Kebutuhan | Meminta izin UAC Windows hanya ketika antrean hapus mengandung folder sisa di area terproteksi seperti `Program Files`. | Jika pengguna menolak UAC, item pengguna standar tetap diproses dan item terproteksi dilaporkan batal tanpa membuat aplikasi crash. |
 | FR-18 | Riwayat & Pengaturan Lokal | Mencatat riwayat sesi pembersihan dan menyimpan preferensi tema serta batas ukuran file besar secara lokal. | Data tersimpan di `%LocalAppData%\LegaEuy` dan tetap ada saat aplikasi dibuka kembali. |
-| FR-19 | Peta Folder & Treemap | Menyediakan tab **Peta Folder** berjenjang dengan **Peta Visual Folder** (*squarified treemap* top-12 + ubin `Lainnya`), daftar anak folder terurut ukuran, drill-down (`Enter` / klik ganda), naik induk (`Backspace` / breadcrumb), serta penghapusan folder aman dengan pembaruan ukuran induk instan. | Folder yang memuat file sistem/aplikasi aktif otomatis terkunci (`SR-TREE-CONTAINS-LOCKED`); folder proyek dev (`node_modules`, `target`, `.venv`, `.git`) terhitung akurat tanpa membanjiri tab *File Duplikat*; pada `DeepDrive` tampil ubin sintetis `Area Sistem Windows & Terproteksi`. |
+| FR-19 | Peta Folder & Treemap | Menyediakan tab **Peta Folder** berjenjang dengan **Peta Visual Folder** (*squarified treemap* top-12 + ubin `Lainnya`), daftar anak folder terurut ukuran (paginasi tampilan 15 baris + muat lebih banyak), drill-down (`Enter` / klik ganda), naik induk (`Backspace` / breadcrumb), serta penghapusan folder aman dengan pembaruan ukuran induk instan. | Folder yang memuat file sistem/aplikasi aktif otomatis terkunci (`SR-TREE-CONTAINS-LOCKED`); folder proyek dev (`node_modules`, `target`, `.venv`, `.git`) terhitung akurat tanpa membanjiri tab *File Duplikat*; pada `DeepDrive` cache bersih (`Temp`, `CrashDumps`, shader, dev) tetap tampil sebagai node nyata dan tidak terlipat ke ubin sintetis `Area Sistem Windows & Terproteksi`. |
+| FR-20 | Daftar Pengecualian & Riwayat Ringkas | Memungkinkan pengguna mengecualikan folder/file pribadi dari pemindaian maupun pembersihan (`excludedPaths`), menampilkan rincian ringkas per kategori pada riwayat pembersihan (`HistoryCategoryBreakdown`), serta menyediakan aksi *Hapus Semua Riwayat* dengan konfirmasi dua langkah. | Path yang dikecualikan langsung dilewati saat scan dan ditolak Gate 2 (`ExcludedByUser`); riwayat tetap ringkas tanpa menyimpan daftar path penuh. |
 
 ## 7. Spesifikasi Status Antarmuka (UI States)
 
@@ -123,11 +124,11 @@ Seluruh layar data wajib menyediakan empat kondisi tampilan berikut dengan pesan
 - **Aksesibilitas & Kontras:** Seluruh teks memenuhi rasio kontras minimal WCAG AA (4.5:1 untuk teks biasa, 3:1 untuk teks besar dan batas kontrol interaktif) baik pada tema gelap utama maupun tema terang. Semua tombol, tab, daftar file, dan modal dapat dioperasikan sepenuhnya menggunakan papan ketik.
 - **Privasi Data:** LegaEuy bekerja 100% luring (*offline*) di perangkat pengguna. Tidak ada pengiriman nama file, telemetri tersembunyi, atau riwayat penyimpanan ke server luar.
 
-## 9. Kriteria Kesiapan Rilis v1.1
+## 9. Kriteria Kesiapan Rilis v1.0.0
 
-Rilis v1.1 dinyatakan siap apabila seluruh poin berikut terbukti melalui pengujian langsung:
-1. Seluruh kebutuhan `FR-01` hingga `FR-19` berjalan sesuai kriteria penerimaannya pada Windows 10/11.
+Rilis v1.0.0 dinyatakan siap apabila seluruh poin berikut terbukti melalui pengujian langsung:
+1. Seluruh kebutuhan `FR-01` hingga `FR-20` berjalan sesuai kriteria penerimaannya pada Windows 10/11.
 2. Pengujian terhadap profil browser nyata membuktikan sesi login dan *cookie* tetap utuh setelah pembersihan *File Sampah*.
 3. Pengujian pada grup duplikat membuktikan salinan asli tidak pernah ikut terhapus.
 4. Pengujian pada folder aplikasi aktif di `Program Files` membuktikan item terkunci rapat dan tidak dapat dicentang.
-5. Aplikasi lolos pemeriksaan penuh *Delivery Gate* dan audit `antislop` tanpa satu pun pelanggaran aktif.
+5. Installer Windows (`NSIS` dan `MSI`) berhasil dibangun dengan versi `1.0.0` dan dokumentasi pengguna memuat catatan SmartScreen serta verifikasi SHA-256.

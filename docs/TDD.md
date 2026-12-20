@@ -1,6 +1,6 @@
 # Technical Design Document (TDD): LegaEuy
 
-Versi Dokumen: 1.1
+Versi Dokumen: 1.2
 Tanggal: 2026-12-20
 Teknologi Utama: Tauri v2, Rust (Edition 2021+), TypeScript 5+, React 18+, Vite
 Target OS: Windows 10 (1809+ dengan WebView2) & Windows 11 (x64)
@@ -339,16 +339,18 @@ Agar navigasi Peta Folder tetap ringan pada ratusan ribu file dan aman saat peng
    `FolderTreeStore` menyimpan seluruh node di satu `Vec<FolderNode>` disertai indeks lookup `id_to_index` dan `path_to_index`. Penghitungan total ukuran, jumlah item, dan propagasi kunci (`contains_locked_descendant` dengan kode `SR-TREE-CONTAINS-LOCKED`) dilakukan secara iteratif (*post-order* melalui `iterative_preorder().rev()`) tanpa rekursi.
 2. **Ringkasan Artefak Proyek Dev (`walker.rs`):**
    Direktori yang masuk `default_dev_artifact_dir_names()` (`node_modules`, `.venv`, `target`, `.git`, `.cargo`, `.rustup`, `.gradle`, `.nuget`, `__pycache__`) tidak dipecah menjadi ribuan file di daftar duplikat atau daftar datar. Penjelajah menghitung total ukuran fisiknya lewat `directory_physical_size` dan memancarkan satu `WalkEntry` bertanda `is_dev_artifact = true`, yang kemudian diklasifikasikan di Peta Folder sebagai `SR-DEV-GIT` (`.git`) atau `SR-DEV-ARTIFACT` (`CheckFirst`).
-3. **Ubin Sintetis & Pembaruan In-Place:**
-   Pada mode `DeepDrive`, selisih antara kapasitas terpakai drive (`drive_used_bytes`) dan total byte yang terpindai (`scanned_bytes`) ditambahkan sebagai satu ubin sintetis terkunci `"Area Sistem Windows & Terproteksi"` (`is_synthetic_summary = true`, `SR-SYS-WIN`). Saat item dihapus lewat `execute_cleanup`, `prune_deleted_paths` melepaskan node terhapus dan mengurangi `size_bytes` serta `item_count` pada seluruh leluhurnya secara *in-place* tanpa scan ulang.
-4. **Pagination & Konteks Ter-cache:**
+3. **Ubin Sintetis, Summary Cache `DeepDrive`, & Pembaruan In-Place:**
+   Pada mode `DeepDrive`, ukuran root cache bersih (`Temp`, `CrashDumps`, shader cache, dev cache) yang sudah dihitung pada Fase 1 diteruskan kembali sebagai `ShallowDirSummary` melalui `build_junk_shallow_summaries` agar tetap tampil sebagai node nyata di `Peta Folder`. Selisih sisa antara `drive_used_bytes` dan `scanned_bytes` ditambahkan sebagai satu ubin sintetis terkunci `"Area Sistem Windows & Terproteksi"` (`is_synthetic_summary = true`, `SR-SYS-WIN`). Saat item dihapus lewat `execute_cleanup`, `prune_deleted_paths` melepaskan node terhapus dan mengurangi `size_bytes` serta `item_count` pada seluruh leluhurnya secara *in-place* tanpa scan ulang.
+4. **Deteksi Media Adaptif (`DriveMediaMap`):**
+   Pada awal setiap sesi scan, `DriveMediaMap::from_system()` memetakan drive ke `StorageMediaKind` (`Hdd`, `Ssd`, `Unknown`) menggunakan `sysinfo::DiskKind` (di Windows memanfaatkan `StorageDeviceSeekPenaltyProperty`). Drive `Hdd` diturunkan ke `1` worker thread agar head baca tidak *thrashing*, sedangkan `Ssd`/`Unknown` memakai `(available - 1).clamp(1, 8)`.
+5. **Pagination & Konteks Ter-cache:**
    `CachedScanSession` menyimpan `ClassificationEnv`, `AppIndex`, dan `active_process_paths` hasil scan aktif agar `get_folder_children` mengembalikan anak langsung terpaginasi (default 200 item, urut ukuran terbesar) dengan cepat tanpa membaca ulang Windows Registry di setiap klik.
 
 ## 6. Penyimpanan Lokal Atomik (`local_store.rs`)
 
 LegaEuy menyimpan dua file JSON kecil di `%LocalAppData%\LegaEuy\`:
-1. `settings.json`: menyimpan tema pilihan (`"darkLiquidGlass"` | `"cleanAiryLight"`), batas ukuran minimum *File Besar* (default `104_857_600` byte / 100 MB), dan batas ukuran minimum *Duplikat* (default `65_536` byte / 64 KB).
-2. `history.json`: menyimpan maksimal 100 entri riwayat pembersihan terakhir (waktu, mode hapus, jumlah item berhasil, ukuran ruang yang dilegakan, dan jumlah item yang dilewati).
+1. `settings.json`: menyimpan tema pilihan (`"darkLiquidGlass"` | `"cleanAiryLight"`), batas ukuran minimum *File Besar* (default `104_857_600` byte / 100 MB), batas ukuran minimum *Duplikat* (default `65_536` byte / 64 KB), serta daftar `excludedPaths` yang dikelola pengguna (dinormalisasi dan menolak bare drive root seperti `C:\`).
+2. `history.json`: menyimpan maksimal 100 entri riwayat pembersihan terakhir (waktu, mode hapus, jumlah item berhasil, ukuran ruang yang dilegakan, jumlah item yang dilewati, serta `categoryBreakdown` ringkas per kategori tanpa daftar path penuh). Pengguna juga dapat mengosongkan seluruh riwayat melalui command `clear_cleanup_history`.
 
 Setiap penulisan ke disk menggunakan pola tulis ke `.tmp` di direktori yang sama diikuti `std::fs::rename` agar file konfigurasi tidak pernah rusak (*corrupt*) apabila laptop mati mendadak.
 

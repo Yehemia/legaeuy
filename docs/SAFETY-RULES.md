@@ -1,6 +1,6 @@
 # Spesifikasi Matriks Klasifikasi & Keamanan File: LegaEuy
 
-Versi Dokumen: 1.1
+Versi Dokumen: 1.2
 Tanggal: 2026-12-20
 Status: Spesifikasi Acuan Mesin Klasifikasi (`src-tauri/src/classifier/` & `src-tauri/src/scanner/folder_tree.rs`)
 
@@ -92,6 +92,8 @@ Di dalam area `AppData`, profil pengguna, dan sistem, status `SafeToDelete` pada
 | `SR-DUP-EXTRA` | Salinan ekstra pada grup duplikat identik yang berada di penyimpanan lokal non-cloud. | `SafeToDelete` (tidak tercentang otomatis seusai scan sesuai keputusan Opsi A, siap dipilih pengguna). |
 | `SR-DEV-GIT` | Folder `.git` yang diringkas sebagai satu entri artefak pengembangan di **Peta Folder** (`FolderTreeStore`). | `CheckFirst` (menyimpan seluruh riwayat commit dan cabang repositori Git; tidak dipecah ke daftar duplikat). |
 | `SR-DEV-ARTIFACT` | Folder artefak pengembangan (`node_modules`, `.venv`, `target`, `.cargo`, `.rustup`, `.gradle`, `.nuget`, `__pycache__`) di **Peta Folder**. | `CheckFirst` (ukuran fisik dan jumlah berkas diringkas akurat dalam ukuran folder induk tanpa membanjiri tab *File Duplikat*). |
+
+Daftar pengecualian pengguna (`excludedPaths`) diterapkan sebelum evaluasi aturan di atas pada tahap pemindaian (path langsung dilewati) dan ditegakkan ulang pada Gate 2 di `cleaner/mod.rs` (`SkipReasonCode::ExcludedByUser`), termasuk menolak penghapusan folder induk yang memuat path pengecualian pengguna.
 
 ## 8. Standar Bahasa Penjelasan di Panel Keamanan
 
