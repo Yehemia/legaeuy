@@ -53,7 +53,7 @@ export default function App({ storeProps, onPickDirectory }: AppProps) {
 
   return (
     <AppStoreProvider {...storeProps}>
-      <AppShell onOpenTargetPicker={() => setIsTargetDialogOpen(true)}>
+      <AppShell>
         <ActiveWorkspaceView
           onOpenTargetPicker={() => setIsTargetDialogOpen(true)}
         />

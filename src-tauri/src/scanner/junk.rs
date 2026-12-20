@@ -12,7 +12,7 @@ use crate::classifier::{classify_item, ClassifyInput};
 use crate::models::{FindingCategory, SafetyLevel, ScanItem};
 use crate::scanner::walker::{
     directory_physical_size, is_reparse_or_cloud_placeholder, is_reparse_point,
-    normalize_path_key, physical_file_size_from_meta,
+    normalize_path_key, physical_file_size_from_meta, NormalizedRoots,
 };
 
 /// Minimum age (1 hour) before `%TEMP%` entries are considered safe junk (`SR-JNK-TEMP`),
@@ -59,11 +59,28 @@ pub fn scan_junk<F>(
     app_index: &AppIndex,
     options: JunkScanOptions,
     cancel_token: &AtomicBool,
+    on_progress: F,
+) -> Vec<ScanItem>
+where
+    F: FnMut(&Path, u64, u64),
+{
+    scan_junk_with_exclusions(env, app_index, options, &[], cancel_token, on_progress)
+}
+
+/// Scans strictly allowlisted junk & pure cache locations (`SR-JNK-*`) while skipping
+/// any folder or file matching `user_excluded_roots`.
+pub fn scan_junk_with_exclusions<F>(
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    options: JunkScanOptions,
+    user_excluded_roots: &[PathBuf],
+    cancel_token: &AtomicBool,
     mut on_progress: F,
 ) -> Vec<ScanItem>
 where
     F: FnMut(&Path, u64, u64),
 {
+    let user_excluded = NormalizedRoots::from_paths(user_excluded_roots);
     let mut items = Vec::new();
     let mut seen_paths = HashSet::new();
     let mut scanned_files = 0u64;
@@ -78,6 +95,9 @@ where
     for cache_dir in parent_cache_dirs {
         if cancel_token.load(Ordering::Acquire) {
             break;
+        }
+        if user_excluded.contains_path(&cache_dir) {
+            continue;
         }
         if !seen_paths.insert(normalize_path_key(&cache_dir)) {
             continue;
@@ -115,6 +135,7 @@ where
         Some((options.temp_min_age_secs, options.now_unix_sec)),
         env,
         app_index,
+        &user_excluded,
         cancel_token,
         &mut seen_paths,
         &mut scanned_files,
@@ -130,6 +151,7 @@ where
         None,
         env,
         app_index,
+        &user_excluded,
         cancel_token,
         &mut seen_paths,
         &mut scanned_files,
@@ -151,6 +173,7 @@ where
             None,
             env,
             app_index,
+            &user_excluded,
             cancel_token,
             &mut seen_paths,
             &mut scanned_files,
@@ -174,6 +197,7 @@ where
             None,
             env,
             app_index,
+            &user_excluded,
             cancel_token,
             &mut seen_paths,
             &mut scanned_files,
@@ -193,6 +217,7 @@ fn scan_direct_children_in_root<F>(
     min_age: Option<(u64, u64)>,
     env: &ClassificationEnv,
     app_index: &AppIndex,
+    user_excluded: &NormalizedRoots,
     cancel_token: &AtomicBool,
     seen_paths: &mut HashSet<String>,
     scanned_files: &mut u64,
@@ -202,7 +227,11 @@ fn scan_direct_children_in_root<F>(
 ) where
     F: FnMut(&Path, u64, u64),
 {
-    if cancel_token.load(Ordering::Acquire) || !root.is_dir() || is_reparse_point(root) {
+    if cancel_token.load(Ordering::Acquire)
+        || !root.is_dir()
+        || is_reparse_point(root)
+        || user_excluded.contains_path(root)
+    {
         return;
     }
     let Ok(read_dir) = fs::read_dir(root) else {
@@ -214,6 +243,9 @@ fn scan_direct_children_in_root<F>(
             break;
         }
         let path = entry.path();
+        if user_excluded.contains_path(&path) {
+            continue;
+        }
         if !seen_paths.insert(normalize_path_key(&path)) {
             continue;
         }

@@ -953,4 +953,74 @@ describe("appStore reducer and safety invariants", () => {
     // Safe reclaimable = survivingJunk (5M) + survivingLarge (40M) + dup3Extra (8M) = 53M.
     expect(cleaned.scanResult?.totalSafeReclaimableBytes).toBe(53_000_000);
   });
+
+  it("prunes excluded paths and descendants across tabs without touching sibling prefixes", () => {
+    const skripsiFile = makeItem({
+      id: "large-skripsi",
+      path: "C:\\Users\\Demo\\Skripsi\\draft.docx",
+      displayName: "draft.docx",
+      parentDir: "C:\\Users\\Demo\\Skripsi",
+      isDirectory: false,
+      sizeBytes: 15_000_000,
+      category: "largeAndApps",
+      safetyLevel: "checkFirst",
+    });
+    const siblingFile = makeItem({
+      id: "large-sibling",
+      path: "C:\\Users\\Demo\\SkripsiFinal\\final.docx",
+      displayName: "final.docx",
+      parentDir: "C:\\Users\\Demo\\SkripsiFinal",
+      isDirectory: false,
+      sizeBytes: 25_000_000,
+      category: "largeAndApps",
+      safetyLevel: "checkFirst",
+    });
+    const junkInSkripsi = makeItem({
+      id: "junk-skripsi",
+      path: "C:\\Users\\Demo\\Skripsi\\cache.tmp",
+      displayName: "cache.tmp",
+      parentDir: "C:\\Users\\Demo\\Skripsi",
+      isDirectory: false,
+      sizeBytes: 2_000_000,
+      category: "junk",
+      safetyLevel: "safeToDelete",
+    });
+
+    const scanResult: ScanResultPayload = {
+      scanId: "scan-excl-ui",
+      mode: "customFolder",
+      durationMs: 12,
+      junkItems: [junkInSkripsi],
+      duplicateGroups: [],
+      largeAndAppItems: [skripsiFile, siblingFile],
+      totalSafeReclaimableBytes: 2_000_000,
+    };
+
+    let state = appReducer(INITIAL_APP_STATE, {
+      type: "SCAN_COMPLETED",
+      payload: scanResult,
+    });
+    state = appReducer(state, {
+      type: "TOGGLE_SELECT",
+      itemId: "junk-skripsi",
+    });
+    state = appReducer(state, {
+      type: "FOCUS_ITEM",
+      itemId: "large-skripsi",
+    });
+
+    const after = appReducer(state, {
+      type: "EXCLUDE_PATH_FROM_ACTIVE_SCAN",
+      path: "C:\\Users\\Demo\\Skripsi",
+    });
+
+    expect(after.scanResult?.junkItems).toHaveLength(0);
+    expect(after.scanResult?.largeAndAppItems.map((i) => i.id)).toEqual([
+      "large-sibling",
+    ]);
+    expect(after.selectedIds).toEqual([]);
+    expect(after.focusedItemId).toBeNull();
+    expect(after.folderMapRevision).toBe(1);
+    expect(after.scanResult?.totalSafeReclaimableBytes).toBe(0);
+  });
 });

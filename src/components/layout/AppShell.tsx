@@ -8,10 +8,9 @@ import { TopSearchHeader } from "./TopSearchHeader";
 
 export interface AppShellProps {
   children: React.ReactNode;
-  onOpenTargetPicker?: () => void;
 }
 
-export function AppShell({ children, onOpenTargetPicker }: AppShellProps) {
+export function AppShell({ children }: AppShellProps) {
   const { state, selectionSummary, setInspectorOpen, openCleanupConfirm } =
     useAppStore();
 
@@ -25,7 +24,7 @@ export function AppShell({ children, onOpenTargetPicker }: AppShellProps) {
       <IconRail />
 
       <div className="workspace-column">
-        <TopSearchHeader onOpenTargetPicker={onOpenTargetPicker} />
+        <TopSearchHeader />
         <main
           className={`workspace-main${isLedgerView ? " workspace-main--ledger" : ""}`}
         >

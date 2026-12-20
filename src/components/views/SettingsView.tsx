@@ -3,7 +3,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAppStore } from "../../state/appStore";
 
 export function SettingsView() {
-  const { state, updateTheme, saveSettings } = useAppStore();
+  const {
+    state,
+    updateTheme,
+    saveSettings,
+    addExcludedPath,
+    removeExcludedPath,
+  } = useAppStore();
 
   const [minLargeMb, setMinLargeMb] = useState(() =>
     Math.max(10, Math.round(state.settings.minLargeFileBytes / (1024 * 1024))),
@@ -13,6 +19,8 @@ export function SettingsView() {
   );
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [excludeNotice, setExcludeNotice] = useState<string | null>(null);
+  const [excludeError, setExcludeError] = useState<string | null>(null);
 
   useEffect(() => {
     setMinLargeMb(
@@ -49,6 +57,63 @@ export function SettingsView() {
       );
     }
   };
+
+  const handlePickExcluded = async (directory: boolean) => {
+    setExcludeNotice(null);
+    setExcludeError(null);
+    const isTauri =
+      typeof window !== "undefined" &&
+      Boolean(
+        (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__,
+      );
+    if (!isTauri) {
+      setExcludeError(
+        "Dialog pemilih folder atau file hanya tersedia saat LegaEuy berjalan di aplikasi desktop Windows.",
+      );
+      return;
+    }
+
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const picked = await open({
+        directory,
+        multiple: false,
+        title: directory
+          ? "Pilih folder untuk dikecualikan dari scan"
+          : "Pilih file untuk dikecualikan dari scan",
+      });
+      if (typeof picked !== "string" || !picked.trim()) {
+        return;
+      }
+      await addExcludedPath(picked);
+      setExcludeNotice(
+        "Jalur berhasil ditambahkan ke Daftar Pengecualian dan berlaku penuh pada scan berikutnya.",
+      );
+    } catch (error) {
+      setExcludeError(
+        error instanceof Error
+          ? error.message
+          : "Gagal menambahkan jalur ke Daftar Pengecualian.",
+      );
+    }
+  };
+
+  const handleRemoveExcluded = async (path: string) => {
+    setExcludeNotice(null);
+    setExcludeError(null);
+    try {
+      await removeExcludedPath(path);
+      setExcludeNotice("Jalur dihapus dari Daftar Pengecualian.");
+    } catch (error) {
+      setExcludeError(
+        error instanceof Error
+          ? error.message
+          : "Gagal menghapus jalur dari Daftar Pengecualian.",
+      );
+    }
+  };
+
+  const excludedPaths = state.settings.excludedPaths ?? [];
 
   return (
     <div className="workspace-stack">
@@ -190,6 +255,76 @@ export function SettingsView() {
           </div>
         ) : null}
       </form>
+
+      <section
+        className="surface-card settings-group"
+        aria-label="Daftar Pengecualian"
+      >
+        <div className="settings-exclude-header">
+          <div>
+            <h2 className="section-heading">Daftar Pengecualian</h2>
+            <p className="view-toolbar__sub">
+              Folder atau file di daftar ini dilewati sejak pemindaian dan tidak
+              akan dihapus oleh LegaEuy. Perubahan berlaku penuh pada pemindaian
+              berikutnya.
+            </p>
+          </div>
+          <div className="action-row">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void handlePickExcluded(true)}
+            >
+              Tambah Folder
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void handlePickExcluded(false)}
+            >
+              Tambah File
+            </button>
+          </div>
+        </div>
+
+        {excludedPaths.length === 0 ? (
+          <p className="settings-exclude-empty">
+            Belum ada folder atau file yang dikecualikan. Kamu juga bisa memakai
+            tombol &quot;Kecualikan dari Scan&quot; di Panel Keamanan saat
+            menyorot item.
+          </p>
+        ) : (
+          <ul className="settings-exclude-list">
+            {excludedPaths.map((excludedPath) => (
+              <li key={excludedPath} className="settings-exclude-row">
+                <span className="mono-path settings-exclude-row__path">
+                  {excludedPath}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  aria-label={`Hapus pengecualian ${excludedPath}`}
+                  onClick={() => void handleRemoveExcluded(excludedPath)}
+                >
+                  Hapus
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {excludeNotice ? (
+          <p className="settings-feedback" role="status">
+            {excludeNotice}
+          </p>
+        ) : null}
+
+        {excludeError ? (
+          <div className="safety-panel__notice" role="alert">
+            {excludeError}
+          </div>
+        ) : null}
+      </section>
     </div>
   );
 }

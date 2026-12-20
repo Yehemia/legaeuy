@@ -61,6 +61,10 @@ export const legaeuyIpc = {
     return invoke<CleanupHistoryEntry[]>("get_cleanup_history");
   },
 
+  clearCleanupHistory(): Promise<void> {
+    return invoke<void>("clear_cleanup_history");
+  },
+
   getSettings(): Promise<UserSettings> {
     return invoke<UserSettings>("get_settings");
   },

@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
@@ -9,7 +10,7 @@ use uuid::Uuid;
 use crate::classifier::app_registry::AppIndex;
 use crate::classifier::rules::ClassificationEnv;
 use crate::cleaner::{
-    collect_running_process_names, execute_guarded_cleanup, WindowsDeleteBackend,
+    collect_running_process_names, execute_guarded_cleanup_with_exclusions, WindowsDeleteBackend,
 };
 use crate::models::{
     CleanupHistoryEntry, DeleteBatchResult, DeleteRequest, DriveInfo, FolderChildrenPayload,
@@ -19,7 +20,9 @@ use crate::models::{
 use crate::scanner::folder_tree::DEFAULT_FOLDER_CHILDREN_LIMIT;
 use crate::scanner::junk::JunkScanOptions;
 use crate::scanner::walker::normalize_path_key;
-use crate::scanner::{collect_active_process_paths, execute_scan_with_tree, ScanSessionCache};
+use crate::scanner::{
+    collect_active_process_paths, execute_scan_with_tree_and_exclusions, ScanSessionCache,
+};
 use crate::storage::local_store::LocalStore;
 
 pub const EVENT_SCAN_PROGRESS: &str = "scan://progress";
@@ -88,6 +91,15 @@ pub fn start_scan(
 
     let scan_cache = Arc::clone(&state.scan_cache);
     let scan_id_bg = scan_id.clone();
+    let user_excluded_roots: Vec<PathBuf> = state
+        .store
+        .load_settings()
+        .ok()
+        .and_then(|s| sanitize_excluded_paths(&s.excluded_paths).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
 
     std::thread::spawn(move || {
         use std::sync::atomic::Ordering;
@@ -129,7 +141,7 @@ pub fn start_scan(
             None
         };
 
-        let result = execute_scan_with_tree(
+        let result = execute_scan_with_tree_and_exclusions(
             &scan_id_bg,
             &request,
             &env,
@@ -137,6 +149,7 @@ pub fn start_scan(
             &active_processes,
             JunkScanOptions::default(),
             drive_used_bytes,
+            &user_excluded_roots,
             &cancel_token,
             |progress| {
                 if !cancel_token.load(Ordering::Acquire) {
@@ -294,18 +307,28 @@ pub async fn execute_cleanup(
     let store = state.store.clone();
     let app_clone = app.clone();
 
+    let store_for_cleanup = store.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let env = ClassificationEnv::from_system();
         let app_index = AppIndex::load_from_windows();
         let running = collect_running_process_names();
+        let user_excluded_roots: Vec<PathBuf> = store_for_cleanup
+            .load_settings()
+            .ok()
+            .and_then(|s| sanitize_excluded_paths(&s.excluded_paths).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
         let backend = WindowsDeleteBackend;
 
-        execute_guarded_cleanup(
+        execute_guarded_cleanup_with_exclusions(
             &request,
             &session,
             &env,
             &app_index,
             &running,
+            &user_excluded_roots,
             &backend,
             |progress| {
                 let _ = app_clone.emit(EVENT_CLEANUP_PROGRESS, progress);
@@ -330,6 +353,7 @@ pub async fn execute_cleanup(
             succeeded_count: outcome.batch_result.succeeded_count,
             reclaimed_bytes: outcome.batch_result.reclaimed_bytes,
             skipped_count: outcome.batch_result.skipped_items.len(),
+            category_breakdown: outcome.batch_result.category_breakdown.clone(),
         };
         let _ = store.append_history(history_entry);
     }
@@ -496,12 +520,52 @@ pub fn open_windows_uninstall(app_name: Option<String>) -> Result<(), String> {
     }
 }
 
+/// Normalizes and deduplicates user-supplied exclusion paths, rejecting bare drive roots
+/// so a user cannot accidentally disable scanning an entire drive.
+pub fn sanitize_excluded_paths(raw: &[String]) -> Result<Vec<String>, String> {
+    let mut cleaned = Vec::new();
+    let mut seen_keys = HashSet::new();
+
+    for entry in raw {
+        let normalized = normalize_windows_explorer_path(entry);
+        if normalized.is_empty() {
+            continue;
+        }
+
+        let bytes = normalized.as_bytes();
+        let is_bare_drive = (bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+            || (bytes.len() == 3
+                && bytes[0].is_ascii_alphabetic()
+                && bytes[1] == b':'
+                && bytes[2] == b'\\');
+        if is_bare_drive {
+            return Err(format!(
+                "Root drive '{}' tidak dapat dikecualikan. Pilih folder atau berkas spesifik di dalamnya.",
+                normalized
+            ));
+        }
+
+        let key = normalize_path_key(Path::new(&normalized));
+        if seen_keys.insert(key) {
+            cleaned.push(normalized);
+        }
+    }
+
+    Ok(cleaned)
+}
+
 /// 7. Returns up to 100 recent cleanup history entries.
 #[tauri::command]
 pub fn get_cleanup_history(
     state: State<'_, AppState>,
 ) -> Result<Vec<CleanupHistoryEntry>, String> {
     state.store.load_history().map_err(|err| err.to_string())
+}
+
+/// 7b. Clears all saved cleanup history entries from `%LocalAppData%\LegaEuy\history.json`.
+#[tauri::command]
+pub fn clear_cleanup_history(state: State<'_, AppState>) -> Result<(), String> {
+    state.store.clear_history().map_err(|err| err.to_string())
 }
 
 /// 8. Reads user settings from `%LocalAppData%\LegaEuy\settings.json`.
@@ -513,10 +577,11 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<UserSettings, String> 
 /// 9. Saves updated user settings atomically and syncs native window theme.
 #[tauri::command]
 pub fn update_settings(
-    settings: UserSettings,
+    mut settings: UserSettings,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<UserSettings, String> {
+    settings.excluded_paths = sanitize_excluded_paths(&settings.excluded_paths)?;
     state
         .store
         .save_settings(&settings)
@@ -557,5 +622,28 @@ mod tests {
     fn open_in_explorer_rejects_empty_and_missing_paths() {
         assert!(open_in_explorer("   ".to_string()).is_err());
         assert!(open_in_explorer(r"C:\__legaeuy_nonexistent_path_12345__".to_string()).is_err());
+    }
+
+    #[test]
+    fn sanitize_excluded_paths_normalizes_dedups_and_rejects_drive_roots() {
+        let raw = vec![
+            "   ".to_string(),
+            r"  \\?\C:\Users\Demo\Skripsi\  ".to_string(),
+            "c:/users/demo/skripsi".to_string(),
+            r"D:\Projects\Kampus/".to_string(),
+        ];
+        let cleaned = sanitize_excluded_paths(&raw).expect("valid excluded paths");
+        assert_eq!(
+            cleaned,
+            vec![
+                r"C:\Users\Demo\Skripsi".to_string(),
+                r"D:\Projects\Kampus".to_string(),
+            ]
+        );
+
+        assert!(sanitize_excluded_paths(&[r"C:\".to_string()]).is_err());
+        assert!(sanitize_excluded_paths(&["d:/".to_string()]).is_err());
+        assert!(sanitize_excluded_paths(&[r"\\?\C:\".to_string()]).is_err());
+        assert!(sanitize_excluded_paths(&["C:".to_string()]).is_err());
     }
 }

@@ -47,6 +47,7 @@ function createMockIpc(overrides?: Partial<LegaEuyIpcApi>): LegaEuyIpcApi {
     openInExplorer: vi.fn().mockResolvedValue(undefined),
     openWindowsUninstall: vi.fn().mockResolvedValue(undefined),
     getCleanupHistory: vi.fn().mockResolvedValue([]),
+    clearCleanupHistory: vi.fn().mockResolvedValue(undefined),
     getSettings: vi.fn().mockResolvedValue(DEFAULT_USER_SETTINGS),
     updateSettings: vi
       .fn()
@@ -115,7 +116,7 @@ const SAMPLE_SCAN_RESULT: ScanResultPayload = {
 };
 
 describe("AppShell, SafetyPanel, and theme toggle integration", () => {
-  it("switches theme cleanly between darkLiquidGlass and cleanAiryLight", async () => {
+  it("switches theme cleanly from SettingsView between darkLiquidGlass and cleanAiryLight", async () => {
     const ipc = createMockIpc();
     render(<App storeProps={{ ipc }} />);
 
@@ -123,8 +124,15 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       expect(document.documentElement.dataset.theme).toBe("darkLiquidGlass");
     });
 
+    // Header should not duplicate theme toggle or scan buttons
+    expect(
+      screen.queryByRole("button", { name: /Ganti ke tema/i }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
+
     const themeBtn = screen.getByRole("button", {
-      name: /Ganti ke tema Warm Paper Light/i,
+      name: /Warm Paper Light/i,
     });
     fireEvent.click(themeBtn);
 
@@ -465,6 +473,43 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "Demo" }));
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Masuk ke folder Videos/i })).toBeInTheDocument();
+    });
+  });
+
+  it("excludes focused item from SafetyPanel and saves it to settings", async () => {
+    const updateSettings = vi.fn().mockImplementation(async (s) => s);
+    const ipc = createMockIpc({ updateSettings });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-ui-1",
+            scanResult: SAMPLE_SCAN_RESULT,
+            focusedItemId: "junk-1",
+            selectedIds: ["junk-1"],
+          },
+        }}
+      />,
+    );
+
+    const excludeBtn = screen.getByRole("button", {
+      name: "Kecualikan dari Scan",
+    });
+    fireEvent.click(excludeBtn);
+
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          excludedPaths: [SAMPLE_SCAN_RESULT.junkItems[0].path],
+        }),
+      );
+      expect(
+        screen.getByText(/ditambahkan ke Daftar Pengecualian/i),
+      ).toBeInTheDocument();
     });
   });
 });

@@ -936,3 +936,159 @@ fn quick_appdata_tree_collection_skips_heavy_locked_walks_and_emits_progress() {
         "expected progress callback for AppData\\Roaming walk"
     );
 }
+
+#[test]
+fn scan_junk_with_exclusions_skips_excluded_cache_dir_and_temp_file() {
+    let temp = TempDir::new().expect("temp");
+    let env = mock_env(temp.path());
+    let apps = AppIndex::default();
+
+    let excluded_cache = env
+        .local_app_data
+        .join("Google")
+        .join("Chrome")
+        .join("User Data")
+        .join("Default")
+        .join("Cache")
+        .join("Cache_Data");
+    let kept_cache = env
+        .local_app_data
+        .join("Microsoft")
+        .join("Edge")
+        .join("User Data")
+        .join("Default")
+        .join("Cache")
+        .join("Cache_Data");
+    fs::create_dir_all(&excluded_cache).expect("chrome cache");
+    fs::create_dir_all(&kept_cache).expect("edge cache");
+    fs::write(excluded_cache.join("data_0"), vec![1u8; 4096]).expect("chrome file");
+    fs::write(kept_cache.join("data_0"), vec![2u8; 4096]).expect("edge file");
+
+    fs::create_dir_all(&env.temp_dir).expect("temp dir");
+    let excluded_temp = env.temp_dir.join("keep_me.tmp");
+    let kept_temp = env.temp_dir.join("clean_me.tmp");
+    fs::write(&excluded_temp, vec![3u8; 2048]).expect("excluded temp");
+    fs::write(&kept_temp, vec![4u8; 2048]).expect("kept temp");
+
+    let old_opts = JunkScanOptions {
+        temp_min_age_secs: 0,
+        now_unix_sec: u64::MAX / 2,
+    };
+    let cancel = AtomicBool::new(false);
+    let excluded = vec![excluded_cache.clone(), excluded_temp.clone()];
+    let items = super::junk::scan_junk_with_exclusions(
+        &env,
+        &apps,
+        old_opts,
+        &excluded,
+        &cancel,
+        |_, _, _| {},
+    );
+
+    assert!(items.iter().any(|i| i.path.contains("Edge")));
+    assert!(!items.iter().any(|i| i.path.contains("Chrome")));
+    assert!(items.iter().any(|i| i.display_name == "clean_me.tmp"));
+    assert!(!items.iter().any(|i| i.display_name == "keep_me.tmp"));
+}
+
+#[test]
+fn execute_scan_with_tree_and_exclusions_skips_folder_and_file_without_prefix_collision() {
+    let temp = TempDir::new().expect("temp");
+    let env = mock_env(temp.path());
+    let apps = AppIndex::default();
+
+    let root = temp.path().join("Data");
+    let skripsi = root.join("Skripsi");
+    let skripsi_final = root.join("SkripsiFinal");
+    fs::create_dir_all(&skripsi).expect("skripsi");
+    fs::create_dir_all(&skripsi_final).expect("skripsi final");
+
+    let payload = vec![0x5Au8; 16_384];
+    fs::write(skripsi.join("bab1.bin"), &payload).expect("bab1");
+    fs::write(skripsi_final.join("final_a.bin"), &payload).expect("final_a");
+    fs::write(skripsi_final.join("final_b.bin"), &payload).expect("final_b");
+
+    let ignored_file = root.join("ignored_single.bin");
+    let kept_file = root.join("kept_single.bin");
+    fs::write(&ignored_file, vec![0x11u8; 20_000]).expect("ignored_single");
+    fs::write(&kept_file, vec![0x22u8; 20_000]).expect("kept_single");
+
+    let request = StartScanRequest {
+        mode: ScanMode::CustomFolder,
+        target_path: Some(root.to_string_lossy().into_owned()),
+        min_large_file_bytes: 10_000,
+        min_duplicate_bytes: 4_096,
+    };
+
+    let cancel = AtomicBool::new(false);
+    let excluded = vec![skripsi.clone(), ignored_file.clone()];
+    let outcome = super::execute_scan_with_tree_and_exclusions(
+        "scan-excl",
+        &request,
+        &env,
+        &apps,
+        &[],
+        JunkScanOptions::default(),
+        None,
+        &excluded,
+        &cancel,
+        |_| {},
+    )
+    .expect("scan ok")
+    .expect("not cancelled");
+
+    assert!(
+        !outcome
+            .payload
+            .large_and_app_items
+            .iter()
+            .any(|i| i.path.contains("\\Skripsi\\") || i.display_name == "ignored_single.bin")
+    );
+    assert!(
+        outcome
+            .payload
+            .large_and_app_items
+            .iter()
+            .any(|i| i.path.contains("SkripsiFinal"))
+    );
+    assert!(
+        outcome
+            .payload
+            .large_and_app_items
+            .iter()
+            .any(|i| i.display_name == "kept_single.bin")
+    );
+
+    assert_eq!(outcome.payload.duplicate_groups.len(), 1);
+    assert_eq!(outcome.payload.duplicate_groups[0].members.len(), 2);
+    assert!(outcome.payload.duplicate_groups[0]
+        .members
+        .iter()
+        .all(|m| m.path.contains("SkripsiFinal")));
+
+    let root_summary = outcome
+        .payload
+        .folder_map_root
+        .as_ref()
+        .expect("folder_map_root");
+    let tree = outcome.folder_tree.as_ref().expect("folder_tree");
+    let children = tree
+        .get_children(&root_summary.root_node_id, 0, 50, &env, &apps, &[])
+        .expect("root children");
+    assert!(children
+        .children
+        .iter()
+        .any(|c| c.item.display_name == "SkripsiFinal"));
+    assert!(!children
+        .children
+        .iter()
+        .any(|c| c.item.display_name == "Skripsi"));
+    assert!(!children
+        .children
+        .iter()
+        .any(|c| c.item.display_name == "ignored_single.bin"));
+    assert!(children
+        .children
+        .iter()
+        .any(|c| c.item.display_name == "kept_single.bin"));
+}

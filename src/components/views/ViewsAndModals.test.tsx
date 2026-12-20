@@ -65,6 +65,7 @@ function createMockIpc(overrides?: Partial<LegaEuyIpcApi>): LegaEuyIpcApi {
         skippedCount: 0,
       },
     ]),
+    clearCleanupHistory: vi.fn().mockResolvedValue(undefined),
     getSettings: vi.fn().mockResolvedValue(DEFAULT_USER_SETTINGS),
     updateSettings: vi.fn().mockImplementation(async (settings) => settings),
     onScanProgress: vi.fn().mockImplementation(noopUnlisten),
@@ -1963,5 +1964,131 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       within(ledger).getByRole("button", { name: "Ringkas ke 15" }),
     );
     expect(within(ledger).queryByText("file-16.bin")).not.toBeInTheDocument();
+  });
+
+  it("manages excluded paths in SettingsView and removes saved items", async () => {
+    let savedSettings = {
+      ...DEFAULT_USER_SETTINGS,
+      excludedPaths: ["D:\\Skripsi", "C:\\Users\\Demo\\DataRiset"],
+    };
+    const updateSettings = vi.fn().mockImplementation(async (s) => {
+      savedSettings = s;
+      return s;
+    });
+    const ipc = createMockIpc({
+      getSettings: vi.fn().mockImplementation(async () => savedSettings),
+      updateSettings,
+    });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "settings",
+            isLoadingInitial: false,
+            settings: savedSettings,
+          },
+        }}
+      />,
+    );
+
+    const section = screen.getByRole("region", { name: "Daftar Pengecualian" });
+    await waitFor(() => {
+      expect(within(section).getByText("D:\\Skripsi")).toBeInTheDocument();
+    });
+    expect(
+      within(section).getByText("C:\\Users\\Demo\\DataRiset"),
+    ).toBeInTheDocument();
+
+    // Flush mount INIT_LOADED before mutating settings
+    await waitFor(() => {
+      expect(ipc.getSettings).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(
+      within(section).getByRole("button", {
+        name: "Hapus pengecualian D:\\Skripsi",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          excludedPaths: ["C:\\Users\\Demo\\DataRiset"],
+        }),
+      );
+      expect(within(section).queryByText("D:\\Skripsi")).not.toBeInTheDocument();
+    });
+  });
+
+  it("renders history category chips, tolerates legacy entries, and confirms before clearing", async () => {
+    const initialHistory = [
+      {
+        id: "hist-new",
+        timestampUnixSec: 1_700_000_500,
+        mode: "recycleBin" as const,
+        succeededCount: 5,
+        reclaimedBytes: 1_500_000_000,
+        skippedCount: 0,
+        categoryBreakdown: {
+          junkBytes: 1_000_000_000,
+          junkCount: 3,
+          duplicateBytes: 500_000_000,
+          duplicateCount: 2,
+          largeAndAppsBytes: 0,
+          largeAndAppsCount: 0,
+          folderMapBytes: 0,
+          folderMapCount: 0,
+        },
+      },
+      {
+        id: "hist-legacy",
+        timestampUnixSec: 1_700_000_100,
+        mode: "permanent" as const,
+        succeededCount: 2,
+        reclaimedBytes: 250_000_000,
+        skippedCount: 0,
+      },
+    ];
+    const clearCleanupHistory = vi.fn().mockResolvedValue(undefined);
+    const ipc = createMockIpc({
+      getCleanupHistory: vi.fn().mockResolvedValue(initialHistory),
+      clearCleanupHistory,
+    });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "history",
+            isLoadingInitial: false,
+            history: initialHistory,
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getCleanupHistory).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText(/Sampah:/)).toBeInTheDocument();
+    expect(screen.getByText(/Duplikat:/)).toBeInTheDocument();
+    expect(screen.queryByText(/File Besar:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/2 \/ 100 sesi tersimpan/i)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Hapus Semua Riwayat" }),
+    );
+    expect(clearCleanupHistory).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi Hapus" }));
+    await waitFor(() => {
+      expect(clearCleanupHistory).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByText("Belum ada riwayat pembersihan"),
+      ).toBeInTheDocument();
+    });
   });
 });
