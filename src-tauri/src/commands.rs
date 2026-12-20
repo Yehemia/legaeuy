@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::classifier::app_registry::AppIndex;
 use crate::classifier::rules::ClassificationEnv;
 use crate::cleaner::{
-    collect_running_process_names, execute_guarded_cleanup, WindowsDeleteBackend,
+    collect_running_process_names, execute_guarded_cleanup_with_exclusions, WindowsDeleteBackend,
 };
 use crate::models::{
     CleanupHistoryEntry, DeleteBatchResult, DeleteRequest, DriveInfo, FolderChildrenPayload,
@@ -307,18 +307,28 @@ pub async fn execute_cleanup(
     let store = state.store.clone();
     let app_clone = app.clone();
 
+    let store_for_cleanup = store.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let env = ClassificationEnv::from_system();
         let app_index = AppIndex::load_from_windows();
         let running = collect_running_process_names();
+        let user_excluded_roots: Vec<PathBuf> = store_for_cleanup
+            .load_settings()
+            .ok()
+            .and_then(|s| sanitize_excluded_paths(&s.excluded_paths).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
         let backend = WindowsDeleteBackend;
 
-        execute_guarded_cleanup(
+        execute_guarded_cleanup_with_exclusions(
             &request,
             &session,
             &env,
             &app_index,
             &running,
+            &user_excluded_roots,
             &backend,
             |progress| {
                 let _ = app_clone.emit(EVENT_CLEANUP_PROGRESS, progress);

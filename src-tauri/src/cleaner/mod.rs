@@ -10,10 +10,10 @@ use sysinfo::{ProcessesToUpdate, System};
 use crate::classifier::app_registry::AppIndex;
 use crate::classifier::rules::{match_system_lock, ClassificationEnv};
 use crate::models::{
-    CleanupProgressEvent, DeleteBatchResult, DeleteMode, DeleteRequest, SafetyLevel, ScanItem,
-    SkipReasonCode, SkippedCleanupItem,
+    CleanupProgressEvent, DeleteBatchResult, DeleteMode, DeleteRequest, HistoryCategoryBreakdown,
+    SafetyLevel, ScanItem, SkipReasonCode, SkippedCleanupItem,
 };
-use crate::scanner::walker::{is_path_under_root, normalize_path_key};
+use crate::scanner::walker::{is_path_under_root, normalize_path_key, NormalizedRoots};
 use crate::scanner::CachedScanSession;
 
 use elevated_worker::{invoke_elevated_permanent_delete, ElevatedDeleteReport, ElevatedTarget};
@@ -188,6 +188,35 @@ pub fn execute_guarded_cleanup<B, F>(
     app_index: &AppIndex,
     running_processes: &HashSet<String>,
     backend: &B,
+    on_progress: F,
+) -> Result<CleanupExecutionOutcome, String>
+where
+    B: DeleteBackend,
+    F: FnMut(CleanupProgressEvent),
+{
+    execute_guarded_cleanup_with_exclusions(
+        request,
+        session,
+        env,
+        app_index,
+        running_processes,
+        &[],
+        backend,
+        on_progress,
+    )
+}
+
+/// Enforces all 4 mandatory backend security gates plus user exclusion paths before
+/// performing any deletion, then records compact per-category totals for succeeded items.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_guarded_cleanup_with_exclusions<B, F>(
+    request: &DeleteRequest,
+    session: &CachedScanSession,
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    running_processes: &HashSet<String>,
+    user_excluded_roots: &[PathBuf],
+    backend: &B,
     mut on_progress: F,
 ) -> Result<CleanupExecutionOutcome, String>
 where
@@ -293,6 +322,41 @@ where
         }
     }
 
+    // Filter out targets that match or contain any user-excluded path before Gate 3
+    // duplicate counting so excluded copies stay protected on disk while valid siblings proceed.
+    let mut skipped_items = Vec::new();
+    let user_excluded = NormalizedRoots::from_paths(user_excluded_roots);
+    let resolved_targets: Vec<ResolvedTarget> = if user_excluded.is_empty() {
+        resolved_targets
+    } else {
+        let mut kept = Vec::with_capacity(resolved_targets.len());
+        for target in resolved_targets {
+            let item_path = Path::new(&target.item.path);
+            let is_excluded_self_or_descendant = user_excluded.contains_path(item_path);
+            let contains_excluded_child = target.item.is_directory
+                && user_excluded_roots
+                    .iter()
+                    .any(|excluded| is_path_under_root(excluded, item_path));
+            if is_excluded_self_or_descendant || contains_excluded_child {
+                let user_message = if contains_excluded_child && !is_excluded_self_or_descendant {
+                    "Folder ini memuat item dari Daftar Pengecualian kamu sehingga dilewati dan tidak dihapus.".to_string()
+                } else {
+                    "Item ini ada di Daftar Pengecualian kamu sehingga dilewati dan tidak dihapus.".to_string()
+                };
+                skipped_items.push(SkippedCleanupItem {
+                    path: target.item.path,
+                    display_name: target.item.display_name,
+                    size_bytes: target.item.size_bytes,
+                    reason_code: SkipReasonCode::ExcludedByUser,
+                    user_message,
+                });
+            } else {
+                kept.push(target);
+            }
+        }
+        kept
+    };
+
     // -------------------------------------------------------------------------
     // Gate 3: Strict path-based duplicate protection (Decision 2B).
     // Never allow 100% of a duplicate group to be deleted by direct ID, exact file path,
@@ -354,9 +418,9 @@ where
     let total_count = execution_targets.len();
     let mut succeeded_count = 0usize;
     let mut reclaimed_bytes = 0u64;
+    let mut category_breakdown = HistoryCategoryBreakdown::default();
     let mut succeeded_ids = HashSet::new();
     let mut deleted_paths: Vec<PathBuf> = Vec::new();
-    let mut skipped_items = Vec::new();
     let mut elevated_permanent_queue: Vec<ExecutionTarget> = Vec::new();
 
     for (idx, target) in execution_targets.into_iter().enumerate() {
@@ -390,6 +454,7 @@ where
                 Ok(()) => {
                     succeeded_count += 1;
                     reclaimed_bytes = reclaimed_bytes.saturating_add(item.size_bytes);
+                    category_breakdown.record(item.category, item.size_bytes);
                     deleted_paths.push(PathBuf::from(&item.path));
                     succeeded_ids.extend(target.covered_ids);
                 }
@@ -415,6 +480,7 @@ where
                         Ok(()) => {
                             succeeded_count += 1;
                             reclaimed_bytes = reclaimed_bytes.saturating_add(item.size_bytes);
+                            category_breakdown.record(item.category, item.size_bytes);
                             deleted_paths.push(PathBuf::from(&item.path));
                             succeeded_ids.extend(target.covered_ids);
                         }
@@ -452,6 +518,7 @@ where
                     if ok_paths.contains(target.item.path.as_str()) {
                         succeeded_count += 1;
                         reclaimed_bytes = reclaimed_bytes.saturating_add(target.item.size_bytes);
+                        category_breakdown.record(target.item.category, target.item.size_bytes);
                         deleted_paths.push(PathBuf::from(&target.item.path));
                         succeeded_ids.extend(target.covered_ids);
                     }
@@ -484,7 +551,7 @@ where
             reclaimed_bytes,
             skipped_items,
             timestamp_unix_sec,
-            category_breakdown: Default::default(),
+            category_breakdown,
         },
         succeeded_ids,
         deleted_paths,

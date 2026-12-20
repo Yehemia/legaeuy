@@ -1317,3 +1317,235 @@ fn standard_permanent_delete_removes_regular_file_and_rejects_junction() {
         let _ = fs::remove_dir(&junction_dir);
     }
 }
+
+#[test]
+fn gate2_skips_user_excluded_paths_and_ancestors_without_prefix_collision() {
+    let temp = TempDir::new().expect("temp");
+    let env = mock_env(temp.path());
+    let app_index = AppIndex::default();
+
+    let projects_dir = temp.path().join("Projects");
+    let skripsi_dir = projects_dir.join("Skripsi");
+    let skripsi_file = skripsi_dir.join("bab1.docx");
+    let sibling_dir = temp.path().join("SkripsiFinal");
+    let sibling_file = sibling_dir.join("clean.bin");
+    let excluded_single = temp.path().join("keep_single.bin");
+
+    fs::create_dir_all(&skripsi_dir).expect("skripsi");
+    fs::create_dir_all(&sibling_dir).expect("sibling");
+    fs::write(&skripsi_file, b"keep").expect("skripsi file");
+    fs::write(&sibling_file, b"ok").expect("sibling file");
+    fs::write(&excluded_single, b"keep single").expect("single");
+
+    let mut item_parent_dir = make_item(
+        "parent-projects",
+        &projects_dir.to_string_lossy(),
+        FindingCategory::FolderMap,
+        SafetyLevel::CheckFirst,
+        "SR-FM-FOLDER",
+        500,
+        None,
+        false,
+    );
+    item_parent_dir.is_directory = true;
+
+    let item_child = make_item(
+        "child-skripsi",
+        &skripsi_file.to_string_lossy(),
+        FindingCategory::LargeAndApps,
+        SafetyLevel::CheckFirst,
+        "SR-LARGE-FILE",
+        100,
+        None,
+        false,
+    );
+
+    let item_single = make_item(
+        "single-excl",
+        &excluded_single.to_string_lossy(),
+        FindingCategory::Junk,
+        SafetyLevel::SafeToDelete,
+        "SR-JNK-TEMP",
+        200,
+        None,
+        false,
+    );
+
+    let item_sibling = make_item(
+        "sibling-ok",
+        &sibling_file.to_string_lossy(),
+        FindingCategory::LargeAndApps,
+        SafetyLevel::CheckFirst,
+        "SR-LARGE-FILE",
+        300,
+        None,
+        false,
+    );
+
+    let session = CachedScanSession::from_payload(ScanResultPayload {
+        scan_id: "scan-excl-clean".to_string(),
+        mode: ScanMode::CustomFolder,
+        duration_ms: 10,
+        junk_items: vec![item_single],
+        duplicate_groups: Vec::new(),
+        large_and_app_items: vec![item_child, item_sibling, item_parent_dir],
+        total_safe_reclaimable_bytes: 200,
+        folder_map_root: None,
+    });
+
+    let excluded_roots = vec![skripsi_dir.clone(), excluded_single.clone()];
+    let backend = MockDeleteBackend::default();
+    let running = HashSet::new();
+    let req = DeleteRequest {
+        scan_id: "scan-excl-clean".to_string(),
+        mode: DeleteMode::RecycleBin,
+        selected_item_ids: vec![
+            "parent-projects".to_string(),
+            "child-skripsi".to_string(),
+            "single-excl".to_string(),
+            "sibling-ok".to_string(),
+        ],
+        duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
+    };
+
+    let outcome = super::execute_guarded_cleanup_with_exclusions(
+        &req,
+        &session,
+        &env,
+        &app_index,
+        &running,
+        &excluded_roots,
+        &backend,
+        |_| {},
+    )
+    .expect("mixed batch should succeed safely");
+
+    assert_eq!(outcome.batch_result.succeeded_count, 1);
+    assert_eq!(outcome.batch_result.reclaimed_bytes, 300);
+    assert!(outcome.succeeded_ids.contains("sibling-ok"));
+    assert_eq!(outcome.batch_result.skipped_items.len(), 3);
+    assert!(outcome
+        .batch_result
+        .skipped_items
+        .iter()
+        .all(|s| s.reason_code == SkipReasonCode::ExcludedByUser));
+}
+
+#[test]
+fn cleanup_records_accurate_category_breakdown_for_succeeded_items_only() {
+    let temp = TempDir::new().expect("temp");
+    let env = mock_env(temp.path());
+    let app_index = AppIndex::default();
+
+    let f_junk = temp.path().join("junk.tmp");
+    let f_dup = temp.path().join("dup.bin");
+    let f_dup_keep = temp.path().join("dup_keep.bin");
+    let f_large = temp.path().join("large.iso");
+    let f_map = temp.path().join("map.dat");
+    for f in [&f_junk, &f_dup, &f_dup_keep, &f_large, &f_map] {
+        fs::write(f, b"data").expect("write");
+    }
+
+    let junk = make_item(
+        "i-junk",
+        &f_junk.to_string_lossy(),
+        FindingCategory::Junk,
+        SafetyLevel::SafeToDelete,
+        "SR-JNK-TEMP",
+        100,
+        None,
+        false,
+    );
+
+    let dup_del = make_item(
+        "i-dup-del",
+        &f_dup.to_string_lossy(),
+        FindingCategory::Duplicate,
+        SafetyLevel::SafeToDelete,
+        "SR-DUP-EXACT",
+        200,
+        None,
+        false,
+    );
+
+    let dup_keep = make_item(
+        "i-dup-keep",
+        &f_dup_keep.to_string_lossy(),
+        FindingCategory::Duplicate,
+        SafetyLevel::SafeToDelete,
+        "SR-DUP-EXACT",
+        200,
+        None,
+        false,
+    );
+
+    let large = make_item(
+        "i-large",
+        &f_large.to_string_lossy(),
+        FindingCategory::LargeAndApps,
+        SafetyLevel::CheckFirst,
+        "SR-LARGE-FILE",
+        300,
+        None,
+        false,
+    );
+
+    let map_item = make_item(
+        "i-map",
+        &f_map.to_string_lossy(),
+        FindingCategory::FolderMap,
+        SafetyLevel::CheckFirst,
+        "SR-FM-FILE",
+        400,
+        None,
+        false,
+    );
+
+    let session = CachedScanSession::from_payload(ScanResultPayload {
+        scan_id: "scan-cat".to_string(),
+        mode: ScanMode::CustomFolder,
+        duration_ms: 10,
+        junk_items: vec![junk],
+        duplicate_groups: vec![DuplicateGroup {
+            group_id: "g-1".to_string(),
+            content_hash: "abc".to_string(),
+            file_size_bytes: 200,
+            reclaimable_bytes: 200,
+            kept_item_id: "i-dup-keep".to_string(),
+            members: vec![dup_keep, dup_del],
+        }],
+        large_and_app_items: vec![large, map_item],
+        total_safe_reclaimable_bytes: 300,
+        folder_map_root: None,
+    });
+
+    let backend = MockDeleteBackend::default();
+    let running = HashSet::new();
+    let req = DeleteRequest {
+        scan_id: "scan-cat".to_string(),
+        mode: DeleteMode::RecycleBin,
+        selected_item_ids: vec![
+            "i-junk".to_string(),
+            "i-dup-del".to_string(),
+            "i-large".to_string(),
+            "i-map".to_string(),
+        ],
+        duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
+    };
+
+    let outcome =
+        execute_guarded_cleanup(&req, &session, &env, &app_index, &running, &backend, |_| {})
+            .expect("cleanup ok");
+
+    let bd = &outcome.batch_result.category_breakdown;
+    assert_eq!(bd.junk_count, 1);
+    assert_eq!(bd.junk_bytes, 100);
+    assert_eq!(bd.duplicate_count, 1);
+    assert_eq!(bd.duplicate_bytes, 200);
+    assert_eq!(bd.large_and_apps_count, 1);
+    assert_eq!(bd.large_and_apps_bytes, 300);
+    assert_eq!(bd.folder_map_count, 1);
+    assert_eq!(bd.folder_map_bytes, 400);
+}
