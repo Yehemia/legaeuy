@@ -36,13 +36,13 @@ function formatTilePercent(sharePercent: number): string {
 }
 
 function getTileDensity(tile: TreemapTileRect): TileDensity {
-  if (tile.width < 8 || tile.height < 16) {
+  if (tile.width < 8 || tile.height < 18) {
     return "tiny";
   }
-  if (tile.width >= 30 && tile.height >= 45) {
+  if (tile.width >= 30 && tile.height >= 46) {
     return "hero";
   }
-  if (tile.width >= 16 && tile.height >= 26) {
+  if (tile.width >= 16 && tile.height >= 36) {
     return "medium";
   }
   return "compact";
@@ -151,7 +151,9 @@ export function TreemapPanel({
                 const safetyModifier =
                   tile.entry?.item.safetyLevel === "locked" &&
                   !isContainsLockedOnly
-                    ? "treemap-tile--locked"
+                    ? tile.toneIndex % 2 === 1
+                      ? "treemap-tile--locked treemap-tile--locked-alt"
+                      : "treemap-tile--locked"
                     : tile.entry?.item.safetyLevel === "safeToDelete"
                       ? "treemap-tile--safe"
                       : tile.entry?.item.safetyLevel === "checkFirst"
@@ -324,11 +326,26 @@ export function TreemapPanel({
                         </>
                       ) : density === "compact" ? (
                         <>
-                          <span className="treemap-tile__label">
-                            {tile.label}
-                          </span>
+                          <div className="treemap-tile__top">
+                            <span className="treemap-tile__label">
+                              {tile.label}
+                            </span>
+                            {tile.entry && tile.width >= 14 ? (
+                              <span
+                                className="treemap-tile__compact-icon"
+                                aria-hidden="true"
+                              >
+                                <SafetyStatusIcon
+                                  level={tile.entry.item.safetyLevel}
+                                  size={12}
+                                />
+                              </span>
+                            ) : null}
+                          </div>
                           <span className="treemap-tile__meta num-tabular">
-                            {formatBytes(tile.sizeBytes)}
+                            {tile.width >= 16
+                              ? `${formatBytes(tile.sizeBytes)} · ${formatTilePercent(tile.sharePercent)}`
+                              : formatBytes(tile.sizeBytes)}
                           </span>
                         </>
                       ) : null}
@@ -338,22 +355,27 @@ export function TreemapPanel({
               })}
             </div>
 
-            <div className="treemap-legend" aria-label="Keterangan warna peta">
+            <div className="treemap-legend" aria-label="Keterangan status peta">
               <span className="treemap-legend__item">
-                <span className="treemap-legend__swatch treemap-legend__swatch--safe" />
-                <span>Aman Dihapus</span>
+                <span className="treemap-tile__status treemap-tile__status--safe treemap-legend__pill">
+                  <SafetyStatusIcon level="safeToDelete" size={11} />
+                  <span>Aman Dihapus</span>
+                </span>
               </span>
               <span className="treemap-legend__item">
-                <span className="treemap-legend__swatch treemap-legend__swatch--mineral" />
-                <span>Folder / Cek Dulu (klik 2x masuk)</span>
+                <span className="treemap-tile__status treemap-tile__status--check treemap-legend__pill">
+                  <SafetyStatusIcon level="checkFirst" size={11} />
+                  <span>Cek Dulu</span>
+                </span>
               </span>
               <span className="treemap-legend__item">
-                <span className="treemap-legend__swatch treemap-legend__swatch--contains-locked" />
-                <span>Berisi Terkunci</span>
+                <span className="treemap-tile__status treemap-tile__status--contains-locked treemap-legend__pill">
+                  <SafetyStatusIcon level="locked" size={11} />
+                  <span>Berisi Terkunci / Sistem</span>
+                </span>
               </span>
-              <span className="treemap-legend__item">
-                <span className="treemap-legend__swatch treemap-legend__swatch--locked" />
-                <span>Sistem / Aplikasi Aktif</span>
+              <span className="treemap-legend__note">
+                Warna kotak membedakan tiap folder.
               </span>
             </div>
           </>

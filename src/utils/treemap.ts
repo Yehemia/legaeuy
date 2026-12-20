@@ -229,7 +229,7 @@ export function computeSquarifiedTreemap(
       area: ratio * CANVAS_AREA,
       isOthersBucket: false,
       othersCount: 0,
-      toneIndex: idx % 6,
+      toneIndex: idx % 10,
     };
   });
 
@@ -245,7 +245,7 @@ export function computeSquarifiedTreemap(
       area: ratio * CANVAS_AREA,
       isOthersBucket: true,
       othersCount: remaining.length,
-      toneIndex: primary.length % 6,
+      toneIndex: primary.length % 10,
     });
   }
 

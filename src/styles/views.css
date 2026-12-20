@@ -1047,13 +1047,14 @@
 }
 
 .treemap-tile--medium {
-  padding: 9px 11px;
-  gap: 3px;
+  padding: 8px 10px;
+  gap: 2px;
+  justify-content: space-between;
 }
 
 .treemap-tile--compact {
-  padding: 6px 8px;
-  gap: 1px;
+  padding: 6px 9px;
+  gap: 2px;
   justify-content: center;
 }
 
@@ -1078,7 +1079,7 @@
 
 .treemap-tile--focused {
   border-color: var(--focus-ring);
-  box-shadow: inset 0 0 0 1.5px var(--focus-ring);
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
   z-index: 3;
 }
 
@@ -1118,6 +1119,30 @@
   border-color: var(--treemap-tone-5-border);
 }
 
+.treemap-tile--tone-6 {
+  background-color: var(--treemap-tone-6-bg);
+  color: var(--treemap-tone-6-fg);
+  border-color: var(--treemap-tone-6-border);
+}
+
+.treemap-tile--tone-7 {
+  background-color: var(--treemap-tone-7-bg);
+  color: var(--treemap-tone-7-fg);
+  border-color: var(--treemap-tone-7-border);
+}
+
+.treemap-tile--tone-8 {
+  background-color: var(--treemap-tone-8-bg);
+  color: var(--treemap-tone-8-fg);
+  border-color: var(--treemap-tone-8-border);
+}
+
+.treemap-tile--tone-9 {
+  background-color: var(--treemap-tone-9-bg);
+  color: var(--treemap-tone-9-fg);
+  border-color: var(--treemap-tone-9-border);
+}
+
 .treemap-tile--safe {
   background-color: var(--treemap-tone-0-bg);
   color: var(--treemap-tone-0-fg);
@@ -1130,6 +1155,12 @@
   border-color: var(--treemap-locked-border);
 }
 
+.treemap-tile--locked-alt {
+  background-color: var(--treemap-locked-alt-bg);
+  color: var(--treemap-locked-alt-fg);
+  border-color: var(--treemap-locked-alt-border);
+}
+
 .treemap-tile--others {
   background-color: var(--treemap-others-bg);
   color: var(--treemap-others-fg);
@@ -1140,10 +1171,18 @@
 .treemap-tile__top {
   display: flex;
   width: 100%;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
+}
+
+.treemap-tile__compact-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  opacity: 0.78;
 }
 
 .treemap-tile__name-wrap {
@@ -1210,6 +1249,7 @@
 
 .treemap-tile__meta {
   max-width: 100%;
+  flex-shrink: 0;
   font-size: 0.7rem;
   font-weight: 600;
   line-height: 1.25;
@@ -1239,8 +1279,28 @@
   color: var(--treemap-tone-5-meta);
 }
 
+.treemap-tile--tone-6 .treemap-tile__meta {
+  color: var(--treemap-tone-6-meta);
+}
+
+.treemap-tile--tone-7 .treemap-tile__meta {
+  color: var(--treemap-tone-7-meta);
+}
+
+.treemap-tile--tone-8 .treemap-tile__meta {
+  color: var(--treemap-tone-8-meta);
+}
+
+.treemap-tile--tone-9 .treemap-tile__meta {
+  color: var(--treemap-tone-9-meta);
+}
+
 .treemap-tile--locked .treemap-tile__meta {
   color: var(--treemap-locked-meta);
+}
+
+.treemap-tile--locked-alt .treemap-tile__meta {
+  color: var(--treemap-locked-alt-meta);
 }
 
 .treemap-tile--others .treemap-tile__meta {
@@ -1250,6 +1310,7 @@
 .treemap-tile__footer {
   display: flex;
   width: 100%;
+  flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -1259,6 +1320,7 @@
 .treemap-tile__status {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 4px;
   max-width: 100%;
   padding: 2px 7px;
@@ -1269,11 +1331,9 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-top: auto;
 }
 
 .treemap-tile--hero .treemap-tile__status {
-  margin-top: 0;
   padding: 3px 8px;
 }
 
@@ -1307,7 +1367,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-2) var(--space-3);
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
@@ -1315,36 +1375,17 @@
 .treemap-legend__item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
 }
 
-.treemap-legend__swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  border: 1px solid transparent;
-  flex-shrink: 0;
+.treemap-legend__pill {
+  padding: 1px 7px;
+  font-size: 0.6875rem;
 }
 
-.treemap-legend__swatch--safe {
-  background-color: var(--treemap-tone-0-bg);
-  border-color: var(--safe-border);
-}
-
-.treemap-legend__swatch--mineral {
-  background-color: var(--treemap-tone-1-bg);
-  border-color: var(--treemap-tone-1-border);
-}
-
-.treemap-legend__swatch--contains-locked {
-  background-color: var(--treemap-tone-2-bg);
-  border-color: var(--locked-border);
-}
-
-.treemap-legend__swatch--locked {
-  background-color: var(--treemap-locked-bg);
-  border-color: var(--treemap-locked-border);
+.treemap-legend__note {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 /* Folder Map Unified Ledger (single page scroll, no cramped inner scrollbar) */
