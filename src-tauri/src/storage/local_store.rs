@@ -83,6 +83,13 @@ impl LocalStore {
         write_json_atomic(&path, &entries)?;
         Ok(entries)
     }
+
+    /// Removes all saved cleanup history entries by atomically writing an empty JSON array.
+    pub fn clear_history(&self) -> Result<(), StoreError> {
+        let path = self.base_dir.join(HISTORY_FILE_NAME);
+        let empty: Vec<CleanupHistoryEntry> = Vec::new();
+        write_json_atomic(&path, &empty)
+    }
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, StoreError> {
@@ -147,6 +154,7 @@ mod tests {
             theme: ThemeMode::CleanAiryLight,
             min_large_file_bytes: 52_428_800,
             min_duplicate_bytes: 1_048_576,
+            excluded_paths: vec![r"D:\Skripsi".to_string()],
         };
         store.save_settings(&first).expect("save first settings");
         assert_eq!(store.load_settings().expect("read first"), first);
@@ -155,6 +163,7 @@ mod tests {
             theme: ThemeMode::DarkLiquidGlass,
             min_large_file_bytes: 524_288_000,
             min_duplicate_bytes: 65_536,
+            excluded_paths: Vec::new(),
         };
         store.save_settings(&second).expect("overwrite settings");
         assert_eq!(store.load_settings().expect("read second"), second);
@@ -181,6 +190,7 @@ mod tests {
                 succeeded_count: idx,
                 reclaimed_bytes: (idx as u64) * 1024,
                 skipped_count: 0,
+                category_breakdown: Default::default(),
             };
             store.append_history(entry).expect("append history entry");
         }
@@ -189,5 +199,27 @@ mod tests {
         assert_eq!(history.len(), MAX_HISTORY_ENTRIES);
         assert_eq!(history[0].id, "entry-104");
         assert_eq!(history[99].id, "entry-5");
+    }
+
+    #[test]
+    fn clear_history_empties_file_atomically_and_reads_legacy_entries() {
+        let dir = TempDir::new().expect("create temp dir");
+        let store = LocalStore::with_base_dir(dir.path().to_path_buf());
+
+        let legacy_json = r#"[{"id":"old-1","timestampUnixSec":1700000000,"mode":"recycleBin","succeededCount":2,"reclaimedBytes":2048,"skippedCount":0}]"#;
+        fs::write(dir.path().join(HISTORY_FILE_NAME), legacy_json).expect("write legacy history");
+        let loaded = store.load_history().expect("load legacy history");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].id, "old-1");
+
+        store.clear_history().expect("clear history");
+        assert!(store.load_history().expect("reload history").is_empty());
+
+        let tmp_count = fs::read_dir(dir.path())
+            .expect("list dir")
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("tmp"))
+            .count();
+        assert_eq!(tmp_count, 0);
     }
 }

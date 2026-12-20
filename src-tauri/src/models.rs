@@ -57,6 +57,7 @@ pub enum SkipReasonCode {
     UacCancelled,
     PermissionDenied,
     NotFound,
+    ExcludedByUser,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +230,50 @@ pub struct SkippedCleanupItem {
     pub user_message: String,
 }
 
+/// Compact per-category totals persisted inside `CleanupHistoryEntry` without storing file paths.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryCategoryBreakdown {
+    pub junk_bytes: u64,
+    pub junk_count: usize,
+    pub duplicate_bytes: u64,
+    pub duplicate_count: usize,
+    pub large_and_apps_bytes: u64,
+    pub large_and_apps_count: usize,
+    pub folder_map_bytes: u64,
+    pub folder_map_count: usize,
+}
+
+impl HistoryCategoryBreakdown {
+    pub fn record(&mut self, category: FindingCategory, size_bytes: u64) {
+        match category {
+            FindingCategory::Junk => {
+                self.junk_bytes = self.junk_bytes.saturating_add(size_bytes);
+                self.junk_count = self.junk_count.saturating_add(1);
+            }
+            FindingCategory::Duplicate => {
+                self.duplicate_bytes = self.duplicate_bytes.saturating_add(size_bytes);
+                self.duplicate_count = self.duplicate_count.saturating_add(1);
+            }
+            FindingCategory::LargeAndApps => {
+                self.large_and_apps_bytes = self.large_and_apps_bytes.saturating_add(size_bytes);
+                self.large_and_apps_count = self.large_and_apps_count.saturating_add(1);
+            }
+            FindingCategory::FolderMap => {
+                self.folder_map_bytes = self.folder_map_bytes.saturating_add(size_bytes);
+                self.folder_map_count = self.folder_map_count.saturating_add(1);
+            }
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.junk_count == 0
+            && self.duplicate_count == 0
+            && self.large_and_apps_count == 0
+            && self.folder_map_count == 0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeleteBatchResult {
@@ -237,6 +282,8 @@ pub struct DeleteBatchResult {
     pub reclaimed_bytes: u64,
     pub skipped_items: Vec<SkippedCleanupItem>,
     pub timestamp_unix_sec: u64,
+    #[serde(default)]
+    pub category_breakdown: HistoryCategoryBreakdown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +292,8 @@ pub struct UserSettings {
     pub theme: ThemeMode,
     pub min_large_file_bytes: u64,
     pub min_duplicate_bytes: u64,
+    #[serde(default)]
+    pub excluded_paths: Vec<String>,
 }
 
 impl Default for UserSettings {
@@ -253,6 +302,7 @@ impl Default for UserSettings {
             theme: ThemeMode::DarkLiquidGlass,
             min_large_file_bytes: DEFAULT_MIN_LARGE_FILE_BYTES,
             min_duplicate_bytes: DEFAULT_MIN_DUPLICATE_BYTES,
+            excluded_paths: Vec::new(),
         }
     }
 }
@@ -266,6 +316,8 @@ pub struct CleanupHistoryEntry {
     pub succeeded_count: usize,
     pub reclaimed_bytes: u64,
     pub skipped_count: usize,
+    #[serde(default)]
+    pub category_breakdown: HistoryCategoryBreakdown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -355,5 +407,23 @@ mod tests {
         assert!(json.contains("\"category\":\"largeAndApps\""));
         assert!(!json.contains("owningAppName"));
         assert!(!json.contains("associatedProcess"));
+    }
+
+    #[test]
+    fn legacy_settings_and_history_deserialize_with_defaults() {
+        let legacy_settings = r#"{"theme":"darkLiquidGlass","minLargeFileBytes":104857600,"minDuplicateBytes":65536}"#;
+        let settings: UserSettings =
+            serde_json::from_str(legacy_settings).expect("deserialize legacy settings");
+        assert!(settings.excluded_paths.is_empty());
+
+        let legacy_history = r#"{"id":"h-1","timestampUnixSec":1700000000,"mode":"recycleBin","succeededCount":3,"reclaimedBytes":4096,"skippedCount":1}"#;
+        let entry: CleanupHistoryEntry =
+            serde_json::from_str(legacy_history).expect("deserialize legacy history");
+        assert_eq!(entry.category_breakdown, HistoryCategoryBreakdown::default());
+        assert!(entry.category_breakdown.is_empty());
+
+        let reason_json =
+            serde_json::to_string(&SkipReasonCode::ExcludedByUser).expect("serialize reason");
+        assert_eq!(reason_json, "\"excludedByUser\"");
     }
 }

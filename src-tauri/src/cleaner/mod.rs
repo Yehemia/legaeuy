@@ -484,6 +484,7 @@ where
             reclaimed_bytes,
             skipped_items,
             timestamp_unix_sec,
+            category_breakdown: Default::default(),
         },
         succeeded_ids,
         deleted_paths,

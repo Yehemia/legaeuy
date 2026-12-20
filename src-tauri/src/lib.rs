@@ -45,6 +45,7 @@ pub fn run() {
             commands::open_in_explorer,
             commands::open_windows_uninstall,
             commands::get_cleanup_history,
+            commands::clear_cleanup_history,
             commands::get_settings,
             commands::update_settings,
         ])
