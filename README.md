@@ -1,99 +1,105 @@
 # LegaEuy
 
-**LegaEuy** adalah aplikasi desktop pembersih penyimpanan untuk Windows 10 dan Windows 11 (x64) yang dibangun dengan **Tauri v2 (Rust + React/TypeScript)**.
+**A safe, 100% offline Windows storage cleaner that explains every file before you delete it.**
 
-Berbeda dari pembersih penyimpanan biasa yang hanya menampilkan ukuran file atau menghapus cache secara agresif, LegaEuy memadukan pembersihan file sampah aman, pencarian file duplikat berbasis isi (`BLAKE3`), dan pemeriksa file besar dengan **Panel Penjelasan Keamanan** berbahasa awam. Setiap temuan diklasifikasikan secara deterministik menjadi tiga status (`Aman Dihapus`, `Cek Dulu`, atau `Dikunci`) sehingga pengguna selalu tahu kenapa sebuah file aman dibuang atau justru harus dijaga.
+LegaEuy helps you free up disk space on Windows 10 and Windows 11 (x64) without guessing what is safe. Every finding is classified into **Safe to Delete**, **Check First**, or **Locked** with clear explanations, active app protection, and Recycle Bin cleanup by default.
 
-## Fitur Utama
+**[Download Latest Release (v1.0.0)](https://github.com/Yehemia/legaeuy/releases/latest)**
 
-- **Ringkasan & Kondisi Drive:** Menampilkan kapasitas setiap drive lokal, distribusi ruang penyimpanan, dan estimasi ruang yang siap dilegakan.
-- **Pembersih File Sampah Berbasis Allowlist (`SR-JNK-*`):** Memindai `%TEMP%`, `CrashDumps`, shader cache GPU, cache murni browser (Chrome, Edge, Brave, Opera, Vivaldi, Firefox), aplikasi harian (Discord, Spotify, VS Code, Steam, Teams), cache MSIX sempit, serta cache developer (`npm`, `pnpm`, `Yarn`, `pip`, `Cargo`, `Gradle`, `NuGet` yang default tidak tercentang) tanpa pernah menyentuh `Cookies`, `Login Data`, `Local Storage`, `Sessions`, atau folder profil `%APPDATA%\Mozilla\Firefox`.
-- **Pencari File Duplikat 3 Tahap (`BLAKE3`):** Mengelompokkan file identik lewat ukuran fisik, partial hash 8 KB (awal + tengah + akhir), lalu full hash 128 KB. Sistem selalu menjaga minimal satu salinan asli (`keptItemId`) dan menolak penghapusan 100% anggota grup di backend maupun UI.
-- **Peta Folder & Visual Treemap:** Menelusuri folder terbesar secara berjenjang lengkap dengan *squarified treemap* 10 warna matte mineral teruji kontras, ringkasan artefak proyek dev (`node_modules`, `target`, `.venv`, `.git`), serta pelestarian ukuran cache bersih pada *Scan Mendalam* drive `C:\`.
-- **Pemeriksa File Besar, Downloads, & Aplikasi Aktif:** Mendeteksi mentahan installer di `Downloads` serta mengindeks aplikasi Win32 (Registry) dan MSIX aktif sehingga folder program aktif di `Program Files` dan `%LocalAppData%\Programs` terkunci otomatis.
-- **Daftar Pengecualian & Riwayat Ringkas:** Memungkinkan pengguna mengecualikan folder atau file pribadi langsung dari scan maupun pembersihan (`excludedPaths`), serta menyimpan riwayat sesi ringkas per kategori (maksimal 100 sesi) lengkap dengan tombol *Hapus Semua Riwayat*.
-- **Aman terhadap NTFS Junction, OneDrive Cloud, & HDD Mekanis:** Penjelajah file (`FindFirstFileExW`) tidak mengikuti *reparse point / junction*, tidak membuka file *cloud-only* OneDrive, dan otomatis menurunkan jumlah worker ke 1 thread bila mendeteksi HDD mekanis agar head disk tidak terbebani.
-- **Penghapusan Aman ke Recycle Bin & UAC Sesuai Kebutuhan:** Pembersihan standar memakai COM `IFileOperation` agar file masuk ke Recycle Bin Windows. Hapus permanen dan elevasi UAC hanya berjalan saat diminta secara eksplisit.
-- **100% Offline, Dua Bahasa, & Dua Tema Teruji WCAG AA:** Tidak ada telemetri, tidak ada pemanggilan jaringan eksternal, mendukung **English (default)** dan **Bahasa Indonesia** yang dapat diganti langsung di *Settings* tanpa rescan, serta tema **Mineral Studio Dark** dan **Warm Paper Light**.
+> **Bahasa Indonesia:** Aplikasi pembersih penyimpanan Windows 10/11 (x64) yang bekerja 100% offline dan selalu menjelaskan alasan keamanan setiap file sebelum dihapus. Pilihan bahasa **English (default)** dan **Bahasa Indonesia** bisa diganti langsung di menu **Settings** tanpa perlu scan ulang.
 
-## Mengunduh & Memasang (v1.0.0)
+---
 
-Unduh installer resmi dari halaman [GitHub Releases](https://github.com/Yehemia/legaeuy/releases):
+## Download & Install
 
-- **`.exe` (NSIS, disarankan untuk mahasiswa):** Pemasangan cepat per pengguna (`currentUser`) tanpa wajib hak Administrator/UAC.
-- **`.msi` (Windows Installer):** Pilihan standar untuk pemasangan terkelola.
+Grab the installer that fits your PC from the [GitHub Releases](https://github.com/Yehemia/legaeuy/releases/latest) page:
 
-> **Catatan Windows SmartScreen:** Build publik `v1.0.0` belum menggunakan sertifikat *code signing* berbayar, sehingga Windows SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* saat installer pertama kali dibuka. Pastikan file diunduh langsung dari repositori resmi ini, lalu klik **More info** dan **Run anyway** bila sudah yakin.
+- **`LegaEuy_1.0.0_x64-setup.exe` (Recommended):** Lightweight NSIS installer (~2.3 MB) that installs per-user without requiring Administrator/UAC rights.
+- **`LegaEuy_1.0.0_x64_en-US.msi`:** Standard Windows Installer package (~3.4 MB) for managed setups.
 
-Untuk memeriksa integritas file unduhan di PowerShell:
+### System Requirements
 
-```powershell
-Get-FileHash .\LegaEuy_1.0.0_x64-setup.exe -Algorithm SHA256
-```
+- Windows 10 (1809+ with WebView2) or Windows 11 (x64)
+- Microsoft Edge WebView2 Runtime (already built into Windows 11 and most Windows 10 PCs; the installer fetches it automatically if missing)
 
-## Prasyarat Pengembangan
+### Note on Windows SmartScreen
 
-Pastikan perangkat Windows 10/11 (x64) sudah memasang:
+Because `v1.0.0` is an independent open-source release without a paid code-signing certificate, Windows SmartScreen may show **"Windows protected your PC"** the first time you run the installer.
 
-- **Node.js** 18+ dan `npm`
-- **Rust toolchain** (`rustup`, `cargo`, `rustc`, target `x86_64-pc-windows-msvc`)
-- **Visual Studio Build Tools** (komponen *Desktop development with C++* / Windows SDK)
-- **Microsoft Edge WebView2 Runtime** (umumnya sudah tersedia bawaan di Windows 10/11)
+1. Make sure you downloaded the file directly from `https://github.com/Yehemia/legaeuy/releases`.
+2. Optionally verify the file checksum in PowerShell:
+   ```powershell
+   Get-FileHash .\LegaEuy_1.0.0_x64-setup.exe -Algorithm SHA256
+   ```
+3. Click **More info**, then **Run anyway** if the file matches the official release.
 
-## Menjalankan & Menguji Proyek
+---
 
-Instal dependensi frontend terlebih dahulu:
+## Why LegaEuy Is Safe to Use
+
+- **Explain before you delete:** Click any file, folder, or treemap tile to see what owns it, why it is marked safe or locked, and what happens if you remove it.
+- **Protects your logins and sessions:** Browser and daily app cleaning strictly targets pure cache folders on an allowlist. Cookies, saved passwords, Local Storage, Sessions, and `%APPDATA%\Mozilla\Firefox` are never touched.
+- **Locks Windows and active apps:** `C:\Windows`, boot/system paths, Microsoft Store packages (MSIX), and installed apps in `Program Files` and `%LocalAppData%\Programs` are locked in both the UI and the Rust backend.
+- **Recycle Bin by default:** Standard cleanup moves items to the Windows Recycle Bin so you can restore them anytime. Permanent deletion and UAC elevation only run when explicitly requested.
+- **Safe with OneDrive & NTFS junctions:** Skips reparse points/junctions and never opens or downloads cloud-only OneDrive placeholders.
+- **100% offline & zero telemetry:** No accounts, no tracking, no background daemon, and no external network requests.
+
+## Key Features
+
+- **Quick Scan & Deep Drive / Folder Scan:** Start with a fast Quick Scan of Downloads, user folders, AppData caches, and installed apps, or inspect any full drive or custom folder.
+- **Strict Junk & Cache Allowlist:** Cleans old `%TEMP%` files, Windows `CrashDumps`, GPU shader caches, browser caches (Chrome, Edge, Brave, Opera, Vivaldi, Firefox), daily app caches (Discord, Spotify, VS Code, Steam, Teams), narrow MSIX caches, and opt-in developer caches (`npm`, `pnpm`, `Yarn`, `pip`, `Cargo`, `Gradle`, `NuGet`, unchecked by default).
+- **3-Stage `BLAKE3` Duplicate Finder:** Groups identical files by exact size, partial 8 KB fingerprint, and full 128 KB streaming `BLAKE3` hash. Always protects at least one original copy per group unless you explicitly unlock full deletion.
+- **Folder Map & Visual Treemap:** Drill down folder by folder with a squarified treemap, smart dev-folder summaries (`node_modules`, `target`, `.venv`, `.git`), and instant size updates after cleanup.
+- **Exclusion List & Compact History:** Exclude personal folders or files straight from the Safety Panel or Settings, and review compact per-category cleanup totals (up to 100 sessions, with **Clear All History**).
+- **HDD-Aware Scanning:** Automatically uses 1 worker thread on mechanical HDDs to avoid seek thrashing while scaling adaptively on SSD/NVMe drives.
+- **Bilingual UI & Two Themes:** Switch instantly between **English (default)** and **Bahasa Indonesia**, plus **Mineral Studio Dark** and **Warm Paper Light** (WCAG AA contrast) in **Settings**.
+
+---
+
+## Ringkasan Cepat (Bahasa Indonesia)
+
+- **Unduh:** Buka [GitHub Releases terbaru](https://github.com/Yehemia/legaeuy/releases/latest), pilih `.exe` (NSIS, paling ringan dan tanpa wajib izin Administrator) atau `.msi`.
+- **Ganti Bahasa ke Indonesia:** Buka aplikasi, masuk ke menu **Settings**, lalu pilih **Bahasa Indonesia**. Seluruh menu, peta folder, dan penjelasan keamanan langsung berubah tanpa perlu scan ulang.
+- **Privasi & Keamanan:** 100% offline, tidak mencuri data atau cookies browser, selalu mengunci folder Windows/aplikasi aktif, dan memindahkan file ke Recycle Bin secara default.
+- **Peringatan SmartScreen:** Karena build `v1.0.0` belum memakai sertifikat *code signing* berbayar, klik **More info** lalu **Run anyway** hanya jika file diunduh dari halaman Releases resmi repositori ini.
+
+---
+
+## Build from Source
+
+Prerequisites on Windows 10/11 (x64):
+
+- **Node.js** 18+ and `npm`
+- **Rust stable** (`x86_64-pc-windows-msvc`)
+- **Visual Studio Build Tools** (*Desktop development with C++* / Windows SDK)
+- **Microsoft Edge WebView2 Runtime**
 
 ```powershell
 npm install
-```
 
-### Mode Pengembangan
+# Run desktop app in development mode
+npm run tauri dev
 
-- **Menjalankan aplikasi desktop penuh (Rust + React/Vite):**
-  ```powershell
-  npm run tauri dev
-  ```
-- **Pratinjau tampilan frontend saja di browser (tanpa backend Rust):**
-  ```powershell
-  npm run dev
-  ```
+# Run backend & frontend checks
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+npm run typecheck
+npm test
 
-### Pengujian & Pemeriksaan Kualitas
-
-- **Unit test backend Rust (safety rules, NTFS walker, BLAKE3, 4 gerbang cleaner):**
-  ```powershell
-  cargo test --manifest-path src-tauri/Cargo.toml
-  ```
-- **Lint ketat Rust (Clippy):**
-  ```powershell
-  cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-  ```
-- **Typecheck & unit test frontend (TypeScript + Vitest):**
-  ```powershell
-  npm run typecheck
-  npm run test
-  ```
-
-### Build Rilis & Installer Windows
-
-```powershell
+# Build release executable and NSIS / MSI installers
 npm run tauri build
 ```
 
-Hasil kompilasi dan installer tersimpan di:
+Built installers are written to:
 
-- Aplikasi executable: `src-tauri/target/release/legaeuy.exe`
-- Installer NSIS (`.exe`): `src-tauri/target/release/bundle/nsis/`
-- Installer MSI (`.msi`): `src-tauri/target/release/bundle/msi/`
+- `src-tauri/target/release/bundle/nsis/`
+- `src-tauri/target/release/bundle/msi/`
 
-## Peta Dokumentasi Proyek
+## Tech Stack
 
-| Dokumen | Isi & Kegunaan |
-|---|---|
-| [DESIGN.md](DESIGN.md) | Sistem desain visual *Matte Mineral* & *Clean Airy Light*, palet warna teruji kontras WCAG AA, tipografi, dan tata letak responsif. |
-| [docs/PRD.md](docs/PRD.md) | *Product Requirements Document*: kebutuhan fungsional (`FR-01` s/d `FR-18`), alur pengguna, dan 4 *UI states*. |
-| [docs/TDD.md](docs/TDD.md) | *Technical Design Document*: arsitektur Tauri v2, kontrak IPC (`camelCase`), pipa duplikat 3 tahap, dan eksekutor pembersihan. |
-| [docs/SAFETY-RULES.md](docs/SAFETY-RULES.md) | Matriks prioritas klasifikasi keamanan 7 tingkat (`SR-*`), *allowlist* cache browser, dan standar bahasa penjelasan. |
-| [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md) | Peta implementasi bertahap dari Fase 0 hingga Fase 7. |
-| [AGENTS.md](AGENTS.md) | Invarian keamanan data, aturan antarmuka, dan panduan commit repositori. |
+- **Desktop shell & backend:** Tauri v2, Rust, Win32 APIs (`FindFirstFileExW`, COM `IFileOperation`), `blake3`, `sysinfo`
+- **Frontend:** React 18, TypeScript 5, Vite 6, Vitest
+
+## License
+
+Released under the [MIT License](LICENSE). Copyright (c) 2026 Yehemia.
