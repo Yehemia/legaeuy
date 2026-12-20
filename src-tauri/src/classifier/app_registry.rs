@@ -89,6 +89,15 @@ impl AppIndex {
         best.map(|(_, m)| m)
     }
 
+    /// Returns an active installed application whose owned directory equals or sits inside `candidate_dir`.
+    pub fn find_app_under_dir(&self, candidate_dir: &Path) -> Option<&InstalledApp> {
+        self.apps.iter().find(|app| {
+            app.owned_dirs
+                .iter()
+                .any(|dir| is_path_under_root(dir, candidate_dir))
+        })
+    }
+
     /// Checks whether a candidate installer (via PE `ProductName`/`CompanyName` or MSI name)
     /// matches an already-installed application on the machine.
     pub fn find_matching_installed_app(

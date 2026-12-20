@@ -117,6 +117,72 @@
   --shadow-overlay: 0 20px 48px rgba(4, 8, 7, 0.64);
   --bevel-control: inset 0 1px 0 rgba(255, 255, 255, 0.16),
     0 1px 2px rgba(0, 0, 0, 0.24);
+
+  /* Treemap matte mineral palette (10 distinct hues + 2 locked tints, WCAG AA verified) */
+  --treemap-tone-0-bg: #143931;
+  --treemap-tone-0-fg: #eaf8f4;
+  --treemap-tone-0-meta: #b6e0d5;
+  --treemap-tone-0-border: #2e7f6d;
+
+  --treemap-tone-1-bg: #162d47;
+  --treemap-tone-1-fg: #eaf2fc;
+  --treemap-tone-1-meta: #b8d2ef;
+  --treemap-tone-1-border: #3a6ea5;
+
+  --treemap-tone-2-bg: #3f2915;
+  --treemap-tone-2-fg: #fcf0e3;
+  --treemap-tone-2-meta: #e7c6a4;
+  --treemap-tone-2-border: #966131;
+
+  --treemap-tone-3-bg: #312046;
+  --treemap-tone-3-fg: #f4eefc;
+  --treemap-tone-3-meta: #d5c0ee;
+  --treemap-tone-3-border: #815dae;
+
+  --treemap-tone-4-bg: #233624;
+  --treemap-tone-4-fg: #ecf6ed;
+  --treemap-tone-4-meta: #bed9c0;
+  --treemap-tone-4-border: #4f7d53;
+
+  --treemap-tone-5-bg: #222e36;
+  --treemap-tone-5-fg: #edf2f5;
+  --treemap-tone-5-meta: #bccbd4;
+  --treemap-tone-5-border: #526d7f;
+
+  --treemap-tone-6-bg: #12343d;
+  --treemap-tone-6-fg: #e7f5f8;
+  --treemap-tone-6-meta: #b1d8e2;
+  --treemap-tone-6-border: #2f7889;
+
+  --treemap-tone-7-bg: #3a3117;
+  --treemap-tone-7-fg: #faf4e1;
+  --treemap-tone-7-meta: #e0d1a3;
+  --treemap-tone-7-border: #8c7634;
+
+  --treemap-tone-8-bg: #212545;
+  --treemap-tone-8-fg: #eceefa;
+  --treemap-tone-8-meta: #bec4e8;
+  --treemap-tone-8-border: #535da1;
+
+  --treemap-tone-9-bg: #1e3330;
+  --treemap-tone-9-fg: #eaf5f3;
+  --treemap-tone-9-meta: #b6d6d0;
+  --treemap-tone-9-border: #4b7a73;
+
+  --treemap-locked-bg: #2d1b22;
+  --treemap-locked-fg: #fdecef;
+  --treemap-locked-meta: #e8c0c8;
+  --treemap-locked-border: #9a4d62;
+
+  --treemap-locked-alt-bg: #271d29;
+  --treemap-locked-alt-fg: #f7eaf6;
+  --treemap-locked-alt-meta: #d9bed7;
+  --treemap-locked-alt-border: #865786;
+
+  --treemap-others-bg: #1c2321;
+  --treemap-others-fg: #e6eae8;
+  --treemap-others-meta: #b5c0bc;
+  --treemap-others-border: #5d6d68;
 }
 
 [data-theme="cleanAiryLight"] {
@@ -189,4 +255,70 @@
   --shadow-overlay: 0 18px 42px rgba(26, 31, 29, 0.16);
   --bevel-control: inset 0 1px 0 rgba(255, 255, 255, 0.24),
     0 1px 2px rgba(26, 31, 29, 0.08);
+
+  /* Treemap matte mineral palette (Warm Paper Light, 10 distinct hues + 2 locked tints) */
+  --treemap-tone-0-bg: #ccebe2;
+  --treemap-tone-0-fg: #0d382e;
+  --treemap-tone-0-meta: #1f5548;
+  --treemap-tone-0-border: #438a7a;
+
+  --treemap-tone-1-bg: #d2e5f8;
+  --treemap-tone-1-fg: #102e52;
+  --treemap-tone-1-meta: #224a78;
+  --treemap-tone-1-border: #527fb3;
+
+  --treemap-tone-2-bg: #f6dfca;
+  --treemap-tone-2-fg: #4c2408;
+  --treemap-tone-2-meta: #6b3812;
+  --treemap-tone-2-border: #a66d3c;
+
+  --treemap-tone-3-bg: #e5d8f6;
+  --treemap-tone-3-fg: #31194f;
+  --treemap-tone-3-meta: #4e2d76;
+  --treemap-tone-3-border: #8866b5;
+
+  --treemap-tone-4-bg: #d8ead9;
+  --treemap-tone-4-fg: #1b381f;
+  --treemap-tone-4-meta: #2f5534;
+  --treemap-tone-4-border: #56875b;
+
+  --treemap-tone-5-bg: #d8e3e9;
+  --treemap-tone-5-fg: #1a2d38;
+  --treemap-tone-5-meta: #314957;
+  --treemap-tone-5-border: #607d8e;
+
+  --treemap-tone-6-bg: #cce6ec;
+  --treemap-tone-6-fg: #0f343d;
+  --treemap-tone-6-meta: #21505c;
+  --treemap-tone-6-border: #498491;
+
+  --treemap-tone-7-bg: #f4ebc9;
+  --treemap-tone-7-fg: #423209;
+  --treemap-tone-7-meta: #5d4914;
+  --treemap-tone-7-border: #91792e;
+
+  --treemap-tone-8-bg: #dadff5;
+  --treemap-tone-8-fg: #1e2550;
+  --treemap-tone-8-meta: #333d72;
+  --treemap-tone-8-border: #6670ab;
+
+  --treemap-tone-9-bg: #d2e8e4;
+  --treemap-tone-9-fg: #143631;
+  --treemap-tone-9-meta: #26514b;
+  --treemap-tone-9-border: #528780;
+
+  --treemap-locked-bg: #f6e4e7;
+  --treemap-locked-fg: #6b1a2d;
+  --treemap-locked-meta: #83273d;
+  --treemap-locked-border: #b86377;
+
+  --treemap-locked-alt-bg: #efe0e9;
+  --treemap-locked-alt-fg: #561b3e;
+  --treemap-locked-alt-meta: #732c56;
+  --treemap-locked-alt-border: #aa6990;
+
+  --treemap-others-bg: #e5e0d7;
+  --treemap-others-fg: #262b29;
+  --treemap-others-meta: #3f4744;
+  --treemap-others-border: #7a756b;
 }

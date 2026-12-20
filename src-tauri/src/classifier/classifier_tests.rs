@@ -5,7 +5,7 @@ use tempfile::TempDir;
 
 use super::app_registry::{extract_app_dir_from_command, AppIndex, AppSource, InstalledApp};
 use super::downloads_inspect::{read_pe_version_info, PeVersionInfo};
-use super::rules::ClassificationEnv;
+use super::rules::{is_pure_junk_root_dir, ClassificationEnv};
 use super::{classify_item, ClassifyInput, DuplicateRole};
 use crate::models::SafetyLevel;
 
@@ -27,6 +27,7 @@ fn build_mock_env(root: &Path) -> ClassificationEnv {
             .join("AppData")
             .join("Local")
             .join("Temp"),
+        user_profile: root.join("Users").join("Alice"),
         downloads_dir: root.join("Users").join("Alice").join("Downloads"),
         cloud_roots: vec![root.join("Users").join("Alice").join("OneDrive")],
     };
@@ -37,6 +38,7 @@ fn build_mock_env(root: &Path) -> ClassificationEnv {
     fs::create_dir_all(&env.local_app_data).expect("local appdata");
     fs::create_dir_all(&env.roaming_app_data).expect("roaming appdata");
     fs::create_dir_all(&env.temp_dir).expect("temp dir");
+    fs::create_dir_all(&env.user_profile).expect("user profile");
     fs::create_dir_all(&env.downloads_dir).expect("downloads dir");
     fs::create_dir_all(&env.cloud_roots[0]).expect("onedrive dir");
     env
@@ -70,6 +72,26 @@ fn build_mock_app_index(env: &ClassificationEnv) -> AppIndex {
                 .local_app_data
                 .join("Packages")
                 .join("Microsoft.Windows.Photos_8wekyb3d8bbwe")],
+        },
+        InstalledApp {
+            display_name: "Microsoft Teams".to_string(),
+            publisher: Some("Microsoft Corporation".to_string()),
+            source: AppSource::MsixPackage,
+            package_family_name: Some("MSTeams_8wekyb3d8bbwe".to_string()),
+            owned_dirs: vec![env
+                .local_app_data
+                .join("Packages")
+                .join("MSTeams_8wekyb3d8bbwe")],
+        },
+        InstalledApp {
+            display_name: "Some Store App".to_string(),
+            publisher: Some("Example Corp".to_string()),
+            source: AppSource::MsixPackage,
+            package_family_name: Some("SomeStoreApp_8wekyb3d8bbwe".to_string()),
+            owned_dirs: vec![env
+                .local_app_data
+                .join("Packages")
+                .join("SomeStoreApp_8wekyb3d8bbwe")],
         },
     ])
 }
@@ -370,5 +392,442 @@ fn app_registry_command_extraction_and_live_windows_smoke() {
                 pe.company_name
             );
         }
+    }
+}
+
+#[test]
+fn priority_4_expanded_browser_and_daily_app_caches() {
+    let temp = TempDir::new().expect("temp");
+    let env = build_mock_env(temp.path());
+    let apps = build_mock_app_index(&env);
+
+    let cases = [
+        (
+            env.local_app_data
+                .join("Opera Software")
+                .join("Opera Stable")
+                .join("Cache")
+                .join("Cache_Data"),
+            "SR-JNK-OPERA",
+            Some("opera.exe"),
+        ),
+        (
+            env.local_app_data
+                .join("Opera Software")
+                .join("Opera Stable")
+                .join("Default")
+                .join("Code Cache"),
+            "SR-JNK-OPERA",
+            Some("opera.exe"),
+        ),
+        (
+            env.local_app_data
+                .join("Opera Software")
+                .join("Opera GX Stable")
+                .join("GPUCache"),
+            "SR-JNK-OPERA",
+            Some("opera.exe"),
+        ),
+        (
+            env.local_app_data
+                .join("Opera Software")
+                .join("Opera GX Stable")
+                .join("Default")
+                .join("Service Worker")
+                .join("CacheStorage"),
+            "SR-JNK-OPERA",
+            Some("opera.exe"),
+        ),
+        (
+            env.local_app_data
+                .join("Vivaldi")
+                .join("User Data")
+                .join("Default")
+                .join("Cache")
+                .join("Cache_Data"),
+            "SR-JNK-VIVALDI",
+            Some("vivaldi.exe"),
+        ),
+        (
+            env.roaming_app_data
+                .join("discord")
+                .join("Cache")
+                .join("Cache_Data"),
+            "SR-JNK-APP-DISCORD",
+            Some("Discord.exe"),
+        ),
+        (
+            env.roaming_app_data.join("discord").join("Code Cache"),
+            "SR-JNK-APP-DISCORD",
+            Some("Discord.exe"),
+        ),
+        (
+            env.roaming_app_data.join("discord").join("GPUCache"),
+            "SR-JNK-APP-DISCORD",
+            Some("Discord.exe"),
+        ),
+        (
+            env.local_app_data.join("Spotify").join("Data"),
+            "SR-JNK-APP-SPOTIFY",
+            Some("Spotify.exe"),
+        ),
+        (
+            env.local_app_data.join("Spotify").join("Storage"),
+            "SR-JNK-APP-SPOTIFY",
+            Some("Spotify.exe"),
+        ),
+        (
+            env.roaming_app_data
+                .join("Code")
+                .join("Cache")
+                .join("Cache_Data"),
+            "SR-JNK-APP-VSCODE",
+            Some("Code.exe"),
+        ),
+        (
+            env.roaming_app_data.join("Code").join("CachedData"),
+            "SR-JNK-APP-VSCODE",
+            Some("Code.exe"),
+        ),
+        (
+            env.roaming_app_data.join("Code").join("GPUCache"),
+            "SR-JNK-APP-VSCODE",
+            Some("Code.exe"),
+        ),
+        (
+            env.roaming_app_data
+                .join("Code")
+                .join("CachedExtensionVSIXs"),
+            "SR-JNK-APP-VSCODE",
+            Some("Code.exe"),
+        ),
+        (
+            env.local_app_data
+                .join("Steam")
+                .join("htmlcache")
+                .join("Cache")
+                .join("Cache_Data"),
+            "SR-JNK-APP-STEAM",
+            Some("steam.exe"),
+        ),
+        (
+            env.local_app_data
+                .join("Steam")
+                .join("htmlcache")
+                .join("Code Cache"),
+            "SR-JNK-APP-STEAM",
+            Some("steam.exe"),
+        ),
+        (
+            env.local_app_data
+                .join("Steam")
+                .join("htmlcache")
+                .join("GPUCache"),
+            "SR-JNK-APP-STEAM",
+            Some("steam.exe"),
+        ),
+        (
+            env.local_app_data
+                .join("Packages")
+                .join("MSTeams_8wekyb3d8bbwe")
+                .join("LocalCache")
+                .join("Microsoft")
+                .join("MSTeams")
+                .join("EBWebView")
+                .join("Default")
+                .join("Cache")
+                .join("Cache_Data"),
+            "SR-JNK-APP-TEAMS",
+            Some("ms-teams.exe"),
+        ),
+        (
+            env.roaming_app_data
+                .join("Microsoft")
+                .join("Teams")
+                .join("Cache")
+                .join("Cache_Data"),
+            "SR-JNK-APP-TEAMS",
+            Some("Teams.exe"),
+        ),
+        (
+            env.roaming_app_data
+                .join("Microsoft")
+                .join("Teams")
+                .join("Code Cache"),
+            "SR-JNK-APP-TEAMS",
+            Some("Teams.exe"),
+        ),
+        (
+            env.roaming_app_data
+                .join("Microsoft")
+                .join("Teams")
+                .join("GPUCache"),
+            "SR-JNK-APP-TEAMS",
+            Some("Teams.exe"),
+        ),
+    ];
+
+    for (path, expected_rule, expected_proc) in cases {
+        let res = classify_item(&ClassifyInput::dir(&path), &env, &apps);
+        assert_eq!(res.safety_level, SafetyLevel::SafeToDelete, "path={path:?}");
+        assert_eq!(res.explanation.rule_code, expected_rule, "path={path:?}");
+        assert_eq!(
+            res.associated_process.as_deref(),
+            expected_proc,
+            "path={path:?}"
+        );
+        assert!(res.default_checked, "path={path:?}");
+        assert!(!res.explanation.detail.contains('\u{2014}'));
+    }
+}
+
+#[test]
+fn priority_4_windows_crashdump_msix_and_unchecked_dev_caches() {
+    let temp = TempDir::new().expect("temp");
+    let env = build_mock_env(temp.path());
+    let apps = build_mock_app_index(&env);
+
+    // Windows CrashDumps & MSIX caches: default_checked = true
+    let windows_cases = [
+        (
+            env.local_app_data.join("CrashDumps").join("app.exe.1234.dmp"),
+            "SR-JNK-CRASHDUMP",
+        ),
+        (
+            env.local_app_data
+                .join("Packages")
+                .join("Microsoft.Windows.Photos_8wekyb3d8bbwe")
+                .join("AC")
+                .join("INetCache"),
+            "SR-JNK-MSIX-CACHE",
+        ),
+        (
+            env.local_app_data
+                .join("Packages")
+                .join("Microsoft.Windows.Photos_8wekyb3d8bbwe")
+                .join("TempState")
+                .join("temp.bin"),
+            "SR-JNK-MSIX-CACHE",
+        ),
+    ];
+
+    for (path, expected_rule) in windows_cases {
+        let res = classify_item(&ClassifyInput::file(&path), &env, &apps);
+        assert_eq!(res.safety_level, SafetyLevel::SafeToDelete, "path={path:?}");
+        assert_eq!(res.explanation.rule_code, expected_rule, "path={path:?}");
+        assert_eq!(res.associated_process, None, "path={path:?}");
+        assert!(res.default_checked, "path={path:?}");
+    }
+
+    // CrashDumps root itself must NOT be SafeToDelete
+    let crashdumps_root = env.local_app_data.join("CrashDumps");
+    let res_root = classify_item(&ClassifyInput::dir(&crashdumps_root), &env, &apps);
+    assert_eq!(res_root.safety_level, SafetyLevel::CheckFirst);
+    assert_eq!(res_root.explanation.rule_code, "SR-APP-APPDATA");
+
+    // Developer package caches: SafeToDelete, associated_process = None, default_checked = false
+    let dev_cases = [
+        (
+            env.local_app_data.join("npm-cache").join("_cacache"),
+            "SR-JNK-DEV-NPM",
+        ),
+        (
+            env.roaming_app_data.join("npm-cache").join("pkg.tgz"),
+            "SR-JNK-DEV-NPM",
+        ),
+        (
+            env.local_app_data.join("pnpm-store").join("v3"),
+            "SR-JNK-DEV-PNPM",
+        ),
+        (
+            env.local_app_data.join("pnpm").join("store").join("v3"),
+            "SR-JNK-DEV-PNPM",
+        ),
+        (
+            env.local_app_data.join("Yarn").join("Cache").join("v6"),
+            "SR-JNK-DEV-YARN",
+        ),
+        (
+            env.local_app_data.join("pip").join("Cache").join("http"),
+            "SR-JNK-DEV-PIP",
+        ),
+        (
+            env.user_profile
+                .join(".cargo")
+                .join("registry")
+                .join("cache")
+                .join("index"),
+            "SR-JNK-DEV-CARGO",
+        ),
+        (
+            env.user_profile
+                .join(".cargo")
+                .join("registry")
+                .join("src")
+                .join("crate"),
+            "SR-JNK-DEV-CARGO",
+        ),
+        (
+            env.user_profile
+                .join(".gradle")
+                .join("caches")
+                .join("modules-2"),
+            "SR-JNK-DEV-GRADLE",
+        ),
+        (
+            env.user_profile
+                .join(".nuget")
+                .join("packages")
+                .join("serilog"),
+            "SR-JNK-DEV-NUGET",
+        ),
+        (
+            env.local_app_data.join("NuGet").join("v3-cache").join("feed"),
+            "SR-JNK-DEV-NUGET",
+        ),
+    ];
+
+    for (path, expected_rule) in dev_cases {
+        let res = classify_item(&ClassifyInput::dir(&path), &env, &apps);
+        assert_eq!(res.safety_level, SafetyLevel::SafeToDelete, "path={path:?}");
+        assert_eq!(res.explanation.rule_code, expected_rule, "path={path:?}");
+        assert_eq!(res.associated_process, None, "path={path:?}");
+        assert!(!res.default_checked, "path={path:?}");
+        assert!(
+            res.explanation.detail.contains("diunduh ulang"),
+            "expected re-download explanation for {path:?}, got: {}",
+            res.explanation.detail
+        );
+        assert!(!res.explanation.detail.contains('\u{2014}'));
+    }
+}
+
+#[test]
+fn negative_safety_protects_sessions_settings_credentials_and_msix_localcache() {
+    let temp = TempDir::new().expect("temp");
+    let env = build_mock_env(temp.path());
+    let apps = build_mock_app_index(&env);
+
+    let check_first_cases = [
+        (
+            env.roaming_app_data.join("discord").join("Local Storage"),
+            "SR-APP-APPDATA",
+        ),
+        (
+            env.roaming_app_data.join("Spotify").join("prefs"),
+            "SR-APP-APPDATA",
+        ),
+        (
+            env.roaming_app_data
+                .join("Code")
+                .join("User")
+                .join("settings.json"),
+            "SR-APP-APPDATA",
+        ),
+        (
+            env.local_app_data.join("Steam").join("userdata"),
+            "SR-APP-APPDATA",
+        ),
+        (
+            env.local_app_data
+                .join("Opera Software")
+                .join("Opera Stable")
+                .join("Default")
+                .join("Login Data"),
+            "SR-APP-APPDATA",
+        ),
+        (
+            env.local_app_data
+                .join("Vivaldi")
+                .join("User Data")
+                .join("Default")
+                .join("Cookies"),
+            "SR-APP-APPDATA",
+        ),
+        (
+            env.user_profile.join(".cargo").join("bin"),
+            "SR-FALLBACK",
+        ),
+        (
+            env.user_profile.join(".cargo").join("credentials.toml"),
+            "SR-FALLBACK",
+        ),
+        (
+            env.user_profile.join(".gradle").join("gradle.properties"),
+            "SR-FALLBACK",
+        ),
+    ];
+
+    for (path, expected_rule) in check_first_cases {
+        let res = classify_item(&ClassifyInput::file(&path), &env, &apps);
+        assert_eq!(res.safety_level, SafetyLevel::CheckFirst, "path={path:?}");
+        assert_eq!(res.explanation.rule_code, expected_rule, "path={path:?}");
+        assert!(!res.default_checked, "path={path:?}");
+    }
+
+    // Store app LocalCache must remain Locked (SR-APP-MSIX)
+    let store_local_cache = env
+        .local_app_data
+        .join("Packages")
+        .join("SomeStoreApp_8wekyb3d8bbwe")
+        .join("LocalCache")
+        .join("data.db");
+    let res_store = classify_item(&ClassifyInput::file(&store_local_cache), &env, &apps);
+    assert_eq!(res_store.safety_level, SafetyLevel::Locked);
+    assert_eq!(res_store.explanation.rule_code, "SR-APP-MSIX");
+
+    // Non-cache folders inside Teams LocalCache must also stay Locked (SR-APP-MSIX)
+    let teams_indexeddb = env
+        .local_app_data
+        .join("Packages")
+        .join("MSTeams_8wekyb3d8bbwe")
+        .join("LocalCache")
+        .join("Microsoft")
+        .join("MSTeams")
+        .join("EBWebView")
+        .join("Default")
+        .join("IndexedDB");
+    let res_teams_idb = classify_item(&ClassifyInput::dir(&teams_indexeddb), &env, &apps);
+    assert_eq!(res_teams_idb.safety_level, SafetyLevel::Locked);
+    assert_eq!(res_teams_idb.explanation.rule_code, "SR-APP-MSIX");
+}
+
+#[test]
+fn pure_junk_root_dir_helper_matches_expected_roots() {
+    let temp = TempDir::new().expect("temp");
+    let env = build_mock_env(temp.path());
+
+    let expected_true = [
+        env.temp_dir.clone(),
+        env.local_app_data.join("CrashDumps"),
+        env.local_app_data.join("D3DSCache"),
+        env.local_app_data.join("NVIDIA").join("DXCache"),
+        env.local_app_data.join("AMD").join("DxCache"),
+        env.local_app_data.join("npm-cache"),
+        env.roaming_app_data.join("npm-cache"),
+        env.local_app_data.join("pnpm-store"),
+        env.local_app_data.join("pnpm").join("store"),
+        env.local_app_data.join("Yarn").join("Cache"),
+        env.local_app_data.join("pip").join("Cache"),
+        env.local_app_data.join("NuGet").join("v3-cache"),
+        env.user_profile.join(".cargo").join("registry").join("cache"),
+        env.user_profile.join(".cargo").join("registry").join("src"),
+        env.user_profile.join(".gradle").join("caches"),
+        env.user_profile.join(".nuget").join("packages"),
+    ];
+    for p in expected_true {
+        assert!(is_pure_junk_root_dir(&p, &env), "expected true for {p:?}");
+    }
+
+    let expected_false = [
+        env.local_app_data.join("Android"),
+        env.roaming_app_data.join("discord"),
+        env.local_app_data.join("Packages"),
+        env.local_app_data.join("npm-cache").join("_cacache"),
+        env.user_profile.join(".cargo"),
+        env.user_profile.join(".gradle"),
+    ];
+    for p in expected_false {
+        assert!(!is_pure_junk_root_dir(&p, &env), "expected false for {p:?}");
     }
 }

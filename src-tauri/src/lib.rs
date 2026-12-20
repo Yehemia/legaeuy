@@ -40,6 +40,7 @@ pub fn run() {
             commands::get_drives_overview,
             commands::start_scan,
             commands::cancel_scan,
+            commands::get_folder_children,
             commands::execute_cleanup,
             commands::open_in_explorer,
             commands::open_windows_uninstall,

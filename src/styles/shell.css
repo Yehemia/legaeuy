@@ -752,10 +752,12 @@
   .icon-rail {
     grid-row: 2;
     flex-direction: row;
-    justify-content: space-around;
-    padding: var(--space-1) var(--space-2);
+    justify-content: space-between;
+    gap: 2px;
+    padding: var(--space-1);
     border-right: none;
     border-top: 1px solid var(--border-subtle);
+    overflow: hidden;
   }
 
   .icon-rail__brand,
@@ -766,21 +768,34 @@
   .icon-rail__group {
     flex-direction: row;
     justify-content: space-around;
-    gap: var(--space-1);
+    gap: 2px;
     width: auto;
-    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .icon-rail__group:first-child {
+    flex: 5 1 0;
+  }
+
+  .icon-rail__group:last-child {
+    flex: 2 1 0;
   }
 
   .rail-btn {
     flex-direction: column;
+    flex: 1 1 0;
     width: auto;
     min-width: var(--target-min);
-    padding: 4px 6px;
+    padding: 4px 2px;
     gap: 2px;
   }
 
   .rail-btn__label {
     display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .top-header {

@@ -455,3 +455,132 @@ export function SidebarToggleIcon({
     </svg>
   );
 }
+
+export function FolderMapIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <rect
+        x="2.5"
+        y="3"
+        width="8"
+        height="14"
+        rx="1.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <rect
+        x="12.5"
+        y="3"
+        width="5"
+        height="7.5"
+        rx="1.4"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <rect
+        x="12.5"
+        y="12.5"
+        width="5"
+        height="4.5"
+        rx="1.2"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}
+
+export function FolderEntryIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        d="M2 4.3C2 3.6 2.6 3 3.3 3H6.3L7.6 4.5H12.7C13.4 4.5 14 5.1 14 5.8V11.7C14 12.4 13.4 13 12.7 13H3.3C2.6 13 2 12.4 2 11.7V4.3Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function FileEntryIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        d="M4 2.2H9.3L12.5 5.4V12.5C12.5 13.2 11.9 13.8 11.2 13.8H4C3.3 13.8 2.7 13.2 2.7 12.5V3.5C2.7 2.8 3.3 2.2 4 2.2Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 2.4V5.6H12.2"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function ChevronRightIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        d="M6 3.5L10.5 8L6 12.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function ArrowUpIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        d="M8 12.8V3.4M4 7.2L8 3.2L12 7.2"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

@@ -274,6 +274,8 @@ fn walk_safe_parallel_skips_real_windows_junction_without_infinite_loop() {
     });
 
     let (dir_bytes, dir_files, dir_cancelled) = directory_physical_size(&parent, &cancel);
+    let (st_bytes, st_files, st_cancelled) =
+        directory_physical_size_single_thread(&parent, &cancel);
     let _ = fs::remove_dir(&junction);
 
     let mut names = visited.into_inner().expect("visited");
@@ -285,4 +287,218 @@ fn walk_safe_parallel_skips_real_windows_junction_without_infinite_loop() {
     assert!(!dir_cancelled);
     assert_eq!(dir_files, 2);
     assert_eq!(dir_bytes, 25);
+    assert!(!st_cancelled);
+    assert_eq!(st_files, 2);
+    assert_eq!(st_bytes, 25);
+}
+
+#[test]
+fn walker_summarizes_dev_artifact_dir_without_emitting_inner_files() {
+    let temp = TempDir::new().expect("tempdir");
+    let project = temp.path().join("project");
+    let node_modules = project.join("node_modules");
+    fs::create_dir_all(node_modules.join("pkg-a")).expect("pkg-a");
+    fs::create_dir_all(node_modules.join("pkg-b")).expect("pkg-b");
+
+    fs::write(project.join("index.js"), vec![1u8; 128]).expect("index.js");
+    let mut expected_dev_bytes = 0u64;
+    for i in 0..50 {
+        let dir = if i < 25 {
+            node_modules.join("pkg-a")
+        } else {
+            node_modules.join("pkg-b")
+        };
+        let len = 64 + i as u64;
+        fs::write(dir.join(format!("mod_{i:02}.js")), vec![2u8; len as usize]).expect("mod file");
+        expected_dev_bytes += len;
+    }
+
+    let cancel = AtomicBool::new(false);
+    let options = WalkOptions {
+        cloud_roots: Vec::new(),
+        dev_artifact_dir_names: vec!["node_modules".to_string()],
+        emit_dirs: false,
+        ..WalkOptions::default()
+    };
+
+    // Test walk_safe
+    let mut seq_entries = Vec::new();
+    let seq_stats = walk_safe(&project, &options, &cancel, |e| seq_entries.push(e));
+    assert!(!seq_stats.cancelled);
+    assert_eq!(seq_entries.len(), 2, "expected only index.js and node_modules summary");
+    let seq_dev = seq_entries
+        .iter()
+        .find(|e| e.is_dev_artifact)
+        .expect("dev artifact summary in walk_safe");
+    assert!(seq_dev.is_dir);
+    assert_eq!(seq_dev.physical_size, expected_dev_bytes);
+    assert_eq!(seq_dev.dev_artifact_item_count, 50);
+    assert!(!seq_entries.iter().any(|e| e.path.to_string_lossy().contains("mod_")));
+
+    // Test walk_safe_parallel
+    let par_collected = Mutex::new(Vec::new());
+    let par_stats = walk_safe_parallel(&project, &options, 4, &cancel, |batch| {
+        par_collected.lock().expect("lock").extend(batch);
+    });
+    let par_entries = par_collected.into_inner().expect("par entries");
+    assert!(!par_stats.cancelled);
+    assert_eq!(par_entries.len(), 2, "expected only index.js and node_modules summary");
+    let par_dev = par_entries
+        .iter()
+        .find(|e| e.is_dev_artifact)
+        .expect("dev artifact summary in walk_safe_parallel");
+    assert!(par_dev.is_dir);
+    assert_eq!(par_dev.physical_size, expected_dev_bytes);
+    assert_eq!(par_dev.dev_artifact_item_count, 50);
+    assert!(!par_entries.iter().any(|e| e.path.to_string_lossy().contains("mod_")));
+}
+
+#[test]
+fn recommended_workers_leaves_one_thread_free_and_caps_at_eight() {
+    assert_eq!(compute_recommended_workers(0), 1);
+    assert_eq!(compute_recommended_workers(1), 1);
+    assert_eq!(compute_recommended_workers(2), 1);
+    assert_eq!(compute_recommended_workers(4), 3);
+    assert_eq!(compute_recommended_workers(8), 7);
+    assert_eq!(compute_recommended_workers(12), 8);
+    assert_eq!(compute_recommended_workers(32), 8);
+    let runtime = recommended_scan_workers();
+    assert!((1..=8).contains(&runtime));
+}
+
+#[test]
+fn walk_safe_parallel_shares_nested_dev_artifact_subtrees_without_duplicates() {
+    let temp = TempDir::new().expect("tempdir");
+    let root = temp.path().join("workspace");
+    let nm = root.join("node_modules");
+    let nested_nm = nm.join("pkg-a").join("node_modules").join("dep");
+    let deep_target = root.join("rust-app").join("target").join("debug").join("deps");
+    fs::create_dir_all(&nested_nm).expect("nested node_modules");
+    fs::create_dir_all(&deep_target).expect("deep target");
+
+    fs::write(root.join("README.md"), vec![0u8; 40]).expect("readme");
+    fs::write(nm.join("a.js"), vec![1u8; 100]).expect("a.js");
+    fs::write(nested_nm.join("b.js"), vec![2u8; 250]).expect("b.js");
+    fs::write(deep_target.join("lib.rlib"), vec![3u8; 500]).expect("lib.rlib");
+
+    let cancel = AtomicBool::new(false);
+    let options = WalkOptions {
+        cloud_roots: Vec::new(),
+        dev_artifact_dir_names: vec!["node_modules".to_string(), "target".to_string()],
+        emit_dirs: true,
+        ..WalkOptions::default()
+    };
+
+    let collected = Mutex::new(Vec::new());
+    let stats = walk_safe_parallel(&root, &options, 4, &cancel, |batch| {
+        collected.lock().expect("lock").extend(batch);
+    });
+    let entries = collected.into_inner().expect("entries");
+
+    assert!(!stats.cancelled);
+    assert_eq!(stats.visited_files, 4);
+
+    let dev_entries: Vec<_> = entries.iter().filter(|e| e.is_dev_artifact).collect();
+    assert_eq!(dev_entries.len(), 2, "only outer node_modules and target should emit");
+
+    let nm_entry = dev_entries
+        .iter()
+        .find(|e| e.path == nm)
+        .expect("outer node_modules summary");
+    assert_eq!(nm_entry.physical_size, 350);
+    assert_eq!(nm_entry.dev_artifact_item_count, 2);
+
+    let target_entry = dev_entries
+        .iter()
+        .find(|e| e.path == root.join("rust-app").join("target"))
+        .expect("target summary");
+    assert_eq!(target_entry.physical_size, 500);
+    assert_eq!(target_entry.dev_artifact_item_count, 1);
+
+    // Ensure no duplicate non-dev entry was emitted for node_modules or target,
+    // and no inner files escaped into the batch stream.
+    assert!(!entries
+        .iter()
+        .any(|e| !e.is_dev_artifact && (e.path == nm || e.path == target_entry.path)));
+    assert!(!entries
+        .iter()
+        .any(|e| e.path.ends_with("a.js") || e.path.ends_with("b.js") || e.path.ends_with("lib.rlib")));
+}
+
+#[cfg(windows)]
+#[test]
+fn walk_safe_parallel_skips_junction_inside_dev_artifact_dir() {
+    let temp = TempDir::new().expect("tempdir");
+    let root = temp.path().join("proj");
+    let nm = root.join("node_modules");
+    fs::create_dir_all(&nm).expect("node_modules");
+    fs::write(nm.join("index.js"), vec![7u8; 64]).expect("index.js");
+
+    let junction = nm.join("self_loop");
+    let status = std::process::Command::new("cmd")
+        .args([
+            "/C",
+            "mklink",
+            "/J",
+            junction.to_str().expect("junction utf8"),
+            nm.to_str().expect("nm utf8"),
+        ])
+        .status()
+        .expect("run mklink /J");
+    assert!(status.success(), "mklink /J should succeed without admin");
+
+    let cancel = AtomicBool::new(false);
+    let options = WalkOptions {
+        cloud_roots: Vec::new(),
+        dev_artifact_dir_names: vec!["node_modules".to_string()],
+        emit_dirs: false,
+        ..WalkOptions::default()
+    };
+
+    let collected = Mutex::new(Vec::new());
+    let stats = walk_safe_parallel(&root, &options, 4, &cancel, |batch| {
+        collected.lock().expect("lock").extend(batch);
+    });
+    let _ = fs::remove_dir(&junction);
+
+    let entries = collected.into_inner().expect("entries");
+    assert!(!stats.cancelled);
+    assert_eq!(stats.skipped_reparse_points, 1);
+    assert_eq!(entries.len(), 1);
+    assert!(entries[0].is_dev_artifact);
+    assert_eq!(entries[0].physical_size, 64);
+    assert_eq!(entries[0].dev_artifact_item_count, 1);
+}
+
+#[cfg(windows)]
+#[test]
+fn find_pattern_and_filetime_helpers_behave_accurately() {
+    let decode = |v: Vec<u16>| {
+        let end = v.iter().position(|&c| c == 0).unwrap_or(v.len());
+        String::from_utf16_lossy(&v[..end])
+    };
+    assert_eq!(decode(build_find_pattern(Path::new(r"C:\"))), r"C:\*");
+    assert_eq!(
+        decode(build_find_pattern(Path::new(r"C:\Users\Alice"))),
+        r"C:\Users\Alice\*"
+    );
+    assert_eq!(
+        decode(build_find_pattern(Path::new(r"C:\Users\Alice\"))),
+        r"C:\Users\Alice\*"
+    );
+
+    let long_path = format!(r"C:\{}", "a".repeat(250));
+    assert_eq!(
+        decode(build_find_pattern(Path::new(&long_path))),
+        format!(r"\\?\{long_path}\*")
+    );
+
+    // 2024-01-01T00:00:00Z = 1_704_067_200 unix seconds
+    let total_secs = 11_644_473_600u64 + 1_704_067_200u64;
+    let ticks = total_secs * 10_000_000u64;
+    let ft = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    assert_eq!(filetime_to_unix_sec(ft), 1_704_067_200);
 }

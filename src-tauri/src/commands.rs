@@ -12,11 +12,14 @@ use crate::cleaner::{
     collect_running_process_names, execute_guarded_cleanup, WindowsDeleteBackend,
 };
 use crate::models::{
-    CleanupHistoryEntry, DeleteBatchResult, DeleteRequest, DriveInfo, ScanCancelledEvent,
-    ScanErrorEvent, StartScanRequest, StartScanResponse, UserSettings,
+    CleanupHistoryEntry, DeleteBatchResult, DeleteRequest, DriveInfo, FolderChildrenPayload,
+    GetFolderChildrenRequest, ScanCancelledEvent, ScanErrorEvent, ScanMode, StartScanRequest,
+    StartScanResponse, UserSettings,
 };
+use crate::scanner::folder_tree::DEFAULT_FOLDER_CHILDREN_LIMIT;
 use crate::scanner::junk::JunkScanOptions;
-use crate::scanner::{collect_active_process_paths, execute_scan, ScanSessionCache};
+use crate::scanner::walker::normalize_path_key;
+use crate::scanner::{collect_active_process_paths, execute_scan_with_tree, ScanSessionCache};
 use crate::storage::local_store::LocalStore;
 
 pub const EVENT_SCAN_PROGRESS: &str = "scan://progress";
@@ -120,14 +123,20 @@ pub fn start_scan(
         }
 
         let target_label = request.target_path.clone().unwrap_or_default();
+        let drive_used_bytes = if request.mode == ScanMode::DeepDrive {
+            lookup_drive_used_bytes(request.target_path.as_deref())
+        } else {
+            None
+        };
 
-        let result = execute_scan(
+        let result = execute_scan_with_tree(
             &scan_id_bg,
             &request,
             &env,
             &app_index,
             &active_processes,
             JunkScanOptions::default(),
+            drive_used_bytes,
             &cancel_token,
             |progress| {
                 if !cancel_token.load(Ordering::Acquire) {
@@ -137,13 +146,20 @@ pub fn start_scan(
         );
 
         match result {
-            Ok(Some(payload)) => {
+            Ok(Some(outcome)) => {
                 if cancel_token.load(Ordering::Acquire) {
                     emit_cancelled();
                     return;
                 }
+                let payload = outcome.payload.clone();
                 if let Ok(mut cache) = scan_cache.lock() {
-                    cache.finish_scan(&scan_id_bg, payload.clone());
+                    cache.finish_scan_with_context(
+                        &scan_id_bg,
+                        outcome,
+                        active_processes,
+                        env,
+                        app_index,
+                    );
                 }
                 let _ = app.emit(EVENT_SCAN_COMPLETED, payload);
             }
@@ -171,6 +187,75 @@ pub fn start_scan(
     });
 
     Ok(StartScanResponse { scan_id })
+}
+
+fn lookup_drive_used_bytes(target_path: Option<&str>) -> Option<u64> {
+    let raw = target_path?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let target_key = normalize_path_key(Path::new(raw));
+    let disks = Disks::new_with_refreshed_list();
+    disks.list().iter().find_map(|disk| {
+        let mount_key = normalize_path_key(disk.mount_point());
+        if mount_key == target_key {
+            Some(disk.total_space().saturating_sub(disk.available_space()))
+        } else {
+            None
+        }
+    })
+}
+
+/// Returns paginated direct children of a folder node inside the active scan's FolderTreeStore.
+#[tauri::command]
+pub fn get_folder_children(
+    request: GetFolderChildrenRequest,
+    state: State<'_, AppState>,
+) -> Result<FolderChildrenPayload, String> {
+    let cache = state
+        .scan_cache
+        .lock()
+        .map_err(|_| "Gagal membaca cache hasil pemindaian.".to_string())?;
+    let session = cache
+        .get_session(&request.scan_id)
+        .ok_or_else(|| {
+            "Hasil pemindaian tidak ditemukan atau sudah kedaluwarsa. Jalankan scan ulang."
+                .to_string()
+        })?;
+    let tree = session.folder_tree.as_ref().ok_or_else(|| {
+        "Peta folder belum tersedia untuk sesi pemindaian ini.".to_string()
+    })?;
+
+    let env_fallback;
+    let env = match session.classification_env.as_ref() {
+        Some(cached_env) => cached_env,
+        None => {
+            env_fallback = ClassificationEnv::from_system();
+            &env_fallback
+        }
+    };
+    let app_index_fallback;
+    let app_index = match session.app_index.as_ref() {
+        Some(cached_apps) => cached_apps,
+        None => {
+            app_index_fallback = AppIndex::load_from_windows();
+            &app_index_fallback
+        }
+    };
+
+    let offset = request.offset.unwrap_or(0);
+    let limit = request
+        .limit
+        .unwrap_or(DEFAULT_FOLDER_CHILDREN_LIMIT)
+        .clamp(1, 1000);
+    tree.get_children(
+        &request.node_id,
+        offset,
+        limit,
+        env,
+        app_index,
+        &session.active_process_paths,
+    )
 }
 
 /// 3. Cancels the currently active scan cleanly via its atomic token.
@@ -211,12 +296,21 @@ pub async fn execute_cleanup(
 
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let env = ClassificationEnv::from_system();
+        let app_index = AppIndex::load_from_windows();
         let running = collect_running_process_names();
         let backend = WindowsDeleteBackend;
 
-        execute_guarded_cleanup(&request, &session, &env, &running, &backend, |progress| {
-            let _ = app_clone.emit(EVENT_CLEANUP_PROGRESS, progress);
-        })
+        execute_guarded_cleanup(
+            &request,
+            &session,
+            &env,
+            &app_index,
+            &running,
+            &backend,
+            |progress| {
+                let _ = app_clone.emit(EVENT_CLEANUP_PROGRESS, progress);
+            },
+        )
         .map(|out| (request.scan_id, out))
     })
     .await
@@ -225,7 +319,7 @@ pub async fn execute_cleanup(
     let (scan_id, outcome) = outcome;
 
     if let Ok(mut cache) = scan_cache.lock() {
-        cache.remove_deleted_items(&scan_id, &outcome.succeeded_ids);
+        cache.remove_deleted_items(&scan_id, &outcome.succeeded_ids, &outcome.deleted_paths);
     }
 
     if outcome.batch_result.succeeded_count > 0 || !outcome.batch_result.skipped_items.is_empty() {

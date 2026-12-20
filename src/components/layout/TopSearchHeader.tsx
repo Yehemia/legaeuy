@@ -8,6 +8,7 @@ const TAB_TITLES: Record<NavTab, string> = {
   junk: "File Sampah",
   duplicates: "File Duplikat",
   largeAndApps: "File Besar & Aplikasi",
+  folderMap: "Peta Folder",
   history: "Riwayat Pembersihan",
   settings: "Pengaturan",
 };
@@ -50,7 +51,8 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
       (!state.scanResult &&
         (state.activeTab === "junk" ||
           state.activeTab === "duplicates" ||
-          state.activeTab === "largeAndApps")));
+          state.activeTab === "largeAndApps" ||
+          state.activeTab === "folderMap")));
   const showHeaderScanRail = isScanning && !isScanPanelVisible;
 
   const scopeLabel = isScanning

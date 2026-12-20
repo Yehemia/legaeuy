@@ -188,6 +188,11 @@ export function SafetyPanel() {
                 Besar: {selectionSummary.byCategory.largeAndApps.count}
               </span>
             ) : null}
+            {selectionSummary.byCategory.folderMap.count > 0 ? (
+              <span className="safety-panel__cat-chip">
+                Peta Folder: {selectionSummary.byCategory.folderMap.count}
+              </span>
+            ) : null}
           </div>
         ) : null}
 

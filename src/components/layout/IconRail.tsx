@@ -3,6 +3,7 @@ import React from "react";
 import { useAppStore, type NavTab } from "../../state/appStore";
 import {
   DuplicatesIcon,
+  FolderMapIcon,
   HistoryIcon,
   JunkIcon,
   LargeAppsIcon,
@@ -43,6 +44,12 @@ const PRIMARY_NAV: NavItemConfig[] = [
     label: "File Besar & Aplikasi",
     shortLabel: "Besar",
     icon: <LargeAppsIcon />,
+  },
+  {
+    id: "folderMap",
+    label: "Peta Folder",
+    shortLabel: "Peta",
+    icon: <FolderMapIcon />,
   },
 ];
 

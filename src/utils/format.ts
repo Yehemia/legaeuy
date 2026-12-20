@@ -57,6 +57,9 @@ export function formatSafetyLabel(
   if (level === "checkFirst") {
     return "Cek Dulu";
   }
+  if (ruleCode === "SR-TREE-CONTAINS-LOCKED") {
+    return "Berisi Terkunci";
+  }
   if (ruleCode?.startsWith("SR-SYS-")) {
     return "Sistem Dikunci";
   }

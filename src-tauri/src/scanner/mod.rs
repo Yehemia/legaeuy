@@ -1,4 +1,5 @@
 pub mod duplicates;
+pub mod folder_tree;
 pub mod junk;
 pub mod walker;
 
@@ -14,7 +15,10 @@ use uuid::Uuid;
 
 use crate::classifier::app_registry::AppIndex;
 use crate::classifier::downloads_inspect::{is_archive_or_image, is_installer_extension};
-use crate::classifier::rules::{match_system_lock, ClassificationEnv};
+use crate::classifier::rules::{
+    dev_cache_roots, is_pure_junk_root_dir, match_system_lock, shader_cache_roots,
+    ClassificationEnv,
+};
 use crate::classifier::{classify_item, ClassifyInput};
 use crate::models::{
     FindingCategory, SafetyLevel, ScanItem, ScanMode, ScanProgressEvent, ScanResultPayload,
@@ -22,12 +26,39 @@ use crate::models::{
 };
 
 use duplicates::{find_duplicates, DuplicateCandidate};
+use folder_tree::{FolderTreeSection, FolderTreeStore, ShallowDirSummary};
 use junk::{scan_junk, JunkScanOptions};
 use walker::{
     directory_physical_size, is_path_under_root, is_reparse_or_cloud_placeholder,
-    is_reparse_point, normalize_path_key, physical_file_size_from_meta, walk_safe_parallel,
-    WalkOptions,
+    is_reparse_point, normalize_path_key, physical_file_size_from_meta, recommended_scan_workers,
+    walk_safe_parallel, WalkEntry, WalkOptions,
 };
+
+/// Returns directory names summarized as single dev-artifact entries in `FolderTreeStore`
+/// without emitting thousands of inner files to duplicate detection or flat lists.
+pub fn default_dev_artifact_dir_names() -> Vec<String> {
+    [
+        "node_modules",
+        ".venv",
+        "target",
+        ".git",
+        ".cargo",
+        ".rustup",
+        ".gradle",
+        ".nuget",
+        "__pycache__",
+    ]
+    .iter()
+    .map(|s| (*s).to_string())
+    .collect()
+}
+
+/// Output of [`execute_scan_with_tree`], carrying both the IPC payload and the in-memory tree.
+#[derive(Debug, Clone)]
+pub struct ScanOutcome {
+    pub payload: ScanResultPayload,
+    pub folder_tree: Option<FolderTreeStore>,
+}
 
 const PROGRESS_THROTTLE_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -73,8 +104,8 @@ struct ActiveScan {
     cancel_token: Arc<AtomicBool>,
 }
 
-/// Verified in-memory snapshot of the latest completed scan, used by `cleaner/` in Fase 4
-/// so the backend never trusts raw paths from the frontend.
+/// Verified in-memory snapshot of the latest completed scan, used by `cleaner/` and
+/// `get_folder_children` so the backend never trusts raw paths from the frontend.
 #[derive(Debug, Clone)]
 pub struct CachedScanSession {
     pub scan_id: String,
@@ -82,6 +113,10 @@ pub struct CachedScanSession {
     pub items_by_id: HashMap<String, ScanItem>,
     pub duplicate_group_members: HashMap<String, Vec<String>>,
     pub item_to_duplicate_group: HashMap<String, String>,
+    pub folder_tree: Option<FolderTreeStore>,
+    pub active_process_paths: Vec<PathBuf>,
+    pub classification_env: Option<ClassificationEnv>,
+    pub app_index: Option<AppIndex>,
 }
 
 impl CachedScanSession {
@@ -112,6 +147,80 @@ impl CachedScanSession {
             items_by_id,
             duplicate_group_members,
             item_to_duplicate_group,
+            folder_tree: None,
+            active_process_paths: Vec::new(),
+            classification_env: None,
+            app_index: None,
+        }
+    }
+
+    pub fn from_scan_outcome(
+        outcome: ScanOutcome,
+        active_process_paths: Vec<PathBuf>,
+        env: ClassificationEnv,
+        app_index: AppIndex,
+    ) -> Self {
+        let mut session = Self::from_payload(outcome.payload);
+        session.folder_tree = outcome.folder_tree;
+        session.active_process_paths = active_process_paths;
+        session.classification_env = Some(env);
+        session.app_index = Some(app_index);
+        session
+    }
+
+    /// Removes deleted IDs and any items located under `deleted_paths` across every cached tab
+    /// plus the lazy `FolderTreeStore`, keeping Gate 1 and Gate 3 invariants accurate.
+    pub fn remove_deleted_items(&mut self, deleted_ids: &HashSet<String>, deleted_paths: &[PathBuf]) {
+        if deleted_ids.is_empty() && deleted_paths.is_empty() {
+            return;
+        }
+
+        let mut all_deleted_paths: Vec<PathBuf> = deleted_paths.to_vec();
+        for id in deleted_ids {
+            if let Some(removed) = self.items_by_id.get(id) {
+                all_deleted_paths.push(PathBuf::from(&removed.path));
+            }
+        }
+
+        let is_under_deleted = |path_str: &str| -> bool {
+            let candidate = Path::new(path_str);
+            all_deleted_paths
+                .iter()
+                .any(|deleted| is_path_under_root(candidate, deleted))
+        };
+
+        let mut all_removed_ids: HashSet<String> = deleted_ids.clone();
+        for (id, item) in &self.items_by_id {
+            if is_under_deleted(&item.path) {
+                all_removed_ids.insert(id.clone());
+            }
+        }
+
+        for id in &all_removed_ids {
+            self.items_by_id.remove(id);
+            self.item_to_duplicate_group.remove(id);
+        }
+
+        if let Some(tree) = self.folder_tree.as_mut() {
+            if !all_deleted_paths.is_empty() {
+                tree.prune_deleted_paths(&all_deleted_paths);
+                self.payload.folder_map_root = Some(tree.root_summary());
+            }
+        }
+
+        for members in self.duplicate_group_members.values_mut() {
+            members.retain(|member_id| !all_removed_ids.contains(member_id));
+        }
+        self.payload
+            .junk_items
+            .retain(|item| !all_removed_ids.contains(&item.id) && !is_under_deleted(&item.path));
+        self.payload
+            .large_and_app_items
+            .retain(|item| !all_removed_ids.contains(&item.id) && !is_under_deleted(&item.path));
+        for group in &mut self.payload.duplicate_groups {
+            group
+                .members
+                .retain(|member| !all_removed_ids.contains(&member.id) && !is_under_deleted(&member.path));
         }
     }
 }
@@ -162,6 +271,30 @@ impl ScanSessionCache {
         self.latest = Some(CachedScanSession::from_payload(payload));
     }
 
+    pub fn finish_scan_with_context(
+        &mut self,
+        scan_id: &str,
+        outcome: ScanOutcome,
+        active_process_paths: Vec<PathBuf>,
+        env: ClassificationEnv,
+        app_index: AppIndex,
+    ) {
+        if self
+            .active
+            .as_ref()
+            .map(|a| a.scan_id == scan_id)
+            .unwrap_or(false)
+        {
+            self.active = None;
+        }
+        self.latest = Some(CachedScanSession::from_scan_outcome(
+            outcome,
+            active_process_paths,
+            env,
+            app_index,
+        ));
+    }
+
     pub fn abort_scan(&mut self, scan_id: &str) {
         if self
             .active
@@ -179,10 +312,15 @@ impl ScanSessionCache {
             .filter(|session| session.scan_id == scan_id)
     }
 
-    /// Removes successfully deleted item IDs from the cached scan session so subsequent
-    /// cleanup batches keep Gate #1 and Gate #3 duplicate invariants accurate.
-    pub fn remove_deleted_items(&mut self, scan_id: &str, deleted_ids: &HashSet<String>) {
-        if deleted_ids.is_empty() {
+    /// Removes successfully deleted item IDs and any descendants under `deleted_paths`
+    /// from the cached scan session so subsequent cleanup batches stay accurate.
+    pub fn remove_deleted_items(
+        &mut self,
+        scan_id: &str,
+        deleted_ids: &HashSet<String>,
+        deleted_paths: &[PathBuf],
+    ) {
+        if deleted_ids.is_empty() && deleted_paths.is_empty() {
             return;
         }
         let Some(session) = self
@@ -193,26 +331,7 @@ impl ScanSessionCache {
             return;
         };
 
-        for id in deleted_ids {
-            session.items_by_id.remove(id);
-            session.item_to_duplicate_group.remove(id);
-        }
-        for members in session.duplicate_group_members.values_mut() {
-            members.retain(|member_id| !deleted_ids.contains(member_id));
-        }
-        session
-            .payload
-            .junk_items
-            .retain(|item| !deleted_ids.contains(&item.id));
-        session
-            .payload
-            .large_and_app_items
-            .retain(|item| !deleted_ids.contains(&item.id));
-        for group in &mut session.payload.duplicate_groups {
-            group
-                .members
-                .retain(|member| !deleted_ids.contains(&member.id));
-        }
+        session.remove_deleted_items(deleted_ids, deleted_paths);
     }
 
     pub fn has_active_scan(&self) -> bool {
@@ -241,8 +360,39 @@ pub fn execute_scan<F>(
     active_process_paths: &[PathBuf],
     junk_options: JunkScanOptions,
     cancel_token: &AtomicBool,
-    mut on_progress: F,
+    on_progress: F,
 ) -> Result<Option<ScanResultPayload>, String>
+where
+    F: FnMut(ScanProgressEvent) + Send,
+{
+    execute_scan_with_tree(
+        scan_id,
+        request,
+        env,
+        app_index,
+        active_process_paths,
+        junk_options,
+        None,
+        cancel_token,
+        on_progress,
+    )
+    .map(|opt| opt.map(|outcome| outcome.payload))
+}
+
+/// Executes a full scan and also returns the in-memory [`FolderTreeStore`] used by
+/// `get_folder_children` for lazy paginated Folder Map drill-down.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_scan_with_tree<F>(
+    scan_id: &str,
+    request: &StartScanRequest,
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    junk_options: JunkScanOptions,
+    drive_used_bytes: Option<u64>,
+    cancel_token: &AtomicBool,
+    mut on_progress: F,
+) -> Result<Option<ScanOutcome>, String>
 where
     F: FnMut(ScanProgressEvent) + Send,
 {
@@ -280,8 +430,9 @@ where
     let mut seen_large_paths: HashSet<String> = HashSet::new();
     let mut dup_candidates: Vec<DuplicateCandidate> = Vec::new();
     let mut seen_dup_paths: HashSet<String> = HashSet::new();
+    let mut pf_summaries: Vec<ShallowDirSummary> = Vec::new();
 
-    match request.mode {
+    let folder_tree: Option<FolderTreeStore> = match request.mode {
         ScanMode::Quick => {
             // Phase 1: Junk Allowlist
             junk_items = scan_junk(env, app_index, junk_options, cancel_token, |p, files, bytes| {
@@ -326,6 +477,7 @@ where
                 cancel_token,
                 &mut large_and_app_items,
                 &mut seen_large_paths,
+                &mut pf_summaries,
                 &mut |p| {
                     emit_progress(
                         "large_and_apps",
@@ -341,12 +493,14 @@ where
                 return Ok(None);
             }
 
-            // Collect duplicate candidates & large files from Downloads and user profile roots.
+            // Collect duplicate candidates, large files, and FolderTree sections from user roots.
             let quick_roots = quick_scan_user_roots(env);
+            let mut sections: Vec<FolderTreeSection> = Vec::new();
             for root in quick_roots {
                 if cancel_token.load(Ordering::Acquire) {
                     return Ok(None);
                 }
+                let mut tree_entries = Vec::new();
                 collect_walk_findings(
                     &root,
                     env,
@@ -359,6 +513,7 @@ where
                     &mut seen_large_paths,
                     &mut dup_candidates,
                     &mut seen_dup_paths,
+                    &mut tree_entries,
                     &mut |p, files, bytes| {
                         scanned_files_count = scanned_files_count.saturating_add(files);
                         discovered_bytes = discovered_bytes.saturating_add(bytes);
@@ -372,7 +527,62 @@ where
                         );
                     },
                 );
+                let label = root
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| root.to_string_lossy().into_owned());
+                sections.push(FolderTreeSection {
+                    label,
+                    root_path: root,
+                    entries: tree_entries,
+                });
             }
+
+            // Single-pass AppData\Local & AppData\Roaming walk: reuse already-scanned
+            // junk cache sizes as summaries, skip heavy locked Microsoft\Windows & Packages,
+            // and derive AppData large-folder findings directly from the walked entries.
+            let (appdata_sections, appdata_summaries) = collect_quick_appdata_tree_sections(
+                env,
+                &junk_items,
+                cancel_token,
+                &mut |p, files, bytes| {
+                    scanned_files_count = scanned_files_count.saturating_add(files);
+                    discovered_bytes = discovered_bytes.saturating_add(bytes);
+                    emit_progress(
+                        "scanning_files",
+                        p,
+                        scanned_files_count,
+                        discovered_bytes,
+                        None,
+                        None,
+                    );
+                },
+            );
+            if cancel_token.load(Ordering::Acquire) {
+                return Ok(None);
+            }
+            collect_appdata_large_items_from_sections(
+                &appdata_sections,
+                env,
+                app_index,
+                active_process_paths,
+                request.min_large_file_bytes,
+                &mut large_and_app_items,
+                &mut seen_large_paths,
+            );
+            sections.extend(appdata_sections);
+
+            let mut shallow_summaries = pf_summaries;
+            shallow_summaries.extend(appdata_summaries);
+
+            Some(FolderTreeStore::build_for_quick(
+                sections,
+                shallow_summaries,
+                env,
+                app_index,
+                active_process_paths,
+            ))
         }
         ScanMode::DeepDrive | ScanMode::CustomFolder => {
             let target_str = request
@@ -409,6 +619,7 @@ where
                     cancel_token,
                     &mut large_and_app_items,
                     &mut seen_large_paths,
+                    &mut pf_summaries,
                     &mut |p| {
                         emit_progress(
                             "large_and_apps",
@@ -425,6 +636,36 @@ where
                 }
             }
 
+            if request.mode == ScanMode::DeepDrive
+                && (is_path_under_root(&env.local_app_data, &target)
+                    || is_path_under_root(&env.roaming_app_data, &target))
+            {
+                inspect_appdata_dirs(
+                    env,
+                    app_index,
+                    active_process_paths,
+                    request.min_large_file_bytes,
+                    Some(&target),
+                    cancel_token,
+                    &mut large_and_app_items,
+                    &mut seen_large_paths,
+                    &mut |p| {
+                        emit_progress(
+                            "large_and_apps",
+                            p,
+                            scanned_files_count,
+                            discovered_bytes,
+                            None,
+                            None,
+                        );
+                    },
+                );
+                if cancel_token.load(Ordering::Acquire) {
+                    return Ok(None);
+                }
+            }
+
+            let mut target_entries = Vec::new();
             collect_walk_findings(
                 &target,
                 env,
@@ -437,6 +678,7 @@ where
                 &mut seen_large_paths,
                 &mut dup_candidates,
                 &mut seen_dup_paths,
+                &mut target_entries,
                 &mut |p, files, bytes| {
                     scanned_files_count = scanned_files_count.saturating_add(files);
                     discovered_bytes = discovered_bytes.saturating_add(bytes);
@@ -450,17 +692,30 @@ where
                     );
                 },
             );
+
+            let effective_used_bytes = if request.mode == ScanMode::DeepDrive {
+                drive_used_bytes
+            } else {
+                None
+            };
+            Some(FolderTreeStore::build_for_target(
+                &target,
+                target_entries,
+                pf_summaries,
+                effective_used_bytes,
+                env,
+                app_index,
+                active_process_paths,
+            ))
         }
-    }
+    };
 
     if cancel_token.load(Ordering::Acquire) {
         return Ok(None);
     }
 
     // Phase 3: 3-stage BLAKE3 duplicate pipeline
-    let workers = std::thread::available_parallelism()
-        .map(|n| n.get().min(4))
-        .unwrap_or(2);
+    let workers = recommended_scan_workers();
     let duplicate_groups = find_duplicates(
         dup_candidates,
         request.min_duplicate_bytes,
@@ -488,15 +743,20 @@ where
 
     let total_safe_reclaimable_bytes =
         compute_total_safe_reclaimable(&junk_items, &large_and_app_items, &duplicate_groups);
+    let folder_map_root = folder_tree.as_ref().map(FolderTreeStore::root_summary);
 
-    Ok(Some(ScanResultPayload {
-        scan_id: scan_id.to_string(),
-        mode: request.mode,
-        duration_ms: started_at.elapsed().as_millis() as u64,
-        junk_items,
-        duplicate_groups,
-        large_and_app_items,
-        total_safe_reclaimable_bytes,
+    Ok(Some(ScanOutcome {
+        payload: ScanResultPayload {
+            scan_id: scan_id.to_string(),
+            mode: request.mode,
+            duration_ms: started_at.elapsed().as_millis() as u64,
+            junk_items,
+            duplicate_groups,
+            large_and_app_items,
+            total_safe_reclaimable_bytes,
+            folder_map_root,
+        },
+        folder_tree,
     }))
 }
 
@@ -588,6 +848,7 @@ fn inspect_program_files_dirs<F>(
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
+    pf_summaries_out: &mut Vec<ShallowDirSummary>,
     on_item: &mut F,
 ) where
     F: FnMut(&Path),
@@ -619,10 +880,26 @@ fn inspect_program_files_dirs<F>(
             let classified = classify_item(&input, env, app_index);
             let is_orphan = classified.explanation.rule_code == "SR-ORP-PROGFILES";
 
-            let (size_bytes, _, cancelled) = directory_physical_size(&path, cancel_token);
+            let (size_bytes, item_count, cancelled) = directory_physical_size(&path, cancel_token);
             if cancelled {
                 break;
             }
+
+            let modified_unix_sec = system_time_to_u64(meta.modified());
+            pf_summaries_out.push(ShallowDirSummary {
+                path: path.clone(),
+                display_name: None,
+                size_bytes,
+                item_count,
+                modified_unix_sec,
+                is_cloud_synced: false,
+                is_self_locked: classified.safety_level == SafetyLevel::Locked,
+                self_locked_rule: if classified.safety_level == SafetyLevel::Locked {
+                    Some(classified.explanation.rule_code.clone())
+                } else {
+                    None
+                },
+            });
 
             if !is_orphan && size_bytes < min_large_file_bytes {
                 continue;
@@ -635,12 +912,526 @@ fn inspect_program_files_dirs<F>(
                     &path,
                     true,
                     size_bytes,
-                    system_time_to_u64(meta.modified()),
+                    modified_unix_sec,
                     classified,
                 ));
             }
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn inspect_appdata_dirs<F>(
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    target_filter: Option<&Path>,
+    cancel_token: &AtomicBool,
+    out: &mut Vec<ScanItem>,
+    seen: &mut HashSet<String>,
+    on_item: &mut F,
+) where
+    F: FnMut(&Path),
+{
+    let mut appdata_roots: Vec<(&Path, bool)> = Vec::new();
+    if target_filter.is_none_or(|t| is_path_under_root(&env.local_app_data, t)) {
+        appdata_roots.push((&env.local_app_data, true));
+    }
+    if normalize_path_key(&env.roaming_app_data) != normalize_path_key(&env.local_app_data)
+        && target_filter.is_none_or(|t| is_path_under_root(&env.roaming_app_data, t))
+    {
+        appdata_roots.push((&env.roaming_app_data, false));
+    }
+
+    for (appdata_root, is_local) in appdata_roots {
+        if cancel_token.load(Ordering::Acquire)
+            || !appdata_root.is_dir()
+            || is_reparse_point(appdata_root)
+        {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(appdata_root) else {
+            continue;
+        };
+
+        for entry in entries.flatten() {
+            if cancel_token.load(Ordering::Acquire) {
+                break;
+            }
+            let path = entry.path();
+            if is_reparse_or_cloud_placeholder(&path) {
+                continue;
+            }
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if !meta.is_dir() {
+                continue;
+            }
+
+            let name_lower = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if matches!(
+                name_lower.as_str(),
+                "packages" | "temp" | "legaeuy" | "com.legaeuy.app"
+            ) {
+                continue;
+            }
+            if is_pure_junk_root_dir(&path, env) {
+                continue;
+            }
+
+            if is_local && name_lower == "programs" {
+                inspect_appdata_container(
+                    &path,
+                    true,
+                    env,
+                    app_index,
+                    active_process_paths,
+                    min_large_file_bytes,
+                    cancel_token,
+                    out,
+                    seen,
+                    on_item,
+                );
+                continue;
+            }
+
+            if is_local && name_lower == "microsoft" {
+                inspect_appdata_container(
+                    &path,
+                    false,
+                    env,
+                    app_index,
+                    active_process_paths,
+                    min_large_file_bytes,
+                    cancel_token,
+                    out,
+                    seen,
+                    on_item,
+                );
+                continue;
+            }
+
+            classify_and_push_appdata_dir(
+                &path,
+                &meta,
+                env,
+                app_index,
+                active_process_paths,
+                min_large_file_bytes,
+                cancel_token,
+                out,
+                seen,
+                on_item,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn inspect_appdata_container<F>(
+    container_dir: &Path,
+    is_programs_container: bool,
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    cancel_token: &AtomicBool,
+    out: &mut Vec<ScanItem>,
+    seen: &mut HashSet<String>,
+    on_item: &mut F,
+) where
+    F: FnMut(&Path),
+{
+    let Ok(entries) = fs::read_dir(container_dir) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        if cancel_token.load(Ordering::Acquire) {
+            break;
+        }
+        let sub_path = entry.path();
+        if is_reparse_or_cloud_placeholder(&sub_path) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&sub_path) else {
+            continue;
+        };
+        if !meta.is_dir() {
+            continue;
+        }
+        if is_pure_junk_root_dir(&sub_path, env) {
+            continue;
+        }
+        if !is_programs_container {
+            let sub_name_lower = sub_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if sub_name_lower == "windows" || match_system_lock(&sub_path, env).is_some() {
+                continue;
+            }
+        }
+
+        classify_and_push_appdata_dir(
+            &sub_path,
+            &meta,
+            env,
+            app_index,
+            active_process_paths,
+            min_large_file_bytes,
+            cancel_token,
+            out,
+            seen,
+            on_item,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn classify_and_push_appdata_dir<F>(
+    dir_path: &Path,
+    meta: &fs::Metadata,
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    cancel_token: &AtomicBool,
+    out: &mut Vec<ScanItem>,
+    seen: &mut HashSet<String>,
+    on_item: &mut F,
+) where
+    F: FnMut(&Path),
+{
+    let (size_bytes, _, cancelled) = directory_physical_size(dir_path, cancel_token);
+    if cancelled || size_bytes < min_large_file_bytes {
+        return;
+    }
+
+    let mut input = ClassifyInput::dir(dir_path);
+    input.active_process_paths = active_process_paths;
+    let classified = classify_item(&input, env, app_index);
+
+    let key = normalize_path_key(dir_path);
+    if seen.insert(key) {
+        on_item(dir_path);
+        out.push(build_large_or_app_item(
+            dir_path,
+            true,
+            size_bytes,
+            system_time_to_u64(meta.modified()),
+            classified,
+        ));
+    }
+}
+
+fn collect_appdata_large_items_from_sections(
+    sections: &[FolderTreeSection],
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    out: &mut Vec<ScanItem>,
+    seen: &mut HashSet<String>,
+) {
+    let mut dir_totals: HashMap<String, (PathBuf, u64, u64)> = HashMap::new();
+    let local_key = normalize_path_key(&env.local_app_data);
+
+    for section in sections {
+        let is_local = normalize_path_key(&section.root_path) == local_key;
+        for entry in &section.entries {
+            let size = entry.physical_size;
+            if size == 0 || (entry.is_dir && !entry.is_dev_artifact) {
+                continue;
+            }
+            let Ok(rel) = entry.path.strip_prefix(&section.root_path) else {
+                continue;
+            };
+            let mut comps = rel.components();
+            let Some(first) = comps.next() else {
+                continue;
+            };
+            let first_name = first.as_os_str().to_string_lossy();
+            let first_lower = first_name.to_ascii_lowercase();
+            if matches!(
+                first_lower.as_str(),
+                "packages" | "temp" | "legaeuy" | "com.legaeuy.app"
+            ) {
+                continue;
+            }
+
+            let target_dir = if is_local && matches!(first_lower.as_str(), "programs" | "microsoft") {
+                let Some(second) = comps.next() else {
+                    continue;
+                };
+                if first_lower == "microsoft"
+                    && second
+                        .as_os_str()
+                        .to_string_lossy()
+                        .eq_ignore_ascii_case("windows")
+                {
+                    continue;
+                }
+                section
+                    .root_path
+                    .join(first.as_os_str())
+                    .join(second.as_os_str())
+            } else {
+                section.root_path.join(first.as_os_str())
+            };
+
+            if is_pure_junk_root_dir(&target_dir, env)
+                || match_system_lock(&target_dir, env).is_some()
+            {
+                continue;
+            }
+
+            let key = normalize_path_key(&target_dir);
+            let modified = entry.modified_unix_sec.max(0) as u64;
+            let slot = dir_totals
+                .entry(key)
+                .or_insert_with(|| (target_dir, 0, modified));
+            slot.1 = slot.1.saturating_add(size);
+            slot.2 = slot.2.max(modified);
+        }
+    }
+
+    for (key, (dir_path, size_bytes, modified_unix_sec)) in dir_totals {
+        if size_bytes < min_large_file_bytes || !seen.insert(key) {
+            continue;
+        }
+        let mut input = ClassifyInput::dir(&dir_path);
+        input.active_process_paths = active_process_paths;
+        let classified = classify_item(&input, env, app_index);
+        out.push(build_large_or_app_item(
+            &dir_path,
+            true,
+            size_bytes,
+            modified_unix_sec,
+            classified,
+        ));
+    }
+}
+
+fn collect_quick_appdata_tree_sections<F>(
+    env: &ClassificationEnv,
+    junk_items: &[ScanItem],
+    cancel_token: &AtomicBool,
+    on_progress: &mut F,
+) -> (Vec<FolderTreeSection>, Vec<ShallowDirSummary>)
+where
+    F: FnMut(&Path, u64, u64) + Send,
+{
+    let mut sections = Vec::new();
+    let mut summaries = Vec::new();
+    let ms_win = env.local_app_data.join("Microsoft").join("Windows");
+    let packages = env.local_app_data.join("Packages");
+
+    // Aggregate already-measured pure junk roots inside AppData so we skip walking
+    // tens of thousands of disposable cache/temp files a second time.
+    let mut pure_junk_roots: Vec<PathBuf> = vec![
+        env.temp_dir.clone(),
+        env.local_app_data.join("Temp"),
+        env.local_app_data.join("CrashDumps"),
+    ];
+    pure_junk_roots.extend(shader_cache_roots(env));
+    pure_junk_roots.extend(dev_cache_roots(env));
+
+    let mut excluded_junk_dirs: Vec<PathBuf> = Vec::new();
+    let mut seen_excluded: HashSet<String> = HashSet::new();
+    let mut push_excluded = |p: &Path| {
+        let key = normalize_path_key(p);
+        if !key.is_empty() && seen_excluded.insert(key) {
+            excluded_junk_dirs.push(p.to_path_buf());
+        }
+    };
+    for root in &pure_junk_roots {
+        push_excluded(root);
+    }
+
+    // Reuse sizes from Phase 1 `scan_junk` without any extra disk reads.
+    let mut root_totals: HashMap<String, (PathBuf, u64, u64, u64)> = HashMap::new();
+    for item in junk_items {
+        let item_path = Path::new(&item.path);
+        if is_path_under_root(item_path, &packages)
+            || is_path_under_root(item_path, &ms_win)
+        {
+            continue;
+        }
+        let under_appdata = is_path_under_root(item_path, &env.local_app_data)
+            || is_path_under_root(item_path, &env.roaming_app_data);
+        if !under_appdata {
+            continue;
+        }
+
+        if let Some(root) = pure_junk_roots
+            .iter()
+            .find(|r| is_path_under_root(item_path, r))
+        {
+            let key = normalize_path_key(root);
+            let slot = root_totals
+                .entry(key)
+                .or_insert_with(|| (root.clone(), 0, 0, item.modified_unix_sec));
+            slot.1 = slot.1.saturating_add(item.size_bytes);
+            slot.2 = slot.2.saturating_add(1);
+            slot.3 = slot.3.max(item.modified_unix_sec);
+        } else if item.is_directory {
+            push_excluded(item_path);
+            summaries.push(ShallowDirSummary {
+                path: item_path.to_path_buf(),
+                display_name: None,
+                size_bytes: item.size_bytes,
+                item_count: 1,
+                modified_unix_sec: item.modified_unix_sec,
+                is_cloud_synced: item.explanation.is_cloud_synced,
+                is_self_locked: false,
+                self_locked_rule: None,
+            });
+        }
+    }
+    for (_, (path, size_bytes, item_count, modified_unix_sec)) in root_totals {
+        if size_bytes == 0 {
+            continue;
+        }
+        summaries.push(ShallowDirSummary {
+            path,
+            display_name: None,
+            size_bytes,
+            item_count,
+            modified_unix_sec,
+            is_cloud_synced: false,
+            is_self_locked: false,
+            self_locked_rule: None,
+        });
+    }
+
+    let mut local_excluded = vec![ms_win.clone(), packages.clone()];
+    let mut roaming_excluded = Vec::new();
+    for dir in &excluded_junk_dirs {
+        if is_path_under_root(dir, &env.local_app_data) {
+            local_excluded.push(dir.clone());
+        }
+        if is_path_under_root(dir, &env.roaming_app_data) {
+            roaming_excluded.push(dir.clone());
+        }
+    }
+
+    let mut roots: Vec<(&str, &Path, Vec<PathBuf>)> = vec![(
+        "AppData\\Local",
+        &env.local_app_data,
+        local_excluded,
+    )];
+    if normalize_path_key(&env.roaming_app_data) != normalize_path_key(&env.local_app_data) {
+        roots.push(("AppData\\Roaming", &env.roaming_app_data, roaming_excluded));
+    }
+
+    let workers = recommended_scan_workers();
+    let dev_names = default_dev_artifact_dir_names();
+
+    struct AppDataCollector<'a, F> {
+        entries: Vec<WalkEntry>,
+        on_progress: &'a mut F,
+    }
+
+    for (label, root_path, excluded_roots) in roots {
+        if cancel_token.load(Ordering::Acquire)
+            || !root_path.is_dir()
+            || is_reparse_point(root_path)
+        {
+            continue;
+        }
+        on_progress(root_path, 0, 0);
+        let collector = Mutex::new(AppDataCollector {
+            entries: Vec::new(),
+            on_progress: &mut *on_progress,
+        });
+        let options = WalkOptions {
+            max_depth: None,
+            cloud_roots: env.cloud_roots.clone(),
+            excluded_roots,
+            excluded_dir_names: Vec::new(),
+            dev_artifact_dir_names: dev_names.clone(),
+            compute_physical_size: true,
+            emit_dirs: true,
+        };
+        walk_safe_parallel(root_path, &options, workers, cancel_token, |batch| {
+            if batch.is_empty() || cancel_token.load(Ordering::Acquire) {
+                return;
+            }
+            let mut batch_files = 0u64;
+            let mut batch_bytes = 0u64;
+            let mut sample_path: Option<PathBuf> = None;
+            for entry in &batch {
+                if entry.is_dir {
+                    if entry.is_dev_artifact {
+                        batch_files = batch_files.saturating_add(entry.dev_artifact_item_count);
+                        batch_bytes = batch_bytes.saturating_add(entry.physical_size);
+                        if sample_path.is_none() {
+                            sample_path = Some(entry.path.clone());
+                        }
+                    }
+                } else {
+                    batch_files += 1;
+                    batch_bytes = batch_bytes.saturating_add(entry.physical_size);
+                    if sample_path.is_none() {
+                        sample_path = Some(entry.path.clone());
+                    }
+                }
+            }
+            if sample_path.is_none() {
+                sample_path = batch.first().map(|e| e.path.clone());
+            }
+            if let Ok(mut guard) = collector.lock() {
+                if let Some(ref p) = sample_path {
+                    (guard.on_progress)(p, batch_files, batch_bytes);
+                }
+                guard.entries.extend(batch);
+            }
+        });
+        let entries = collector
+            .into_inner()
+            .map(|c| c.entries)
+            .unwrap_or_default();
+        sections.push(FolderTreeSection {
+            label: label.to_string(),
+            root_path: root_path.to_path_buf(),
+            entries,
+        });
+    }
+
+    // Record heavy locked AppData\Local subtrees as lightweight locked markers without
+    // recursively walking tens of thousands of Store/system files during Quick Scan.
+    // Safe caches inside Packages (AC\INetCache, TempState, Teams WebView) are still
+    // collected directly via strict allowlists in `scan_junk`, and DeepDrive covers their
+    // total footprint through the synthetic Windows tile.
+    for (path, rule_code) in [(&ms_win, "SR-SYS-MSFT"), (&packages, "SR-APP-MSIX")] {
+        if cancel_token.load(Ordering::Acquire) || !path.is_dir() || is_reparse_point(path) {
+            continue;
+        }
+        let modified_unix_sec = fs::symlink_metadata(path)
+            .map(|m| system_time_to_u64(m.modified()))
+            .unwrap_or(0);
+        on_progress(path, 0, 0);
+        summaries.push(ShallowDirSummary {
+            path: path.clone(),
+            display_name: None,
+            size_bytes: 0,
+            item_count: 0,
+            modified_unix_sec,
+            is_cloud_synced: false,
+            is_self_locked: true,
+            self_locked_rule: Some(rule_code.to_string()),
+        });
+    }
+
+    (sections, summaries)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -656,6 +1447,7 @@ fn collect_walk_findings<F>(
     seen_large: &mut HashSet<String>,
     dup_out: &mut Vec<DuplicateCandidate>,
     seen_dup: &mut HashSet<String>,
+    tree_entries_out: &mut Vec<WalkEntry>,
     on_file: &mut F,
 ) where
     F: FnMut(&Path, u64, u64) + Send,
@@ -665,7 +1457,7 @@ fn collect_walk_findings<F>(
     }
 
     // Exclude OS-locked, already-handled, and volatile internal roots unless explicitly targeted.
-    let candidate_excluded_roots = [
+    let mut candidate_excluded_roots = vec![
         env.windows_dir.clone(),
         env.program_files.clone(),
         env.program_files_x86.clone(),
@@ -674,41 +1466,29 @@ fn collect_walk_findings<F>(
         env.local_app_data.join("Microsoft").join("Windows"),
         env.local_app_data.join("Packages"),
         env.temp_dir.clone(),
+        env.local_app_data.join("CrashDumps"),
         root.join("$Recycle.Bin"),
         root.join("System Volume Information"),
         root.join("Recovery"),
     ];
+    candidate_excluded_roots.extend(shader_cache_roots(env));
+    candidate_excluded_roots.extend(dev_cache_roots(env));
     let excluded_roots: Vec<PathBuf> = candidate_excluded_roots
         .into_iter()
         .filter(|excluded| !is_path_under_root(root, excluded))
         .collect();
 
-    let excluded_dir_names: Vec<String> = [
-        ".git",
-        "node_modules",
-        ".cargo",
-        ".rustup",
-        ".venv",
-        "__pycache__",
-        ".gradle",
-        ".nuget",
-    ]
-    .iter()
-    .map(|s| (*s).to_string())
-    .collect();
-
     let options = WalkOptions {
         max_depth: None,
         cloud_roots: env.cloud_roots.clone(),
         excluded_roots,
-        excluded_dir_names,
+        excluded_dir_names: Vec::new(),
+        dev_artifact_dir_names: default_dev_artifact_dir_names(),
         compute_physical_size: true,
-        emit_dirs: false,
+        emit_dirs: true,
     };
 
-    let workers = std::thread::available_parallelism()
-        .map(|n| n.get().clamp(2, 6))
-        .unwrap_or(4);
+    let workers = recommended_scan_workers();
     let min_interesting_bytes = min_duplicate_bytes.min(min_large_file_bytes);
 
     struct WalkCollector<'a, F> {
@@ -716,6 +1496,7 @@ fn collect_walk_findings<F>(
         seen_large: &'a mut HashSet<String>,
         dup_out: &'a mut Vec<DuplicateCandidate>,
         seen_dup: &'a mut HashSet<String>,
+        tree_entries_out: &'a mut Vec<WalkEntry>,
         on_file: &'a mut F,
     }
 
@@ -724,6 +1505,7 @@ fn collect_walk_findings<F>(
         seen_large,
         dup_out,
         seen_dup,
+        tree_entries_out,
         on_file,
     });
 
@@ -734,6 +1516,7 @@ fn collect_walk_findings<F>(
 
         let mut local_dups: Vec<DuplicateCandidate> = Vec::new();
         let mut local_large: Vec<ScanItem> = Vec::new();
+        let mut local_tree_entries: Vec<WalkEntry> = Vec::with_capacity(batch.len());
         let mut batch_files = 0u64;
         let mut batch_bytes = 0u64;
         let mut sample_path: Option<PathBuf> = None;
@@ -742,41 +1525,62 @@ fn collect_walk_findings<F>(
             if cancel_token.load(Ordering::Acquire) {
                 return;
             }
+            if entry.is_dir {
+                if entry.is_dev_artifact {
+                    batch_files = batch_files.saturating_add(entry.dev_artifact_item_count);
+                    batch_bytes = batch_bytes.saturating_add(entry.physical_size);
+                    if sample_path.is_none() {
+                        sample_path = Some(entry.path.clone());
+                    }
+                }
+                // Directories (including dev artifact summaries) go only to FolderTreeStore,
+                // never to duplicate candidates or flat large_and_app_items.
+                local_tree_entries.push(entry);
+                continue;
+            }
+
             batch_files += 1;
             batch_bytes = batch_bytes.saturating_add(entry.physical_size);
             if sample_path.is_none() {
                 sample_path = Some(entry.path.clone());
             }
 
+            let entry_path = entry.path.clone();
+            let entry_phys = entry.physical_size;
+            let entry_mod = entry.modified_unix_sec.max(0) as u64;
+            let entry_created = entry.created_unix_sec.max(0) as u64;
+            let entry_cloud = entry.is_cloud_synced;
+            local_tree_entries.push(entry);
+
             // Fast path: skip path normalization, system lock checks, and HashSet insertions
             // for small files below both duplicate and large-file thresholds.
-            if entry.physical_size < min_interesting_bytes {
+            if entry_phys < min_interesting_bytes {
                 continue;
             }
-            if match_system_lock(&entry.path, env).is_some() {
+            if match_system_lock(&entry_path, env).is_some() {
                 continue;
             }
 
-            if entry.physical_size >= min_duplicate_bytes {
+            if entry_phys >= min_duplicate_bytes {
                 local_dups.push(DuplicateCandidate {
-                    path: entry.path.clone(),
-                    size_bytes: entry.physical_size,
-                    modified_unix_sec: entry.modified_unix_sec.max(0) as u64,
-                    created_unix_sec: entry.created_unix_sec.max(0) as u64,
-                    is_cloud_synced: entry.is_cloud_synced,
+                    path: entry_path.clone(),
+                    size_bytes: entry_phys,
+                    modified_unix_sec: entry_mod,
+                    created_unix_sec: entry_created,
+                    is_cloud_synced: entry_cloud,
                 });
             }
 
-            if entry.physical_size >= min_large_file_bytes {
-                let mut input = ClassifyInput::file(&entry.path);
-                input.is_cloud_synced = entry.is_cloud_synced;
+            if entry_phys >= min_large_file_bytes {
+                let mut input = ClassifyInput::file(&entry_path);
+                input.is_cloud_synced = entry_cloud;
                 input.active_process_paths = active_process_paths;
                 let classified = classify_item(&input, env, app_index);
                 local_large.push(build_large_or_app_item(
-                    &entry.path,
+                    &entry_path,
                     false,
-                    entry.physical_size,
-                    entry.modified_unix_sec.max(0) as u64,
+                    entry_phys,
+                    entry_mod,
                     classified,
                 ));
             }
@@ -786,6 +1590,7 @@ fn collect_walk_findings<F>(
             if let Some(ref p) = sample_path {
                 (guard.on_file)(p, batch_files, batch_bytes);
             }
+            guard.tree_entries_out.extend(local_tree_entries);
             for cand in local_dups {
                 let key = normalize_path_key(&cand.path);
                 if guard.seen_dup.insert(key) {
@@ -804,11 +1609,16 @@ fn collect_walk_findings<F>(
 
 fn quick_scan_user_roots(env: &ClassificationEnv) -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    if env.downloads_dir.is_dir() {
+    if env.downloads_dir.is_dir() && !is_reparse_point(&env.downloads_dir) {
         roots.push(env.downloads_dir.clone());
     }
-    if let Some(profile_dir) = env.downloads_dir.parent() {
-        for sub in ["Documents", "Desktop", "Pictures", "Videos"] {
+    let profile_dir = if env.user_profile.is_dir() {
+        Some(env.user_profile.as_path())
+    } else {
+        env.downloads_dir.parent()
+    };
+    if let Some(profile_dir) = profile_dir {
+        for sub in ["Documents", "Desktop", "Pictures", "Videos", "Music"] {
             let candidate = profile_dir.join(sub);
             if candidate.is_dir() && !is_reparse_point(&candidate) {
                 roots.push(candidate);
