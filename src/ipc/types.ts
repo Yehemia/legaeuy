@@ -13,7 +13,8 @@ export type SkipReasonCode =
   | "fileInUse"
   | "uacCancelled"
   | "permissionDenied"
-  | "notFound";
+  | "notFound"
+  | "excludedByUser";
 
 export interface DriveInfo {
   mountPoint: string;
@@ -147,18 +148,31 @@ export interface SkippedCleanupItem {
   userMessage: string;
 }
 
+export interface HistoryCategoryBreakdown {
+  junkBytes: number;
+  junkCount: number;
+  duplicateBytes: number;
+  duplicateCount: number;
+  largeAndAppsBytes: number;
+  largeAndAppsCount: number;
+  folderMapBytes: number;
+  folderMapCount: number;
+}
+
 export interface DeleteBatchResult {
   mode: DeleteMode;
   succeededCount: number;
   reclaimedBytes: number;
   skippedItems: SkippedCleanupItem[];
   timestampUnixSec: number;
+  categoryBreakdown?: HistoryCategoryBreakdown;
 }
 
 export interface UserSettings {
   theme: ThemeMode;
   minLargeFileBytes: number;
   minDuplicateBytes: number;
+  excludedPaths: string[];
 }
 
 export interface CleanupHistoryEntry {
@@ -168,6 +182,7 @@ export interface CleanupHistoryEntry {
   succeededCount: number;
   reclaimedBytes: number;
   skippedCount: number;
+  categoryBreakdown?: HistoryCategoryBreakdown;
 }
 
 export interface ScanProgressEvent {
@@ -201,4 +216,5 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   theme: "darkLiquidGlass",
   minLargeFileBytes: 104_857_600,
   minDuplicateBytes: 65_536,
+  excludedPaths: [],
 };

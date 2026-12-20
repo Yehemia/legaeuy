@@ -110,6 +110,7 @@ type AppAction =
   | { type: "SET_DRIVES"; drives: DriveInfo[] }
   | { type: "SET_HISTORY"; history: CleanupHistoryEntry[] }
   | { type: "SET_SETTINGS"; settings: UserSettings }
+  | { type: "EXCLUDE_PATH_FROM_ACTIVE_SCAN"; path: string }
   | {
       type: "SCAN_STARTED";
       scanId: string;
@@ -969,6 +970,66 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         lastCleanupReport: null,
       };
 
+    case "EXCLUDE_PATH_FROM_ACTIVE_SCAN": {
+      const targetKey = normalizeWindowsPathKey(action.path);
+      if (!targetKey) {
+        return state;
+      }
+      const excludedIds = new Set<string>();
+      const allItems = collectAllScanItems(
+        state.scanResult,
+        state.folderMapItemsById,
+      );
+      for (const [id, item] of allItems.entries()) {
+        if (isPathSameOrUnderWindowsDir(item.path, action.path)) {
+          excludedIds.add(id);
+        }
+      }
+
+      const nextScanResult = pruneScanResultAfterCleanup(
+        state.scanResult,
+        excludedIds,
+        new Set<string>(),
+        [action.path],
+      );
+      const nextFolderMapItemsById: Record<string, ScanItem> = {};
+      for (const [id, item] of Object.entries(state.folderMapItemsById)) {
+        if (isPathSameOrUnderWindowsDir(item.path, action.path)) {
+          continue;
+        }
+        nextFolderMapItemsById[id] = item;
+      }
+
+      const remainingIds = collectAllScanItems(
+        nextScanResult,
+        nextFolderMapItemsById,
+      );
+      const nextFocusedId =
+        state.focusedItemId && remainingIds.has(state.focusedItemId)
+          ? state.focusedItemId
+          : null;
+      const remainingGroupIds = new Set(
+        (nextScanResult?.duplicateGroups ?? []).map((g) => g.groupId),
+      );
+
+      return {
+        ...state,
+        scanResult: nextScanResult,
+        folderMapItemsById: nextFolderMapItemsById,
+        folderMapRevision: state.scanResult
+          ? state.folderMapRevision + 1
+          : state.folderMapRevision,
+        selectedIds: state.selectedIds.filter(
+          (id) => !excludedIds.has(id) && remainingIds.has(id),
+        ),
+        allowDeleteAllDuplicateGroupIds:
+          state.allowDeleteAllDuplicateGroupIds.filter((gid) =>
+            remainingGroupIds.has(gid),
+          ),
+        focusedItemId: nextFocusedId,
+      };
+    }
+
     default:
       return state;
   }
@@ -1007,6 +1068,9 @@ export interface AppStoreContextValue {
   openItemUninstaller: (appName?: string) => Promise<void>;
   updateTheme: (theme: ThemeMode) => Promise<void>;
   saveSettings: (nextSettings: UserSettings) => Promise<void>;
+  addExcludedPath: (path: string) => Promise<void>;
+  removeExcludedPath: (path: string) => Promise<void>;
+  clearHistory: () => Promise<void>;
   refreshDrivesAndHistory: () => Promise<void>;
   getFolderChildren: (
     request: GetFolderChildrenRequest,
@@ -1356,6 +1420,63 @@ export function AppStoreProvider({
     [saveSettings, state.settings],
   );
 
+  const addExcludedPath = useCallback(
+    async (rawPath: string) => {
+      const trimmed = rawPath.trim();
+      if (!trimmed) {
+        return;
+      }
+      const key = normalizeWindowsPathKey(trimmed);
+      const currentPaths = state.settings.excludedPaths ?? [];
+      if (currentPaths.some((p) => normalizeWindowsPathKey(p) === key)) {
+        dispatch({ type: "EXCLUDE_PATH_FROM_ACTIVE_SCAN", path: trimmed });
+        return;
+      }
+      const nextSettings: UserSettings = {
+        ...state.settings,
+        excludedPaths: [...currentPaths, trimmed],
+      };
+      if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
+        dispatch({ type: "SET_SETTINGS", settings: nextSettings });
+        dispatch({ type: "EXCLUDE_PATH_FROM_ACTIVE_SCAN", path: trimmed });
+        return;
+      }
+      const saved = await api.updateSettings(nextSettings);
+      dispatch({ type: "SET_SETTINGS", settings: saved });
+      dispatch({ type: "EXCLUDE_PATH_FROM_ACTIVE_SCAN", path: trimmed });
+    },
+    [api, hasCustomIpc, state.settings],
+  );
+
+  const removeExcludedPath = useCallback(
+    async (rawPath: string) => {
+      const targetKey = normalizeWindowsPathKey(rawPath);
+      const nextExcluded = (state.settings.excludedPaths ?? []).filter(
+        (p) => normalizeWindowsPathKey(p) !== targetKey,
+      );
+      const nextSettings: UserSettings = {
+        ...state.settings,
+        excludedPaths: nextExcluded,
+      };
+      if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
+        dispatch({ type: "SET_SETTINGS", settings: nextSettings });
+        return;
+      }
+      const saved = await api.updateSettings(nextSettings);
+      dispatch({ type: "SET_SETTINGS", settings: saved });
+    },
+    [api, hasCustomIpc, state.settings],
+  );
+
+  const clearHistory = useCallback(async () => {
+    if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
+      dispatch({ type: "SET_HISTORY", history: [] });
+      return;
+    }
+    await api.clearCleanupHistory();
+    dispatch({ type: "SET_HISTORY", history: [] });
+  }, [api, hasCustomIpc]);
+
   const getFolderChildren = useCallback(
     (request: GetFolderChildrenRequest) => api.getFolderChildren(request),
     [api],
@@ -1413,6 +1534,9 @@ export function AppStoreProvider({
       openItemUninstaller,
       updateTheme,
       saveSettings,
+      addExcludedPath,
+      removeExcludedPath,
+      clearHistory,
       refreshDrivesAndHistory,
       getFolderChildren,
     }),
@@ -1446,6 +1570,9 @@ export function AppStoreProvider({
       openItemUninstaller,
       updateTheme,
       saveSettings,
+      addExcludedPath,
+      removeExcludedPath,
+      clearHistory,
       refreshDrivesAndHistory,
       getFolderChildren,
     ],

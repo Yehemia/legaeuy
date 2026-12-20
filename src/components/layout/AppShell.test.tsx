@@ -47,6 +47,7 @@ function createMockIpc(overrides?: Partial<LegaEuyIpcApi>): LegaEuyIpcApi {
     openInExplorer: vi.fn().mockResolvedValue(undefined),
     openWindowsUninstall: vi.fn().mockResolvedValue(undefined),
     getCleanupHistory: vi.fn().mockResolvedValue([]),
+    clearCleanupHistory: vi.fn().mockResolvedValue(undefined),
     getSettings: vi.fn().mockResolvedValue(DEFAULT_USER_SETTINGS),
     updateSettings: vi
       .fn()

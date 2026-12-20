@@ -65,6 +65,7 @@ function createMockIpc(overrides?: Partial<LegaEuyIpcApi>): LegaEuyIpcApi {
         skippedCount: 0,
       },
     ]),
+    clearCleanupHistory: vi.fn().mockResolvedValue(undefined),
     getSettings: vi.fn().mockResolvedValue(DEFAULT_USER_SETTINGS),
     updateSettings: vi.fn().mockImplementation(async (settings) => settings),
     onScanProgress: vi.fn().mockImplementation(noopUnlisten),
