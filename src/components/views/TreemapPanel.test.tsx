@@ -191,4 +191,58 @@ describe("TreemapPanel", () => {
       screen.getByText(/Belum ada item berukuran positif/i),
     ).toBeInTheDocument();
   });
+
+  it("distinguishes contains-locked folders from hard-locked system folders and omits aria-pressed on Lainnya", () => {
+    const appData = makeEntry("AppData\\Local", 120_000_000_000, {
+      safetyLevel: "locked",
+      ruleCode: "SR-TREE-CONTAINS-LOCKED",
+      hasChildren: true,
+    });
+    appData.containsLockedDescendant = true;
+
+    const programFiles = makeEntry("Program Files", 25_000_000_000, {
+      safetyLevel: "locked",
+      ruleCode: "SR-APP-PF",
+      hasChildren: true,
+    });
+
+    const entries = [
+      appData,
+      programFiles,
+      ...Array.from({ length: 12 }, (_, idx) =>
+        makeEntry(`Item-${idx + 1}`, 1_000_000_000),
+      ),
+    ];
+
+    render(
+      <TreemapPanel
+        entries={entries}
+        focusedItemId={null}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        onFocusEntry={vi.fn()}
+        onDrillDown={vi.fn()}
+        onFocusOthers={vi.fn()}
+      />,
+    );
+
+    const appDataBtn = screen.getByRole("button", { name: /AppData\\Local,/i });
+    expect(appDataBtn).toHaveClass("treemap-tile--contains-locked");
+    expect(appDataBtn).not.toHaveClass("treemap-tile--locked");
+    expect(appDataBtn).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("Berisi Terkunci"),
+    );
+
+    const pfBtn = screen.getByRole("button", { name: /Program Files,/i });
+    expect(pfBtn).toHaveClass("treemap-tile--locked");
+    expect(pfBtn).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("Aplikasi Aktif"),
+    );
+
+    const othersBtn = screen.getByRole("button", { name: /Lainnya, 2 item,/i });
+    expect(othersBtn).not.toHaveAttribute("aria-pressed");
+    expect(othersBtn).toHaveAttribute("aria-label", expect.stringContaining("%"));
+  });
 });
