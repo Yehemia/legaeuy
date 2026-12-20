@@ -1432,4 +1432,336 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     );
     expect(submitBtn).not.toBeDisabled();
   });
+
+  it("resets isLoadingMore when navigating to another folder while append is pending", async () => {
+    const scanWithRoot: ScanResultPayload = {
+      ...RICH_SCAN_RESULT,
+      folderMapRoot: {
+        rootNodeId: "root",
+        rootLabel: "Root",
+        rootPath: "C:\\",
+        totalBytes: 2_000_000_000,
+        totalItems: 2,
+        isVirtualQuickRoot: false,
+      },
+    };
+
+    let resolveStaleAppend!: (val: unknown) => void;
+
+    const getFolderChildren = vi.fn().mockImplementation((req) => {
+      if (req.nodeId === "root" && (req.offset ?? 0) === 0) {
+        return Promise.resolve({
+          currentNode: {
+            nodeId: "root",
+            name: "Root",
+            path: "C:\\",
+            sizeBytes: 2_000_000_000,
+            itemCount: 2,
+            isVirtualRoot: false,
+          },
+          breadcrumbs: [{ nodeId: "root", label: "Root", path: "C:\\" }],
+          children: [
+            {
+              item: {
+                id: "fm-sub",
+                path: "C:\\SubFolder",
+                displayName: "SubFolder",
+                parentDir: "C:\\",
+                isDirectory: true,
+                sizeBytes: 1_500_000_000,
+                modifiedUnixSec: 1_700_000_000,
+                category: "folderMap",
+                safetyLevel: "checkFirst",
+                defaultChecked: false,
+                explanation: {
+                  headline: "SubFolder",
+                  detail: "SubFolder berisi banyak file.",
+                  ruleCode: "SR-FM-FOLDER",
+                  isCloudSynced: false,
+                  requiresAdminToClean: false,
+                  canOpenUninstaller: false,
+                },
+              },
+              nodeId: "node-sub",
+              hasChildren: true,
+              itemCount: 5,
+              sharePercent: 100,
+              containsLockedDescendant: false,
+              isDevArtifact: false,
+              isSyntheticSummary: false,
+            },
+          ],
+          totalChildrenCount: 2,
+        });
+      }
+
+      if (req.nodeId === "root" && (req.offset ?? 0) > 0) {
+        return new Promise((resolve) => {
+          resolveStaleAppend = resolve;
+        });
+      }
+
+      return Promise.resolve({
+        currentNode: {
+          nodeId: "node-sub",
+          name: "SubFolder",
+          path: "C:\\SubFolder",
+          sizeBytes: 1_500_000_000,
+          itemCount: 5,
+          isVirtualRoot: false,
+        },
+        breadcrumbs: [
+          { nodeId: "root", label: "Root", path: "C:\\" },
+          { nodeId: "node-sub", label: "SubFolder", path: "C:\\SubFolder" },
+        ],
+        children: [
+          {
+            item: {
+              id: "fm-sub-file-1",
+              path: "C:\\SubFolder\\first.bin",
+              displayName: "first.bin",
+              parentDir: "C:\\SubFolder",
+              isDirectory: false,
+              sizeBytes: 500_000_000,
+              modifiedUnixSec: 1_700_000_000,
+              category: "folderMap",
+              safetyLevel: "checkFirst",
+              defaultChecked: false,
+              explanation: {
+                headline: "File pertama",
+                detail: "Detail file pertama.",
+                ruleCode: "SR-FM-FILE",
+                isCloudSynced: false,
+                requiresAdminToClean: false,
+                canOpenUninstaller: false,
+              },
+            },
+            nodeId: "node-sub-file-1",
+            hasChildren: false,
+            itemCount: 1,
+            sharePercent: 50,
+            containsLockedDescendant: false,
+            isDevArtifact: false,
+            isSyntheticSummary: false,
+          },
+        ],
+        totalChildrenCount: 5,
+      });
+    });
+
+    const ipc = createMockIpc({ getFolderChildren });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "folderMap",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: scanWithRoot,
+          },
+        }}
+      />,
+    );
+
+    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    await waitFor(() => {
+      expect(within(ledger).getByText("SubFolder")).toBeInTheDocument();
+    });
+
+    // Trigger "Muat lebih banyak" on root (remains pending)
+    fireEvent.click(screen.getByRole("button", { name: "Muat lebih banyak" }));
+    expect(screen.getByRole("button", { name: "Memuat..." })).toBeDisabled();
+
+    // Navigate into SubFolder while root append is still in-flight
+    fireEvent.click(
+      screen.getByRole("button", { name: /Masuk ke folder SubFolder/i }),
+    );
+
+    await waitFor(() => {
+      expect(within(ledger).getByText("first.bin")).toBeInTheDocument();
+    });
+
+    // New folder's "Muat lebih banyak" button MUST be enabled, not stuck loading
+    const loadMoreBtn = screen.getByRole("button", {
+      name: "Muat lebih banyak",
+    });
+    expect(loadMoreBtn).not.toBeDisabled();
+
+    // Late resolution of superseded root append must not corrupt SubFolder
+    resolveStaleAppend({
+      currentNode: {
+        nodeId: "root",
+        name: "Root",
+        path: "C:\\",
+        sizeBytes: 2_000_000_000,
+        itemCount: 2,
+        isVirtualRoot: false,
+      },
+      breadcrumbs: [{ nodeId: "root", label: "Root", path: "C:\\" }],
+      children: [
+        {
+          item: {
+            id: "fm-stale-root-page",
+            path: "C:\\stale-page.bin",
+            displayName: "stale-page.bin",
+            parentDir: "C:\\",
+            isDirectory: false,
+            sizeBytes: 100_000_000,
+            modifiedUnixSec: 1_700_000_000,
+            category: "folderMap",
+            safetyLevel: "checkFirst",
+            defaultChecked: false,
+            explanation: {
+              headline: "Stale page item",
+              detail: "Should be ignored.",
+              ruleCode: "SR-FM-FILE",
+              isCloudSynced: false,
+              requiresAdminToClean: false,
+              canOpenUninstaller: false,
+            },
+          },
+          nodeId: "node-stale-page",
+          hasChildren: false,
+          itemCount: 1,
+          sharePercent: 5,
+          containsLockedDescendant: false,
+          isDevArtifact: false,
+          isSyntheticSummary: false,
+        },
+      ],
+      totalChildrenCount: 2,
+    });
+
+    await waitFor(() => {
+      expect(within(ledger).getByText("first.bin")).toBeInTheDocument();
+    });
+    expect(
+      within(ledger).queryByText("stale-page.bin"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Muat lebih banyak" }),
+    ).not.toBeDisabled();
+  });
+
+  it("focuses the 13th entry by descending size when clicking Lainnya while sorted nameAsc", async () => {
+    const scanWithRoot: ScanResultPayload = {
+      ...RICH_SCAN_RESULT,
+      folderMapRoot: {
+        rootNodeId: "root",
+        rootLabel: "Root",
+        rootPath: "C:\\",
+        totalBytes: 20_000_000_000,
+        totalItems: 14,
+        isVirtualQuickRoot: false,
+      },
+    };
+
+    // Build 14 items where alphabetical order differs from descending size order.
+    // The 13th item by descending size is "item-rank-13" (size 200 MB),
+    // whereas the 13th item alphabetically would be "zeta-largest-01".
+    const specs = [
+      { name: "zeta-largest-01", size: 2_000_000_000 },
+      { name: "yankee-02", size: 1_900_000_000 },
+      { name: "xray-03", size: 1_800_000_000 },
+      { name: "whiskey-04", size: 1_700_000_000 },
+      { name: "victor-05", size: 1_600_000_000 },
+      { name: "uniform-06", size: 1_500_000_000 },
+      { name: "tango-07", size: 1_400_000_000 },
+      { name: "sierra-08", size: 1_300_000_000 },
+      { name: "romeo-09", size: 1_200_000_000 },
+      { name: "quebec-10", size: 1_100_000_000 },
+      { name: "papa-11", size: 1_000_000_000 },
+      { name: "oscar-12", size: 900_000_000 },
+      { name: "alpha-rank-13", size: 200_000_000 },
+      { name: "bravo-rank-14", size: 100_000_000 },
+    ];
+
+    const children = specs.map((spec) => ({
+      item: {
+        id: `fm-${spec.name}`,
+        path: `C:\\${spec.name}.bin`,
+        displayName: `${spec.name}.bin`,
+        parentDir: "C:\\",
+        isDirectory: false,
+        sizeBytes: spec.size,
+        modifiedUnixSec: 1_700_000_000,
+        category: "folderMap" as const,
+        safetyLevel: "checkFirst" as const,
+        defaultChecked: false,
+        explanation: {
+          headline: `Headline ${spec.name}`,
+          detail: `Detail ${spec.name}`,
+          ruleCode: "SR-FM-FILE",
+          isCloudSynced: false,
+          requiresAdminToClean: false,
+          canOpenUninstaller: false,
+        },
+      },
+      nodeId: `node-${spec.name}`,
+      hasChildren: false,
+      itemCount: 1,
+      sharePercent: 1,
+      containsLockedDescendant: false,
+      isDevArtifact: false,
+      isSyntheticSummary: false,
+    }));
+
+    const ipc = createMockIpc({
+      getFolderChildren: vi.fn().mockResolvedValue({
+        currentNode: {
+          nodeId: "root",
+          name: "Root",
+          path: "C:\\",
+          sizeBytes: 20_000_000_000,
+          itemCount: 14,
+          isVirtualRoot: false,
+        },
+        breadcrumbs: [{ nodeId: "root", label: "Root", path: "C:\\" }],
+        children,
+        totalChildrenCount: 14,
+      }),
+    });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "folderMap",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: scanWithRoot,
+          },
+        }}
+      />,
+    );
+
+    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    await waitFor(() => {
+      expect(within(ledger).getByText("alpha-rank-13.bin")).toBeInTheDocument();
+    });
+
+    // Switch sort to Nama (A-Z)
+    const sortSelect = screen.getByLabelText("Urutkan");
+    fireEvent.change(sortSelect, { target: { value: "nameAsc" } });
+    expect(sortSelect).toHaveValue("nameAsc");
+
+    // Click "Lainnya" tile in TreemapPanel
+    fireEvent.click(screen.getByRole("button", { name: /Lainnya, 2 item,/i }));
+
+    await waitFor(() => {
+      expect(sortSelect).toHaveValue("sizeDesc");
+      expect(screen.getByText("Headline alpha-rank-13")).toBeInTheDocument();
+    });
+
+    const targetRowBtn = within(ledger).getByRole("button", {
+      name: /alpha-rank-13\.bin/i,
+    });
+    expect(targetRowBtn).toHaveAttribute("aria-pressed", "true");
+    expect(document.activeElement).toBe(targetRowBtn);
+  });
 });

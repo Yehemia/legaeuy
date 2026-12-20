@@ -155,7 +155,9 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
         setIsLoadingMore(true);
       } else {
         setIsLoading(true);
+        setIsLoadingMore(false);
         setErrorMessage(null);
+        pendingFocusIndexRef.current = null;
       }
 
       try {
@@ -236,6 +238,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
             setIsLoadingMore(false);
           } else {
             setIsLoading(false);
+            setIsLoadingMore(false);
           }
         }
       }
@@ -351,7 +354,11 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
   );
 
   useEffect(() => {
-    if (pendingFocusIndexRef.current === null || isLoadingMore) {
+    if (
+      pendingFocusIndexRef.current === null ||
+      isLoadingMore ||
+      sortMode !== "sizeDesc"
+    ) {
       return;
     }
     const targetIdx = pendingFocusIndexRef.current;
@@ -365,6 +372,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
     focusLedgerEntryAtIndex,
     isLoadingMore,
     loadedChildren.length,
+    sortMode,
     totalChildrenCount,
     visibleEntries,
   ]);
@@ -390,7 +398,15 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
 
   const handleFocusOthers = useCallback(() => {
     if (sortMode !== "sizeDesc") {
+      pendingFocusIndexRef.current = OTHERS_TARGET_INDEX;
       setSortMode("sizeDesc");
+      if (
+        loadedChildren.length <= OTHERS_TARGET_INDEX &&
+        loadedChildren.length < totalChildrenCount
+      ) {
+        handleLoadMore();
+      }
+      return;
     }
     if (focusLedgerEntryAtIndex(OTHERS_TARGET_INDEX)) {
       return;
