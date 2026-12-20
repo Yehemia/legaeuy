@@ -8,6 +8,8 @@ export type DeleteMode = "recycleBin" | "permanent";
 
 export type ThemeMode = "darkLiquidGlass" | "cleanAiryLight";
 
+export type LanguageMode = "en" | "id";
+
 export type SkipReasonCode =
   | "browserRunning"
   | "fileInUse"
@@ -170,6 +172,7 @@ export interface DeleteBatchResult {
 
 export interface UserSettings {
   theme: ThemeMode;
+  language: LanguageMode;
   minLargeFileBytes: number;
   minDuplicateBytes: number;
   excludedPaths: string[];
@@ -214,6 +217,7 @@ export interface CleanupProgressEvent {
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   theme: "darkLiquidGlass",
+  language: "en",
   minLargeFileBytes: 104_857_600,
   minDuplicateBytes: 65_536,
   excludedPaths: [],

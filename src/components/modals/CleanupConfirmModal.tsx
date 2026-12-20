@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
+import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes } from "../../utils/format";
 import { CloseIcon } from "../icons/LegaEuyIcons";
 import { useModalFocusTrap } from "./useModalFocusTrap";
 
@@ -12,6 +12,7 @@ export function CleanupConfirmModal() {
     openCleanupConfirm,
     executeSelectedCleanup,
   } = useAppStore();
+  const { t, formatBytes } = useI18n();
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -68,13 +69,13 @@ export function CleanupConfirmModal() {
         <div className="modal-header">
           <h2 id="cleanup-confirm-title" className="modal-title">
             {isPermanent
-              ? "Konfirmasi Hapus Permanen"
-              : "Konfirmasi Pindah ke Recycle Bin"}
+              ? t.modals.confirmTitlePermanent
+              : t.modals.confirmTitleRecycle}
           </h2>
           <button
             type="button"
             className="btn btn-ghost modal-close-btn"
-            aria-label="Tutup dialog konfirmasi"
+            aria-label={t.modals.closeConfirmAria}
             disabled={state.isCleaning}
             onClick={handleClose}
           >
@@ -84,75 +85,64 @@ export function CleanupConfirmModal() {
 
         <div className="modal-body">
           <p className="modal-lead num-tabular">
-            Kamu akan memproses{" "}
-            <strong>{selectionSummary.totalCount} item</strong> dengan total
-            ukuran{" "}
-            <strong>{formatBytes(selectionSummary.totalBytes)}</strong> lintas
-            kategori berikut:
+            {t.modals.confirmLeadPrefix}{" "}
+            <strong>{t.common.items(selectionSummary.totalCount)}</strong>{" "}
+            {t.modals.confirmLeadMid}{" "}
+            <strong>{formatBytes(selectionSummary.totalBytes)}</strong>{" "}
+            {t.modals.confirmLeadSuffix}
           </p>
 
           <dl className="modal-breakdown">
-            <dt>File Sampah</dt>
+            <dt>{t.modals.catJunk}</dt>
             <dd className="num-tabular">
-              {selectionSummary.byCategory.junk.count} item (
+              {t.common.items(selectionSummary.byCategory.junk.count)} (
               {formatBytes(selectionSummary.byCategory.junk.bytes)})
             </dd>
 
-            <dt>File Duplikat</dt>
+            <dt>{t.modals.catDuplicate}</dt>
             <dd className="num-tabular">
-              {selectionSummary.byCategory.duplicate.count} item (
+              {t.common.items(selectionSummary.byCategory.duplicate.count)} (
               {formatBytes(selectionSummary.byCategory.duplicate.bytes)})
             </dd>
 
-            <dt>File Besar & Sisa Aplikasi</dt>
+            <dt>{t.modals.catLarge}</dt>
             <dd className="num-tabular">
-              {selectionSummary.byCategory.largeAndApps.count} item (
+              {t.common.items(selectionSummary.byCategory.largeAndApps.count)} (
               {formatBytes(selectionSummary.byCategory.largeAndApps.bytes)})
             </dd>
 
-            <dt>Peta Folder</dt>
+            <dt>{t.modals.catFolderMap}</dt>
             <dd className="num-tabular">
-              {selectionSummary.byCategory.folderMap.count} item (
+              {t.common.items(selectionSummary.byCategory.folderMap.count)} (
               {formatBytes(selectionSummary.byCategory.folderMap.bytes)})
             </dd>
           </dl>
 
           {isPermanent ? (
             <div className="modal-alert modal-alert--danger" role="alert">
-              <strong>Peringatan Penghapusan Permanen:</strong> Item yang
-              dihapus dengan metode ini langsung dibuang dari disk, tidak masuk
-              ke Recycle Bin, dan tidak dapat dipulihkan kembali.
+              <strong>{t.modals.permanentWarningStrong}</strong>{" "}
+              {t.modals.permanentWarningBody}
             </div>
           ) : (
             <div className="trust-strip" role="note">
-              Seluruh item akan dipindahkan ke Recycle Bin Windows sehingga
-              masih bisa kamu pulihkan sewaktu-waktu.
+              {t.modals.recycleNote}
             </div>
           )}
 
           {threatenedGroups.length > 0 ? (
             <div className="modal-alert modal-alert--warning" role="alert">
               <strong>
-                Konfirmasi Hapus Seluruh Salinan Duplikat (
-                {threatenedGroups.length} grup):
+                {t.modals.threatenedDupTitle(threatenedGroups.length)}
               </strong>{" "}
-              Pilihan folder atau file saat ini mencakup seluruh salinan pada
-              grup berikut tanpa menyisakan satu pun salinan asli:
-              <ul style={{ margin: "6px 0 10px 18px", padding: 0 }}>
+              {t.modals.threatenedDupBody}
+              <ul className="modal-alert__list">
                 {threatenedGroups.map((group) => (
                   <li key={group.groupId}>
-                    {group.sampleName} ({group.memberCount} salinan)
+                    {group.sampleName} ({t.common.copies(group.memberCount)})
                   </li>
                 ))}
               </ul>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: "8px",
-                  cursor: "pointer",
-                }}
-              >
+              <label className="modal-alert__confirm">
                 <input
                   type="checkbox"
                   checked={confirmedThreatenedKey === threatenedKey}
@@ -164,8 +154,7 @@ export function CleanupConfirmModal() {
                   }
                 />
                 <span>
-                  Saya mengerti dan menyetujui penghapusan seluruh salinan pada{" "}
-                  {threatenedGroups.length} grup duplikat di atas.
+                  {t.modals.threatenedDupCheckbox(threatenedGroups.length)}
                 </span>
               </label>
             </div>
@@ -173,25 +162,24 @@ export function CleanupConfirmModal() {
 
           {alreadyUnlockedFullCount > 0 ? (
             <div className="modal-alert modal-alert--warning" role="alert">
-              <strong>Hapus Penuh Grup Duplikat:</strong> Seluruh salinan pada{" "}
-              {alreadyUnlockedFullCount} grup duplikat ikut dipilih untuk
-              dihapus tanpa menyisakan salinan asli.
+              <strong>{t.modals.alreadyUnlockedTitle}</strong>{" "}
+              {t.modals.alreadyUnlockedBody(alreadyUnlockedFullCount)}
             </div>
           ) : null}
 
           {selectionSummary.requiresAdmin ? (
             <div className="safety-panel__notice" role="note">
-              Daftar ini mencakup folder sisa di lokasi terlindungi (seperti
-              Program Files). Windows akan menampilkan jendela persetujuan
-              Administrator (UAC) saat eksekusi berjalan.
+              {t.modals.adminNote}
             </div>
           ) : null}
 
           {state.isCleaning && state.cleanupProgress ? (
             <div className="trust-strip num-tabular" role="status">
-              Memproses {state.cleanupProgress.processedCount} dari{" "}
-              {state.cleanupProgress.totalCount}:{" "}
-              {state.cleanupProgress.currentItemName}
+              {t.modals.progressStatus(
+                state.cleanupProgress.processedCount,
+                state.cleanupProgress.totalCount,
+                state.cleanupProgress.currentItemName,
+              )}
             </div>
           ) : null}
 
@@ -210,7 +198,7 @@ export function CleanupConfirmModal() {
             disabled={state.isCleaning}
             onClick={handleClose}
           >
-            Batal
+            {t.common.cancel}
           </button>
           <button
             type="button"
@@ -226,10 +214,10 @@ export function CleanupConfirmModal() {
             }}
           >
             {state.isCleaning
-              ? "Sedang Memproses..."
+              ? t.modals.processingBtn
               : isPermanent
-                ? "Hapus Permanen Sekarang"
-                : "Pindahkan ke Recycle Bin"}
+                ? t.modals.submitPermanent
+                : t.modals.submitRecycle}
           </button>
         </div>
       </div>

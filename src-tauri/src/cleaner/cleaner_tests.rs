@@ -657,6 +657,97 @@ fn gate2_does_not_confuse_sibling_prefix_paths() {
 }
 
 #[test]
+fn gate2_allows_msix_inetcache_while_rejecting_package_root() {
+    let temp = TempDir::new().expect("temp");
+    let env = mock_env(temp.path());
+    let pkg_root = env
+        .local_app_data
+        .join("Packages")
+        .join("Contoso.Reader_8wekyb3d8bbwe");
+    let inet_cache = pkg_root.join("AC").join("INetCache");
+
+    let app_index = AppIndex::from_entries(vec![InstalledApp {
+        display_name: "Contoso Reader".to_string(),
+        publisher: Some("Contoso".to_string()),
+        source: AppSource::MsixPackage,
+        package_family_name: Some("Contoso.Reader_8wekyb3d8bbwe".to_string()),
+        owned_dirs: vec![pkg_root.clone()],
+    }]);
+
+    let cache_item = make_dir_item(
+        "msix-inetcache",
+        &inet_cache.to_string_lossy(),
+        FindingCategory::Junk,
+        SafetyLevel::SafeToDelete,
+        "SR-JNK-MSIX-CACHE",
+        8192,
+    );
+    let pkg_item = make_dir_item(
+        "msix-root",
+        &pkg_root.to_string_lossy(),
+        FindingCategory::FolderMap,
+        SafetyLevel::CheckFirst,
+        "SR-FALLBACK",
+        65536,
+    );
+
+    let session = CachedScanSession::from_payload(ScanResultPayload {
+        scan_id: "scan-msix".to_string(),
+        mode: ScanMode::Quick,
+        duration_ms: 5,
+        junk_items: vec![cache_item],
+        duplicate_groups: Vec::new(),
+        large_and_app_items: vec![pkg_item],
+        total_safe_reclaimable_bytes: 8192,
+        folder_map_root: None,
+    });
+
+    let backend = MockDeleteBackend::default();
+    let running = HashSet::new();
+
+    let reject_req = DeleteRequest {
+        scan_id: "scan-msix".to_string(),
+        mode: DeleteMode::RecycleBin,
+        selected_item_ids: vec!["msix-root".to_string()],
+        duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
+    };
+    assert!(
+        execute_guarded_cleanup(
+            &reject_req,
+            &session,
+            &env,
+            &app_index,
+            &running,
+            &backend,
+            |_| {}
+        )
+        .is_err(),
+        "package root itself must be rejected by Gate 2"
+    );
+
+    let allow_req = DeleteRequest {
+        scan_id: "scan-msix".to_string(),
+        mode: DeleteMode::RecycleBin,
+        selected_item_ids: vec!["msix-inetcache".to_string()],
+        duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
+    };
+    let outcome = execute_guarded_cleanup(
+        &allow_req,
+        &session,
+        &env,
+        &app_index,
+        &running,
+        &backend,
+        |_| {},
+    )
+    .expect("AC\\INetCache must pass Gate 2");
+    assert_eq!(outcome.batch_result.succeeded_count, 1);
+    assert_eq!(outcome.batch_result.reclaimed_bytes, 8192);
+}
+
+#[test]
 fn gate3_allows_deleting_build_dist_folder_when_src_copy_remains() {
     let temp = TempDir::new().expect("temp");
     let env = mock_env(temp.path());

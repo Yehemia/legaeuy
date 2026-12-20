@@ -1,9 +1,9 @@
 import { useRef, type KeyboardEvent } from "react";
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 
+import { useI18n } from "../../i18n";
 import type { ScanItem } from "../../ipc/types";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes } from "../../utils/format";
 import { SafetyBadge } from "./SafetyBadge";
 
 export interface VirtualFileListProps {
@@ -30,6 +30,7 @@ export function VirtualFileList({
     isItemSelectable,
     setInspectorOpen,
   } = useAppStore();
+  const { t, formatBytes } = useI18n();
 
   const scrollParentRef = useRef<HTMLDivElement | null>(null);
   const rowButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -119,7 +120,7 @@ export function VirtualFileList({
           <input
             type="checkbox"
             className="sr-checkbox"
-            aria-label={`Pilih ${item.displayName}`}
+            aria-label={`${t.common.select} ${item.displayName}`}
             checked={isSelected}
             disabled={!selectable}
             onChange={() => toggleSelectItem(item.id)}
@@ -165,10 +166,10 @@ export function VirtualFileList({
 
   const ledgerHead = (
     <div className="ledger-head" aria-hidden="true">
-      <span>Pilih</span>
-      <span>Berkas & Lokasi</span>
-      <span>Status</span>
-      <span className="ledger-head__size">Ukuran</span>
+      <span>{t.common.select}</span>
+      <span>{t.common.name} & {t.common.location}</span>
+      <span>{t.common.status}</span>
+      <span className="ledger-head__size">{t.common.size}</span>
     </div>
   );
 

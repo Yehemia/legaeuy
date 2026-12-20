@@ -731,6 +731,18 @@
   border: 1px solid var(--check-border);
 }
 
+.modal-alert__list {
+  margin: 6px 0 10px 18px;
+  padding: 0;
+}
+
+.modal-alert__confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
 .modal-footer {
   display: flex;
   flex-wrap: wrap;

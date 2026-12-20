@@ -65,8 +65,8 @@ describe("TreemapPanel", () => {
       />,
     );
 
-    expect(screen.getByText("Peta Visual Folder")).toBeInTheDocument();
-    const toggleBtn = screen.getByRole("button", { name: "Sembunyikan Peta" });
+    expect(screen.getByText("Visual Folder Map")).toBeInTheDocument();
+    const toggleBtn = screen.getByRole("button", { name: "Hide Map" });
     expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("group")).toBeInTheDocument();
 
@@ -85,7 +85,7 @@ describe("TreemapPanel", () => {
       />,
     );
 
-    const expandBtn = screen.getByRole("button", { name: "Tampilkan Peta" });
+    const expandBtn = screen.getByRole("button", { name: "Show Map" });
     expect(expandBtn).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
   });
@@ -122,7 +122,7 @@ describe("TreemapPanel", () => {
     expect(folderBtn).toHaveClass("treemap-tile--focused");
     expect(folderBtn).toHaveAttribute("aria-pressed", "true");
     expect(leafBtn).toHaveClass("treemap-tile--locked");
-    expect(leafBtn).toHaveAttribute("aria-label", expect.stringContaining("Sistem Dikunci"));
+    expect(leafBtn).toHaveAttribute("aria-label", expect.stringContaining("System Locked"));
 
     fireEvent.click(folderBtn);
     expect(onFocusEntry).toHaveBeenCalledWith(folderEntry);
@@ -163,11 +163,11 @@ describe("TreemapPanel", () => {
     // GiantFolder is ~100% width and height so its label & safety badge are visible
     const giantBtn = screen.getByRole("button", { name: /GiantFolder,/i });
     expect(giantBtn.textContent).toContain("GiantFolder");
-    expect(giantBtn.textContent).toContain("Cek Dulu");
+    expect(giantBtn.textContent).toContain("Check First");
 
     // Tiny tiles and Others bucket are < 8% wide so visible inner text is hidden, but aria-label/title remain
-    const othersBtn = screen.getByRole("button", { name: /Lainnya, 3 item,/i });
-    expect(othersBtn).toHaveAttribute("title", expect.stringContaining("Lainnya, 3 item"));
+    const othersBtn = screen.getByRole("button", { name: /Others, 3 item,/i });
+    expect(othersBtn).toHaveAttribute("title", expect.stringContaining("Others, 3 item"));
     expect(othersBtn.textContent).toBe("");
 
     fireEvent.click(othersBtn);
@@ -188,7 +188,7 @@ describe("TreemapPanel", () => {
     );
 
     expect(
-      screen.getByText(/Belum ada item berukuran positif/i),
+      screen.getByText(/This folder is empty/i),
     ).toBeInTheDocument();
   });
 
@@ -231,17 +231,17 @@ describe("TreemapPanel", () => {
     expect(appDataBtn).not.toHaveClass("treemap-tile--locked");
     expect(appDataBtn).toHaveAttribute(
       "aria-label",
-      expect.stringContaining("Berisi Terkunci"),
+      expect.stringContaining("Contains Locked"),
     );
 
     const pfBtn = screen.getByRole("button", { name: /Program Files,/i });
     expect(pfBtn).toHaveClass("treemap-tile--locked");
     expect(pfBtn).toHaveAttribute(
       "aria-label",
-      expect.stringContaining("Aplikasi Aktif"),
+      expect.stringContaining("Active App"),
     );
 
-    const othersBtn = screen.getByRole("button", { name: /Lainnya, 2 item,/i });
+    const othersBtn = screen.getByRole("button", { name: /Others, 2 item,/i });
     expect(othersBtn).not.toHaveAttribute("aria-pressed");
     expect(othersBtn).toHaveAttribute("aria-label", expect.stringContaining("%"));
   });

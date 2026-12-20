@@ -14,11 +14,11 @@ const HISTORY_FILE_NAME: &str = "history.json";
 
 #[derive(Debug, Error)]
 pub enum StoreError {
-    #[error("Tidak dapat menentukan folder data lokal pengguna.")]
+    #[error("Unable to determine the user's local app data directory.")]
     MissingAppDataDir,
-    #[error("Gagal mengakses berkas penyimpanan lokal: {0}")]
+    #[error("Failed to access local storage file: {0}")]
     Io(#[from] std::io::Error),
-    #[error("Gagal membaca atau menulis format JSON lokal: {0}")]
+    #[error("Failed to read or write local JSON data: {0}")]
     Json(#[from] serde_json::Error),
 }
 
@@ -152,6 +152,7 @@ mod tests {
 
         let first = UserSettings {
             theme: ThemeMode::CleanAiryLight,
+            language: crate::models::LanguageMode::Id,
             min_large_file_bytes: 52_428_800,
             min_duplicate_bytes: 1_048_576,
             excluded_paths: vec![r"D:\Skripsi".to_string()],
@@ -161,6 +162,7 @@ mod tests {
 
         let second = UserSettings {
             theme: ThemeMode::DarkLiquidGlass,
+            language: crate::models::LanguageMode::En,
             min_large_file_bytes: 524_288_000,
             min_duplicate_bytes: 65_536,
             excluded_paths: Vec::new(),

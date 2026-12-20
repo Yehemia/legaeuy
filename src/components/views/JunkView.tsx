@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 
+import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes, matchesSearchQuery } from "../../utils/format";
+import { matchesSearchQuery } from "../../utils/format";
 import { ScanActivityPanel } from "../shared/ScanActivityPanel";
 import { VirtualFileList } from "../shared/VirtualFileList";
 
@@ -59,6 +60,9 @@ export function JunkView() {
     selectItemsByIds,
     clearCategorySelection,
   } = useAppStore();
+  const { lang, t, formatBytes } = useI18n();
+  const isId = lang === "id";
+  const locale = isId ? "id-ID" : "en-US";
 
   const [categoryFilter, setCategoryFilter] =
     useState<JunkCategoryFilter>("all");
@@ -69,9 +73,9 @@ export function JunkView() {
       return [];
     }
     return state.scanResult.junkItems.filter((item) =>
-      matchesSearchQuery(item, state.searchQuery),
+      matchesSearchQuery(item, state.searchQuery, lang),
     );
-  }, [state.scanResult, state.searchQuery]);
+  }, [lang, state.scanResult, state.searchQuery]);
 
   const counts = useMemo(() => {
     let browser = 0;
@@ -110,11 +114,11 @@ export function JunkView() {
 
     if (sortMode === "nameAsc") {
       return [...filtered].sort((a, b) =>
-        a.displayName.localeCompare(b.displayName, "id-ID"),
+        a.displayName.localeCompare(b.displayName, locale),
       );
     }
     return [...filtered].sort((a, b) => b.sizeBytes - a.sizeBytes);
-  }, [categoryFilter, searchMatched, sortMode]);
+  }, [categoryFilter, locale, searchMatched, sortMode]);
 
   const filteredSelectableSafeIds = useMemo(
     () =>
@@ -138,17 +142,14 @@ export function JunkView() {
     }
     return (
       <section className="surface-card empty-state-card">
-        <h2 className="empty-state-card__title">Belum ada pemindaian aktif</h2>
-        <p className="empty-state-card__body">
-          Jalankan Scan Cepat untuk memeriksa folder sementara dan cache browser
-          aman tanpa menyentuh cookie atau sesi login kamu.
-        </p>
+        <h2 className="empty-state-card__title">{t.junk.title}</h2>
+        <p className="empty-state-card__body">{t.junk.emptyNotScanned}</p>
         <button
           type="button"
           className="btn btn-primary"
           onClick={() => void startScan("quick")}
         >
-          Jalankan Scan Cepat
+          {t.overview.runQuickScan}
         </button>
       </section>
     );
@@ -166,16 +167,16 @@ export function JunkView() {
     label: string;
     count: number;
   }> = [
-    { id: "all", label: "Semua", count: counts.all },
-    { id: "browser", label: "Cache Browser", count: counts.browser },
-    { id: "app", label: "Cache Aplikasi", count: counts.app },
-    { id: "dev", label: "Cache Developer", count: counts.dev },
+    { id: "all", label: t.junk.tabs.all, count: counts.all },
+    { id: "browser", label: t.junk.tabs.browser, count: counts.browser },
+    { id: "app", label: t.junk.tabs.apps, count: counts.app },
+    { id: "dev", label: t.junk.tabs.dev, count: counts.dev },
     {
       id: "tempSystem",
-      label: "File Sementara & Sistem",
+      label: t.junk.tabs.system,
       count: counts.tempSystem,
     },
-    { id: "shader", label: "Cache GPU", count: counts.shader },
+    { id: "shader", label: isId ? "Cache GPU" : "GPU Cache", count: counts.shader },
   ];
 
   const handleSelectFilteredSafe = () => {
@@ -187,13 +188,13 @@ export function JunkView() {
       <section className="surface-card ledger-control-bar">
         <div>
           <p className="view-toolbar__title num-tabular">
-            {filteredItems.length.toLocaleString("id-ID")} item file sampah (
-            {formatBytes(totalJunkBytes)})
+            {t.common.items(filteredItems.length)} ({formatBytes(totalJunkBytes)})
           </p>
           <p className="view-toolbar__sub num-tabular">
-            Terpilih di kategori ini:{" "}
-            {selectionSummary.byCategory.junk.count.toLocaleString("id-ID")} item
-            ({formatBytes(selectionSummary.byCategory.junk.bytes)})
+            {t.junk.selectedInfo(
+              selectionSummary.byCategory.junk.count,
+              formatBytes(selectionSummary.byCategory.junk.bytes),
+            )}
           </p>
         </div>
 
@@ -201,7 +202,7 @@ export function JunkView() {
           <div
             className="filter-tab-bar"
             role="tablist"
-            aria-label="Filter jenis File Sampah"
+            aria-label={t.junk.title}
           >
             {filterOptions.map((option) => {
               const isActive = categoryFilter === option.id;
@@ -216,7 +217,7 @@ export function JunkView() {
                 >
                   <span>{option.label}</span>
                   <span className="filter-tab-btn__count num-tabular">
-                    {option.count.toLocaleString("id-ID")}
+                    {option.count.toLocaleString(locale)}
                   </span>
                 </button>
               );
@@ -224,15 +225,17 @@ export function JunkView() {
           </div>
 
           <label className="sort-control" htmlFor="junk-sort-select">
-            <span className="sort-control__label">Urutkan</span>
+            <span className="sort-control__label">
+              {isId ? "Urutkan" : "Sort"}
+            </span>
             <select
               id="junk-sort-select"
               className="sort-select"
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as JunkSortMode)}
             >
-              <option value="sizeDesc">Terbesar</option>
-              <option value="nameAsc">Nama (A-Z)</option>
+              <option value="sizeDesc">{t.largeAndApps.sortSizeDesc}</option>
+              <option value="nameAsc">{t.largeAndApps.sortNameAsc}</option>
             </select>
           </label>
         </div>
@@ -245,8 +248,8 @@ export function JunkView() {
               disabled={filteredSelectableSafeIds.length === 0}
               onClick={handleSelectFilteredSafe}
             >
-              Pilih Aman di Filter (
-              {filteredSelectableSafeIds.length.toLocaleString("id-ID")})
+              {t.junk.selectSafeVisible} (
+              {filteredSelectableSafeIds.length.toLocaleString(locale)})
             </button>
           ) : null}
           <button
@@ -255,7 +258,7 @@ export function JunkView() {
             disabled={state.scanResult.junkItems.length === 0}
             onClick={selectAllSafeJunk}
           >
-            Pilih Semua Sampah Aman
+            {isId ? "Pilih Semua Sampah Aman" : "Select All Safe Junk"}
           </button>
           <button
             type="button"
@@ -263,36 +266,29 @@ export function JunkView() {
             disabled={selectionSummary.byCategory.junk.count === 0}
             onClick={() => clearCategorySelection("junk")}
           >
-            Kosongkan Pilihan
+            {t.common.clearSelection}
           </button>
         </div>
       </section>
 
       {categoryFilter === "dev" ? (
         <div className="trust-strip" role="note">
-          Cache developer tidak dicentang otomatis. Jika kamu membersihkannya,
-          paket akan diunduh ulang saat proyek dibangun kembali.
+          {t.junk.devNote}
         </div>
       ) : null}
 
       {hasBrowserCache &&
       (categoryFilter === "all" || categoryFilter === "browser") ? (
         <div className="trust-strip" role="note">
-          LegaEuy hanya menyentuh folder cache murni pada daftar putih. Cookie,
-          sandi tersimpan, dan sesi login tetap aman. Jika peramban masih
-          terbuka, cache terkait dilewati otomatis.
+          {t.junk.subtitle}
         </div>
       ) : null}
 
       <VirtualFileList
         items={filteredItems}
-        ariaLabel="Daftar temuan File Sampah"
-        emptyTitle="Tidak ditemukan file sampah yang cocok"
-        emptyDescription={
-          isFiltered
-            ? "Ubah filter jenis sampah atau hapus kata kunci pencarian untuk melihat seluruh temuan."
-            : "Tidak ditemukan file sampah baru pada area yang dipindai."
-        }
+        ariaLabel={t.junk.title}
+        emptyTitle={isFiltered ? t.junk.emptyFilter : t.junk.emptyClean}
+        emptyDescription={isFiltered ? t.junk.emptyFilter : t.junk.emptyClean}
       />
     </div>
   );

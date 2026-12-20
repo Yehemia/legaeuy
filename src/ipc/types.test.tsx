@@ -18,6 +18,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 describe("Fase 0 IPC contract and app shell baseline", () => {
   it("matches default settings thresholds from TDD", () => {
     expect(DEFAULT_USER_SETTINGS.theme).toBe("darkLiquidGlass");
+    expect(DEFAULT_USER_SETTINGS.language).toBe("en");
     expect(DEFAULT_USER_SETTINGS.minLargeFileBytes).toBe(104_857_600);
     expect(DEFAULT_USER_SETTINGS.minDuplicateBytes).toBe(65_536);
   });
@@ -63,10 +64,10 @@ describe("Fase 0 IPC contract and app shell baseline", () => {
   it("renders initial LegaEuy root component", () => {
     render(<App />);
     expect(
-      screen.getByRole("navigation", { name: "Navigasi utama LegaEuy" }),
+      screen.getByRole("navigation", { name: "LegaEuy primary navigation" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Ringkasan Penyimpanan" }),
+      screen.getByRole("heading", { name: "Overview" }),
     ).toBeInTheDocument();
   });
 });

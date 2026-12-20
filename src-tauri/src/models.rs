@@ -49,6 +49,14 @@ pub enum ThemeMode {
     CleanAiryLight,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LanguageMode {
+    #[default]
+    En,
+    Id,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SkipReasonCode {
@@ -290,6 +298,8 @@ pub struct DeleteBatchResult {
 #[serde(rename_all = "camelCase")]
 pub struct UserSettings {
     pub theme: ThemeMode,
+    #[serde(default)]
+    pub language: LanguageMode,
     pub min_large_file_bytes: u64,
     pub min_duplicate_bytes: u64,
     #[serde(default)]
@@ -300,6 +310,7 @@ impl Default for UserSettings {
     fn default() -> Self {
         Self {
             theme: ThemeMode::DarkLiquidGlass,
+            language: LanguageMode::En,
             min_large_file_bytes: DEFAULT_MIN_LARGE_FILE_BYTES,
             min_duplicate_bytes: DEFAULT_MIN_DUPLICATE_BYTES,
             excluded_paths: Vec::new(),
@@ -368,12 +379,23 @@ mod tests {
         let json = serde_json::to_string(&settings).expect("serialize default settings");
 
         assert!(json.contains("\"theme\":\"darkLiquidGlass\""));
+        assert!(json.contains("\"language\":\"en\""));
         assert!(json.contains("\"minLargeFileBytes\":104857600"));
         assert!(json.contains("\"minDuplicateBytes\":65536"));
 
         let decoded: UserSettings =
             serde_json::from_str(&json).expect("deserialize default settings");
         assert_eq!(decoded, settings);
+
+        let indonesian = UserSettings {
+            language: LanguageMode::Id,
+            ..UserSettings::default()
+        };
+        let id_json = serde_json::to_string(&indonesian).expect("serialize id settings");
+        assert!(id_json.contains("\"language\":\"id\""));
+        let decoded_id: UserSettings =
+            serde_json::from_str(&id_json).expect("deserialize id settings");
+        assert_eq!(decoded_id.language, LanguageMode::Id);
     }
 
     #[test]
@@ -415,6 +437,7 @@ mod tests {
         let settings: UserSettings =
             serde_json::from_str(legacy_settings).expect("deserialize legacy settings");
         assert!(settings.excluded_paths.is_empty());
+        assert_eq!(settings.language, LanguageMode::En);
 
         let legacy_history = r#"{"id":"h-1","timestampUnixSec":1700000000,"mode":"recycleBin","succeededCount":3,"reclaimedBytes":4096,"skippedCount":1}"#;
         let entry: CleanupHistoryEntry =

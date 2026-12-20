@@ -273,7 +273,7 @@ impl FolderTreeStore {
         let &idx = self
             .id_to_index
             .get(node_id)
-            .ok_or_else(|| "Folder tidak ditemukan dalam hasil pemindaian aktif.".to_string())?;
+            .ok_or_else(|| "Folder was not found in the active scan results.".to_string())?;
         let current = &self.nodes[idx];
 
         let mut sorted_children = current.children.clone();

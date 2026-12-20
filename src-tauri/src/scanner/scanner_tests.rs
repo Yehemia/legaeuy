@@ -1092,3 +1092,103 @@ fn execute_scan_with_tree_and_exclusions_skips_folder_and_file_without_prefix_co
         .iter()
         .any(|c| c.item.display_name == "kept_single.bin"));
 }
+
+#[test]
+fn deep_drive_preserves_cleanable_junk_roots_instead_of_folding_into_synthetic_tile() {
+    let temp = TempDir::new().expect("temp");
+    let env = mock_env(temp.path());
+    let apps = AppIndex::default();
+
+    let crash_dir = env.local_app_data.join("CrashDumps");
+    let shader_dir = env.local_app_data.join("D3DSCache");
+    let dev_cache_dir = env.local_app_data.join("npm-cache");
+    fs::create_dir_all(&env.temp_dir).expect("temp dir");
+    fs::create_dir_all(&crash_dir).expect("crash dir");
+    fs::create_dir_all(&shader_dir).expect("shader dir");
+    fs::create_dir_all(&dev_cache_dir).expect("npm cache dir");
+
+    fs::write(env.temp_dir.join("old.tmp"), vec![1u8; 4_000]).expect("temp file");
+    fs::write(crash_dir.join("app.dmp"), vec![2u8; 3_000]).expect("crash file");
+    fs::write(shader_dir.join("shader.bin"), vec![3u8; 2_000]).expect("shader file");
+    fs::write(dev_cache_dir.join("pkg.tgz"), vec![4u8; 5_000]).expect("dev cache file");
+
+    let regular_file = temp.path().join("notes.bin");
+    fs::write(&regular_file, vec![5u8; 1_000]).expect("regular file");
+
+    // 15_000 bytes of real + cleanable junk files, plus 6_000 bytes of protected OS data.
+    let drive_used_bytes = 21_000u64;
+    let request = StartScanRequest {
+        mode: ScanMode::DeepDrive,
+        target_path: Some(temp.path().to_string_lossy().into_owned()),
+        min_large_file_bytes: 100_000,
+        min_duplicate_bytes: 100_000,
+    };
+    let junk_opts = JunkScanOptions {
+        temp_min_age_secs: 0,
+        now_unix_sec: u64::MAX / 2,
+    };
+    let cancel = AtomicBool::new(false);
+    let outcome = super::execute_scan_with_tree_and_exclusions(
+        "scan-deep-junk",
+        &request,
+        &env,
+        &apps,
+        &[],
+        junk_opts,
+        Some(drive_used_bytes),
+        &[],
+        &cancel,
+        |_| {},
+    )
+    .expect("scan ok")
+    .expect("not cancelled");
+
+    let root_summary = outcome
+        .payload
+        .folder_map_root
+        .as_ref()
+        .expect("folder_map_root");
+    let tree = outcome.folder_tree.as_ref().expect("folder_tree");
+    let root_children = tree
+        .get_children(&root_summary.root_node_id, 0, 50, &env, &apps, &[])
+        .expect("root children");
+
+    let synthetic = root_children
+        .children
+        .iter()
+        .find(|c| c.is_synthetic_summary)
+        .expect("synthetic windows tile");
+    assert_eq!(
+        synthetic.item.size_bytes, 6_000,
+        "cleanable Temp, CrashDumps, shader, and dev caches must not be folded into the synthetic locked tile"
+    );
+
+    // Confirm the rolled-up junk root sizes remain visible under Users\Alice\AppData\Local.
+    let find_child = |parent_id: &str, name: &str| {
+        tree.get_children(parent_id, 0, 50, &env, &apps, &[])
+            .expect("children")
+            .children
+            .into_iter()
+            .find(|c| c.item.display_name.eq_ignore_ascii_case(name))
+            .unwrap_or_else(|| panic!("missing child {name}"))
+    };
+    let users = find_child(&root_summary.root_node_id, "Users");
+    let alice = find_child(&users.node_id, "Alice");
+    let appdata = find_child(&alice.node_id, "AppData");
+    let local = find_child(&appdata.node_id, "Local");
+    let local_children = tree
+        .get_children(&local.node_id, 0, 50, &env, &apps, &[])
+        .expect("Local children");
+
+    let find_size = |name: &str| {
+        local_children
+            .children
+            .iter()
+            .find(|c| c.item.display_name.eq_ignore_ascii_case(name))
+            .map(|c| c.item.size_bytes)
+    };
+    assert_eq!(find_size("Temp"), Some(4_000));
+    assert_eq!(find_size("CrashDumps"), Some(3_000));
+    assert_eq!(find_size("D3DSCache"), Some(2_000));
+    assert_eq!(find_size("npm-cache"), Some(5_000));
+}
