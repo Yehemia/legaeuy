@@ -1,10 +1,18 @@
-# LegaEuy
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" alt="LegaEuy logo" width="96" height="96" />
+</p>
 
-**A safe, 100% offline Windows storage cleaner that explains every file before you delete it.**
+<h1 align="center">LegaEuy</h1>
+
+<p align="center">
+  <strong>A safe, 100% offline Windows storage cleaner that explains every file before you delete it.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Yehemia/legaeuy/releases/latest"><strong>Download Latest Release (v1.0.0)</strong></a>
+</p>
 
 LegaEuy helps you free up disk space on Windows 10 and Windows 11 (x64) without guessing what is safe. Every finding is classified into **Safe to Delete**, **Check First**, or **Locked** with clear explanations, active app protection, and Recycle Bin cleanup by default.
-
-**[Download Latest Release (v1.0.0)](https://github.com/Yehemia/legaeuy/releases/latest)**
 
 > **Bahasa Indonesia:** Aplikasi pembersih penyimpanan Windows 10/11 (x64) yang bekerja 100% offline dan selalu menjelaskan alasan keamanan setiap file sebelum dihapus. Pilihan bahasa **English (default)** dan **Bahasa Indonesia** bisa diganti langsung di menu **Settings** tanpa perlu scan ulang.
 
