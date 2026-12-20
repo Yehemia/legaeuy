@@ -138,21 +138,14 @@ export function CleanupConfirmModal() {
               </strong>{" "}
               Pilihan folder atau file saat ini mencakup seluruh salinan pada
               grup berikut tanpa menyisakan satu pun salinan asli:
-              <ul style={{ margin: "6px 0 10px 18px", padding: 0 }}>
+              <ul className="modal-alert__list">
                 {threatenedGroups.map((group) => (
                   <li key={group.groupId}>
                     {group.sampleName} ({group.memberCount} salinan)
                   </li>
                 ))}
               </ul>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: "8px",
-                  cursor: "pointer",
-                }}
-              >
+              <label className="modal-alert__confirm">
                 <input
                   type="checkbox"
                   checked={confirmedThreatenedKey === threatenedKey}

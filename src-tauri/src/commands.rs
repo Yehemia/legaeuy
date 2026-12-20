@@ -202,15 +202,24 @@ pub fn start_scan(
     Ok(StartScanResponse { scan_id })
 }
 
+fn normalize_drive_mount_key(raw: &str) -> String {
+    let key = normalize_path_key(Path::new(raw.trim()));
+    if key.len() == 2 && key.as_bytes()[0].is_ascii_alphabetic() && key.as_bytes()[1] == b':' {
+        format!("{key}\\")
+    } else {
+        key
+    }
+}
+
 fn lookup_drive_used_bytes(target_path: Option<&str>) -> Option<u64> {
     let raw = target_path?.trim();
     if raw.is_empty() {
         return None;
     }
-    let target_key = normalize_path_key(Path::new(raw));
+    let target_key = normalize_drive_mount_key(raw);
     let disks = Disks::new_with_refreshed_list();
     disks.list().iter().find_map(|disk| {
-        let mount_key = normalize_path_key(disk.mount_point());
+        let mount_key = normalize_drive_mount_key(&disk.mount_point().to_string_lossy());
         if mount_key == target_key {
             Some(disk.total_space().saturating_sub(disk.available_space()))
         } else {
@@ -645,5 +654,14 @@ mod tests {
         assert!(sanitize_excluded_paths(&["d:/".to_string()]).is_err());
         assert!(sanitize_excluded_paths(&[r"\\?\C:\".to_string()]).is_err());
         assert!(sanitize_excluded_paths(&["C:".to_string()]).is_err());
+    }
+
+    #[test]
+    fn normalize_drive_mount_key_handles_bare_drive_letters() {
+        assert_eq!(normalize_drive_mount_key("C:"), r"c:\");
+        assert_eq!(normalize_drive_mount_key("d:"), r"d:\");
+        assert_eq!(normalize_drive_mount_key(r"C:\"), r"c:\");
+        assert_eq!(normalize_drive_mount_key(r"\\?\C:\"), r"c:\");
+        assert_eq!(normalize_drive_mount_key("e:/"), r"e:\");
     }
 }

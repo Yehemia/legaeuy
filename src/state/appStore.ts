@@ -1054,7 +1054,6 @@ export interface AppStoreContextValue {
   selectAllExtraDuplicates: () => void;
   setDuplicateKeptItem: (groupId: string, keptItemId: string) => void;
   toggleAllowDeleteAllDuplicates: (groupId: string) => void;
-  confirmAllowDeleteAllGroups: (groupIds: string[]) => void;
   selectAllInDuplicateGroup: (groupId: string) => void;
   startScan: (mode: ScanMode, targetPath?: string) => Promise<void>;
   cancelActiveScan: () => Promise<void>;
@@ -1242,10 +1241,6 @@ export function AppStoreProvider({
 
   const toggleAllowDeleteAllDuplicates = useCallback((groupId: string) => {
     dispatch({ type: "TOGGLE_ALLOW_DELETE_ALL_DUPLICATES", groupId });
-  }, []);
-
-  const confirmAllowDeleteAllGroups = useCallback((groupIds: string[]) => {
-    dispatch({ type: "CONFIRM_ALLOW_DELETE_ALL_GROUPS", groupIds });
   }, []);
 
   const selectAllInDuplicateGroup = useCallback((groupId: string) => {
@@ -1523,7 +1518,6 @@ export function AppStoreProvider({
       selectAllExtraDuplicates,
       setDuplicateKeptItem,
       toggleAllowDeleteAllDuplicates,
-      confirmAllowDeleteAllGroups,
       selectAllInDuplicateGroup,
       startScan,
       cancelActiveScan,
@@ -1559,7 +1553,6 @@ export function AppStoreProvider({
       selectAllExtraDuplicates,
       setDuplicateKeptItem,
       toggleAllowDeleteAllDuplicates,
-      confirmAllowDeleteAllGroups,
       selectAllInDuplicateGroup,
       startScan,
       cancelActiveScan,
