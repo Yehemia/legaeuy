@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { useAppStore, type NavTab } from "../../state/appStore";
-import { CloseIcon, SearchIcon, ThemeModeIcon } from "../icons/LegaEuyIcons";
+import { CloseIcon, SearchIcon } from "../icons/LegaEuyIcons";
 
 const TAB_TITLES: Record<NavTab, string> = {
   overview: "Ringkasan Penyimpanan",
@@ -13,19 +13,13 @@ const TAB_TITLES: Record<NavTab, string> = {
   settings: "Pengaturan",
 };
 
-export interface TopSearchHeaderProps {
-  onOpenTargetPicker?: () => void;
-}
-
-export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
+export function TopSearchHeader() {
   const {
     state,
     selectionSummary,
     setSearchQuery,
     setInspectorOpen,
-    startScan,
     cancelActiveScan,
-    updateTheme,
   } = useAppStore();
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -44,7 +38,6 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
   }, []);
 
   const isScanning = state.scanStatus === "scanning";
-  const isDark = state.settings.theme === "darkLiquidGlass";
   const isScanPanelVisible =
     isScanning &&
     (state.activeTab === "overview" ||
@@ -61,27 +54,6 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
       ? state.activeScanTarget ||
         (state.scanResult.mode === "quick" ? "Scan Cepat" : "Target Terpilih")
       : null;
-
-  const handlePickFolderFallback = async () => {
-    if (onOpenTargetPicker) {
-      onOpenTargetPicker();
-      return;
-    }
-    try {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const picked = await open({
-        directory: true,
-        multiple: false,
-        title: "Pilih folder untuk dipindai LegaEuy",
-      });
-      if (typeof picked === "string" && picked.trim().length > 0) {
-        await startScan("customFolder", picked);
-      }
-    } catch {
-      // Fallback gracefully when dialog plugin is unavailable outside Tauri
-      await startScan("quick");
-    }
-  };
 
   return (
     <header className="top-header">
@@ -143,43 +115,10 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
             >
               {state.isCancellingScan ? "Membatalkan..." : "Batalkan Scan"}
             </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void startScan("quick")}
-              >
-                Jalankan Scan Cepat
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => void handlePickFolderFallback()}
-              >
-                Pilih Drive / Folder
-              </button>
-            </>
-          )}
+          ) : null}
         </div>
 
         <div className="top-header__utilities">
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon"
-            aria-label={
-              isDark
-                ? "Ganti ke tema Warm Paper Light"
-                : "Ganti ke tema Mineral Studio Dark"
-            }
-            title={isDark ? "Warm Paper Light" : "Mineral Studio Dark"}
-            onClick={() =>
-              void updateTheme(isDark ? "cleanAiryLight" : "darkLiquidGlass")
-            }
-          >
-            <ThemeModeIcon isDark={isDark} />
-          </button>
-
           <button
             type="button"
             className="btn btn-secondary inspector-toggle-btn"

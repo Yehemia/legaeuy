@@ -116,7 +116,7 @@ const SAMPLE_SCAN_RESULT: ScanResultPayload = {
 };
 
 describe("AppShell, SafetyPanel, and theme toggle integration", () => {
-  it("switches theme cleanly between darkLiquidGlass and cleanAiryLight", async () => {
+  it("switches theme cleanly from SettingsView between darkLiquidGlass and cleanAiryLight", async () => {
     const ipc = createMockIpc();
     render(<App storeProps={{ ipc }} />);
 
@@ -124,8 +124,15 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       expect(document.documentElement.dataset.theme).toBe("darkLiquidGlass");
     });
 
+    // Header should not duplicate theme toggle or scan buttons
+    expect(
+      screen.queryByRole("button", { name: /Ganti ke tema/i }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
+
     const themeBtn = screen.getByRole("button", {
-      name: /Ganti ke tema Warm Paper Light/i,
+      name: /Warm Paper Light/i,
     });
     fireEvent.click(themeBtn);
 
