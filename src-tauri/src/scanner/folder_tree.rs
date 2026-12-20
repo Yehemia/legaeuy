@@ -904,6 +904,7 @@ impl FolderTreeStore {
             && classified.safety_level != SafetyLevel::Locked
             && !classified.explanation.rule_code.starts_with("SR-JNK-DEV-")
         {
+            classified.safety_level = SafetyLevel::CheckFirst;
             if node.name.eq_ignore_ascii_case(".git") {
                 classified.explanation = SafetyExplanation {
                     headline: "Folder riwayat Git (.git) dalam proyek.".to_string(),
@@ -1278,5 +1279,96 @@ mod tests {
         assert!(resolved.is_synthetic_summary);
         assert_eq!(resolved.item.safety_level, SafetyLevel::Locked);
         assert!(tree.resolve_item_by_id("root", &env, &apps, &[]).is_none());
+    }
+
+    #[test]
+    fn dev_artifact_inside_temp_resolves_as_check_first() {
+        let temp = TempDir::new().expect("temp");
+        let env = mock_env(temp.path());
+        let apps = AppIndex::default();
+
+        let git_dir = env.temp_dir.join("repo").join(".git");
+        let nm_dir = env.temp_dir.join("repo").join("node_modules");
+        fs::create_dir_all(&git_dir).expect("git dir");
+        fs::create_dir_all(&nm_dir).expect("node_modules dir");
+        fs::write(git_dir.join("HEAD"), b"ref: refs/heads/main").expect("HEAD");
+        fs::write(nm_dir.join("index.js"), b"module.exports = {}").expect("index.js");
+
+        let cancel = AtomicBool::new(false);
+        let options = WalkOptions {
+            cloud_roots: Vec::new(),
+            dev_artifact_dir_names: vec![".git".to_string(), "node_modules".to_string()],
+            emit_dirs: true,
+            ..WalkOptions::default()
+        };
+        let collected = std::sync::Mutex::new(Vec::new());
+        walk_safe_parallel(&env.local_app_data, &options, 2, &cancel, |batch| {
+            collected.lock().expect("lock").extend(batch);
+        });
+        let entries = collected.into_inner().expect("entries");
+
+        let tree = FolderTreeStore::build_for_quick(
+            vec![FolderTreeSection {
+                label: "AppData\\Local".to_string(),
+                root_path: env.local_app_data.clone(),
+                entries,
+            }],
+            Vec::new(),
+            &env,
+            &apps,
+            &[],
+        );
+
+        let root_children = tree
+            .get_children("root", 0, 50, &env, &apps, &[])
+            .expect("root children");
+        let local = root_children
+            .children
+            .iter()
+            .find(|c| c.item.display_name == "AppData\\Local")
+            .expect("AppData\\Local");
+        let local_children = tree
+            .get_children(&local.node_id, 0, 50, &env, &apps, &[])
+            .expect("local children");
+        let temp_node = local_children
+            .children
+            .iter()
+            .find(|c| c.item.display_name == "Temp")
+            .expect("Temp");
+        let temp_children = tree
+            .get_children(&temp_node.node_id, 0, 50, &env, &apps, &[])
+            .expect("temp children");
+        let repo_node = temp_children
+            .children
+            .iter()
+            .find(|c| c.item.display_name == "repo")
+            .expect("repo");
+        let repo_children = tree
+            .get_children(&repo_node.node_id, 0, 50, &env, &apps, &[])
+            .expect("repo children");
+
+        for (dir_name, expected_rule) in [(".git", RULE_DEV_GIT), ("node_modules", RULE_DEV_ARTIFACT)]
+        {
+            let entry = repo_children
+                .children
+                .iter()
+                .find(|c| c.item.display_name == dir_name)
+                .unwrap_or_else(|| panic!("missing {dir_name}"));
+            assert!(entry.is_dev_artifact);
+            assert_eq!(entry.item.explanation.rule_code, expected_rule);
+            assert_eq!(
+                entry.item.safety_level,
+                SafetyLevel::CheckFirst,
+                "{dir_name} inside Temp must resolve as CheckFirst, not SafeToDelete"
+            );
+            assert!(!entry.item.default_checked);
+
+            let resolved = tree
+                .resolve_item_by_id(&entry.node_id, &env, &apps, &[])
+                .expect("resolve dev artifact");
+            assert_eq!(resolved.item.explanation.rule_code, expected_rule);
+            assert_eq!(resolved.item.safety_level, SafetyLevel::CheckFirst);
+            assert!(!resolved.item.default_checked);
+        }
     }
 }

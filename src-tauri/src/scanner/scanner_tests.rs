@@ -828,3 +828,55 @@ fn dev_folder_size_counted_in_tree_but_skipped_from_duplicates() {
     assert_eq!(nm_entry.item.size_bytes, 32_768);
     assert_eq!(nm_entry.item_count, 2);
 }
+
+#[test]
+fn quick_appdata_tree_collection_emits_progress_for_walk_and_summaries() {
+    let temp = TempDir::new().expect("temp");
+    let env = mock_env(temp.path());
+
+    let local_cache = env.local_app_data.join("SomeTool");
+    let ms_win = env.local_app_data.join("Microsoft").join("Windows");
+    let packages = env.local_app_data.join("Packages").join("DemoApp");
+    let roaming_dir = env.roaming_app_data.join("DemoRoaming");
+    fs::create_dir_all(&local_cache).expect("local cache");
+    fs::create_dir_all(&ms_win).expect("ms win");
+    fs::create_dir_all(&packages).expect("packages");
+    fs::create_dir_all(&roaming_dir).expect("roaming");
+
+    fs::write(local_cache.join("data.bin"), vec![1u8; 300]).expect("local file");
+    fs::write(ms_win.join("sys.dat"), vec![2u8; 400]).expect("ms win file");
+    fs::write(packages.join("pkg.dat"), vec![3u8; 500]).expect("pkg file");
+    fs::write(roaming_dir.join("cfg.dat"), vec![4u8; 200]).expect("roaming file");
+
+    let cancel = AtomicBool::new(false);
+    let mut events: Vec<(String, u64, u64)> = Vec::new();
+    let (sections, summaries) =
+        super::collect_quick_appdata_tree_sections(&env, &cancel, &mut |p, files, bytes| {
+            events.push((p.to_string_lossy().into_owned(), files, bytes));
+        });
+
+    assert_eq!(sections.len(), 2);
+    assert_eq!(summaries.len(), 2);
+
+    let total_files: u64 = events.iter().map(|(_, f, _)| *f).sum();
+    let total_bytes: u64 = events.iter().map(|(_, _, b)| *b).sum();
+    assert_eq!(total_files, 4);
+    assert_eq!(total_bytes, 1_400);
+
+    assert!(
+        events
+            .iter()
+            .any(|(p, f, b)| p.contains("Windows") && *f == 1 && *b == 400),
+        "expected progress callback for Microsoft\\Windows summary sizing"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|(p, f, b)| p.contains("Packages") && *f == 1 && *b == 500),
+        "expected progress callback for Packages summary sizing"
+    );
+    assert!(
+        events.iter().any(|(p, _, _)| p.contains("Roaming")),
+        "expected progress callback for AppData\\Roaming walk"
+    );
+}

@@ -533,7 +533,18 @@ where
             // Also capture AppData\Local & AppData\Roaming drill-down for Quick Folder Map
             // while keeping heavy locked Microsoft\Windows & Packages as summary nodes.
             let (appdata_sections, appdata_locked_summaries) =
-                collect_quick_appdata_tree_sections(env, cancel_token);
+                collect_quick_appdata_tree_sections(env, cancel_token, &mut |p, files, bytes| {
+                    scanned_files_count = scanned_files_count.saturating_add(files);
+                    discovered_bytes = discovered_bytes.saturating_add(bytes);
+                    emit_progress(
+                        "scanning_files",
+                        p,
+                        scanned_files_count,
+                        discovered_bytes,
+                        None,
+                        None,
+                    );
+                });
             if cancel_token.load(Ordering::Acquire) {
                 return Ok(None);
             }
@@ -1100,10 +1111,14 @@ fn classify_and_push_appdata_dir<F>(
     }
 }
 
-fn collect_quick_appdata_tree_sections(
+fn collect_quick_appdata_tree_sections<F>(
     env: &ClassificationEnv,
     cancel_token: &AtomicBool,
-) -> (Vec<FolderTreeSection>, Vec<ShallowDirSummary>) {
+    on_progress: &mut F,
+) -> (Vec<FolderTreeSection>, Vec<ShallowDirSummary>)
+where
+    F: FnMut(&Path, u64, u64) + Send,
+{
     let mut sections = Vec::new();
     let mut locked_summaries = Vec::new();
     let ms_win = env.local_app_data.join("Microsoft").join("Windows");
@@ -1123,6 +1138,11 @@ fn collect_quick_appdata_tree_sections(
         .unwrap_or(2);
     let dev_names = default_dev_artifact_dir_names();
 
+    struct AppDataCollector<'a, F> {
+        entries: Vec<WalkEntry>,
+        on_progress: &'a mut F,
+    }
+
     for (label, root_path, excluded_roots) in roots {
         if cancel_token.load(Ordering::Acquire)
             || !root_path.is_dir()
@@ -1130,7 +1150,11 @@ fn collect_quick_appdata_tree_sections(
         {
             continue;
         }
-        let collected: Mutex<Vec<WalkEntry>> = Mutex::new(Vec::new());
+        on_progress(root_path, 0, 0);
+        let collector = Mutex::new(AppDataCollector {
+            entries: Vec::new(),
+            on_progress: &mut *on_progress,
+        });
         let options = WalkOptions {
             max_depth: None,
             cloud_roots: env.cloud_roots.clone(),
@@ -1141,11 +1165,43 @@ fn collect_quick_appdata_tree_sections(
             emit_dirs: true,
         };
         walk_safe_parallel(root_path, &options, workers, cancel_token, |batch| {
-            if let Ok(mut guard) = collected.lock() {
-                guard.extend(batch);
+            if batch.is_empty() || cancel_token.load(Ordering::Acquire) {
+                return;
+            }
+            let mut batch_files = 0u64;
+            let mut batch_bytes = 0u64;
+            let mut sample_path: Option<PathBuf> = None;
+            for entry in &batch {
+                if entry.is_dir {
+                    if entry.is_dev_artifact {
+                        batch_files = batch_files.saturating_add(entry.dev_artifact_item_count);
+                        batch_bytes = batch_bytes.saturating_add(entry.physical_size);
+                        if sample_path.is_none() {
+                            sample_path = Some(entry.path.clone());
+                        }
+                    }
+                } else {
+                    batch_files += 1;
+                    batch_bytes = batch_bytes.saturating_add(entry.physical_size);
+                    if sample_path.is_none() {
+                        sample_path = Some(entry.path.clone());
+                    }
+                }
+            }
+            if sample_path.is_none() {
+                sample_path = batch.first().map(|e| e.path.clone());
+            }
+            if let Ok(mut guard) = collector.lock() {
+                if let Some(ref p) = sample_path {
+                    (guard.on_progress)(p, batch_files, batch_bytes);
+                }
+                guard.entries.extend(batch);
             }
         });
-        let entries = collected.into_inner().unwrap_or_default();
+        let entries = collector
+            .into_inner()
+            .map(|c| c.entries)
+            .unwrap_or_default();
         sections.push(FolderTreeSection {
             label: label.to_string(),
             root_path: root_path.to_path_buf(),
@@ -1158,6 +1214,7 @@ fn collect_quick_appdata_tree_sections(
         if cancel_token.load(Ordering::Acquire) || !path.is_dir() || is_reparse_point(path) {
             continue;
         }
+        on_progress(path, 0, 0);
         let modified_unix_sec = fs::symlink_metadata(path)
             .map(|m| system_time_to_u64(m.modified()))
             .unwrap_or(0);
@@ -1165,6 +1222,7 @@ fn collect_quick_appdata_tree_sections(
         if cancelled {
             break;
         }
+        on_progress(path, item_count, size_bytes);
         locked_summaries.push(ShallowDirSummary {
             path: path.clone(),
             display_name: None,
