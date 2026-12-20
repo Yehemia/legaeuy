@@ -830,7 +830,7 @@ fn dev_folder_size_counted_in_tree_but_skipped_from_duplicates() {
 }
 
 #[test]
-fn quick_appdata_tree_collection_emits_progress_for_walk_and_summaries() {
+fn quick_appdata_tree_collection_skips_heavy_locked_walks_and_emits_progress() {
     let temp = TempDir::new().expect("temp");
     let env = mock_env(temp.path());
 
@@ -858,23 +858,31 @@ fn quick_appdata_tree_collection_emits_progress_for_walk_and_summaries() {
     assert_eq!(sections.len(), 2);
     assert_eq!(summaries.len(), 2);
 
+    // Only AppData\Local (SomeTool) and AppData\Roaming (DemoRoaming) are walked;
+    // Microsoft\Windows and Packages must remain lightweight locked markers (0 bytes/items).
     let total_files: u64 = events.iter().map(|(_, f, _)| *f).sum();
     let total_bytes: u64 = events.iter().map(|(_, _, b)| *b).sum();
-    assert_eq!(total_files, 4);
-    assert_eq!(total_bytes, 1_400);
+    assert_eq!(total_files, 2);
+    assert_eq!(total_bytes, 500);
 
-    assert!(
-        events
-            .iter()
-            .any(|(p, f, b)| p.contains("Windows") && *f == 1 && *b == 400),
-        "expected progress callback for Microsoft\\Windows summary sizing"
-    );
-    assert!(
-        events
-            .iter()
-            .any(|(p, f, b)| p.contains("Packages") && *f == 1 && *b == 500),
-        "expected progress callback for Packages summary sizing"
-    );
+    let ms_win_summary = summaries
+        .iter()
+        .find(|s| s.path == ms_win)
+        .expect("Windows marker");
+    assert!(ms_win_summary.is_self_locked);
+    assert_eq!(ms_win_summary.self_locked_rule.as_deref(), Some("SR-SYS-MSFT"));
+    assert_eq!(ms_win_summary.size_bytes, 0);
+    assert_eq!(ms_win_summary.item_count, 0);
+
+    let packages_summary = summaries
+        .iter()
+        .find(|s| s.path == env.local_app_data.join("Packages"))
+        .expect("Packages marker");
+    assert!(packages_summary.is_self_locked);
+    assert_eq!(packages_summary.self_locked_rule.as_deref(), Some("SR-APP-MSIX"));
+    assert_eq!(packages_summary.size_bytes, 0);
+    assert_eq!(packages_summary.item_count, 0);
+
     assert!(
         events.iter().any(|(p, _, _)| p.contains("Roaming")),
         "expected progress callback for AppData\\Roaming walk"

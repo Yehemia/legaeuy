@@ -1242,25 +1242,24 @@ where
         });
     }
 
-    // Measure heavy locked AppData\Local subtrees as summary nodes (not expanded deeply).
+    // Record heavy locked AppData\Local subtrees as lightweight locked markers without
+    // recursively walking tens of thousands of Store/system files during Quick Scan.
+    // Safe caches inside Packages (AC\INetCache, TempState, Teams WebView) are still
+    // collected directly via strict allowlists in `scan_junk`, and DeepDrive covers their
+    // total footprint through the synthetic Windows tile.
     for (path, rule_code) in [(&ms_win, "SR-SYS-MSFT"), (&packages, "SR-APP-MSIX")] {
         if cancel_token.load(Ordering::Acquire) || !path.is_dir() || is_reparse_point(path) {
             continue;
         }
-        on_progress(path, 0, 0);
         let modified_unix_sec = fs::symlink_metadata(path)
             .map(|m| system_time_to_u64(m.modified()))
             .unwrap_or(0);
-        let (size_bytes, item_count, cancelled) = directory_physical_size(path, cancel_token);
-        if cancelled {
-            break;
-        }
-        on_progress(path, item_count, size_bytes);
+        on_progress(path, 0, 0);
         locked_summaries.push(ShallowDirSummary {
             path: path.clone(),
             display_name: None,
-            size_bytes,
-            item_count,
+            size_bytes: 0,
+            item_count: 0,
             modified_unix_sec,
             is_cloud_synced: false,
             is_self_locked: true,
