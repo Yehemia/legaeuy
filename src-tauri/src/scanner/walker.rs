@@ -1,21 +1,28 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use walkdir::WalkDir;
 
 #[cfg(windows)]
-use std::os::windows::ffi::OsStrExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 #[cfg(windows)]
 use std::os::windows::fs::MetadataExt;
 #[cfg(windows)]
 use windows::core::PCWSTR;
 #[cfg(windows)]
-use windows::Win32::Foundation::{GetLastError, SetLastError, NO_ERROR};
+use windows::Win32::Foundation::{
+    GetLastError, SetLastError, ERROR_NO_MORE_FILES, FILETIME, HANDLE, NO_ERROR,
+};
 #[cfg(windows)]
-use windows::Win32::Storage::FileSystem::{GetCompressedFileSizeW, INVALID_FILE_SIZE};
+use windows::Win32::Storage::FileSystem::{
+    FindClose, FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, FindNextFileW,
+    GetCompressedFileSizeW, FILE_ATTRIBUTE_DIRECTORY, FIND_FIRST_EX_LARGE_FETCH,
+    INVALID_FILE_SIZE, WIN32_FIND_DATAW,
+};
 
 /// Windows `FILE_ATTRIBUTE_SPARSE_FILE` (physical size on disk may be smaller than logical size).
 pub const FILE_ATTRIBUTE_SPARSE_FILE: u32 = 0x0000_0200;
@@ -37,6 +44,23 @@ const PHYSICAL_SIZE_QUERY_MASK: u32 = FILE_ATTRIBUTE_SPARSE_FILE | FILE_ATTRIBUT
 
 const PARALLEL_BATCH_FLUSH_SIZE: usize = 2048;
 const PARALLEL_WAIT_SLICE: Duration = Duration::from_millis(25);
+
+#[inline]
+fn compute_recommended_workers(available: usize) -> usize {
+    available.saturating_sub(1).clamp(1, 8)
+}
+
+/// Returns a balanced worker thread count that leaves at least one logical thread free
+/// for Windows and the UI while capping concurrency at 8 workers.
+///
+/// Examples: 1-2 threads -> 1, 4 threads -> 3, 8 threads -> 7, 12+ threads -> 8.
+#[inline]
+pub fn recommended_scan_workers() -> usize {
+    let available = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2);
+    compute_recommended_workers(available)
+}
 
 /// Configuration for [`walk_safe`] and [`walk_safe_parallel`].
 #[derive(Debug, Clone)]
@@ -243,16 +267,24 @@ impl NormalizedRoots {
 }
 
 #[inline]
-fn is_excluded_dir_name(path: &Path, excluded_names: &[String]) -> bool {
+fn is_excluded_name(name: &OsStr, excluded_names: &[String]) -> bool {
     if excluded_names.is_empty() {
         return false;
     }
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+    let Some(name_str) = name.to_str() else {
         return false;
     };
     excluded_names
         .iter()
-        .any(|excluded| name.eq_ignore_ascii_case(excluded))
+        .any(|excluded| name_str.eq_ignore_ascii_case(excluded))
+}
+
+#[inline]
+fn is_excluded_dir_name(path: &Path, excluded_names: &[String]) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    is_excluded_name(name, excluded_names)
 }
 
 /// Returns true if `path` equals `root` or lies strictly inside `root` (case-insensitive).
@@ -535,16 +567,232 @@ where
     stats
 }
 
+#[cfg(windows)]
+struct FindHandle(HANDLE);
+
+#[cfg(windows)]
+impl Drop for FindHandle {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` was returned by a successful `FindFirstFileExW` call and has
+        // not been closed yet because `FindHandle` owns it exclusively.
+        unsafe {
+            let _ = FindClose(self.0);
+        }
+    }
+}
+
+#[cfg(windows)]
+#[inline]
+fn filetime_to_unix_sec(ft: FILETIME) -> i64 {
+    const WINDOWS_TO_UNIX_EPOCH_SECS: u64 = 11_644_473_600;
+    let ticks = (u64::from(ft.dwHighDateTime) << 32) | u64::from(ft.dwLowDateTime);
+    let secs = ticks / 10_000_000;
+    secs.saturating_sub(WINDOWS_TO_UNIX_EPOCH_SECS) as i64
+}
+
+#[cfg(windows)]
+fn build_find_pattern(dir_path: &Path) -> Vec<u16> {
+    let mut wide: Vec<u16> = dir_path.as_os_str().encode_wide().collect();
+    while wide.last() == Some(&(b'\\' as u16)) || wide.last() == Some(&(b'/' as u16)) {
+        if wide.len() <= 3 && wide.get(1) == Some(&(b':' as u16)) {
+            break;
+        }
+        wide.pop();
+    }
+    let has_extended = wide.len() >= 4
+        && wide[0] == b'\\' as u16
+        && wide[1] == b'\\' as u16
+        && wide[2] == b'?' as u16
+        && wide[3] == b'\\' as u16;
+    if !has_extended && wide.len() >= 240 {
+        if wide.len() >= 2 && wide[0] == b'\\' as u16 && wide[1] == b'\\' as u16 {
+            let mut prefixed = Vec::with_capacity(wide.len() + 8);
+            prefixed.extend_from_slice(&[
+                b'\\' as u16,
+                b'\\' as u16,
+                b'?' as u16,
+                b'\\' as u16,
+                b'U' as u16,
+                b'N' as u16,
+                b'C' as u16,
+                b'\\' as u16,
+            ]);
+            prefixed.extend_from_slice(&wide[2..]);
+            wide = prefixed;
+        } else if wide.get(1) == Some(&(b':' as u16)) {
+            let mut prefixed = Vec::with_capacity(wide.len() + 4);
+            prefixed.extend_from_slice(&[b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16]);
+            prefixed.extend_from_slice(&wide);
+            wide = prefixed;
+        }
+    }
+    if wide.last() != Some(&(b'\\' as u16)) {
+        wide.push(b'\\' as u16);
+    }
+    wide.push(b'*' as u16);
+    wide.push(0);
+    wide
+}
+
+#[derive(Debug, Clone, Copy)]
+struct FastDirEntryMeta {
+    attrs: u32,
+    is_dir: bool,
+    is_symlink: bool,
+    logical_size: u64,
+    modified_unix_sec: i64,
+    created_unix_sec: i64,
+}
+
+/// Enumerates direct children of `dir_path` using `FindFirstFileExW` with
+/// `FindExInfoBasic` and `FIND_FIRST_EX_LARGE_FETCH` on Windows to minimize
+/// kernel round-trips on large NTFS directories, without opening file contents
+/// or following reparse points.
+///
+/// Returns `Ok(cancelled)` when enumeration succeeded or was cancelled, or `Err(())`
+/// if opening the directory failed.
+fn for_each_dir_entry<F>(
+    dir_path: &Path,
+    cancel_token: &AtomicBool,
+    mut on_entry: F,
+) -> Result<bool, ()>
+where
+    F: FnMut(&OsStr, FastDirEntryMeta),
+{
+    #[cfg(windows)]
+    {
+        if cancel_token.load(Ordering::Acquire) {
+            return Ok(true);
+        }
+
+        let pattern = build_find_pattern(dir_path);
+        let mut find_data = WIN32_FIND_DATAW::default();
+
+        // SAFETY: `pattern` is null-terminated UTF-16 valid for the call, and
+        // `find_data` is a properly initialized mutable `WIN32_FIND_DATAW` on the stack.
+        // The returned handle is immediately wrapped in `FindHandle` for guaranteed `FindClose`.
+        let handle = unsafe {
+            FindFirstFileExW(
+                PCWSTR(pattern.as_ptr()),
+                FindExInfoBasic,
+                (&mut find_data as *mut WIN32_FIND_DATAW).cast(),
+                FindExSearchNameMatch,
+                None,
+                FIND_FIRST_EX_LARGE_FETCH,
+            )
+            .map_err(|_| ())?
+        };
+        let _guard = FindHandle(handle);
+
+        loop {
+            if cancel_token.load(Ordering::Acquire) {
+                return Ok(true);
+            }
+
+            let name_len = find_data
+                .cFileName
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(find_data.cFileName.len());
+            let name_slice = &find_data.cFileName[..name_len];
+            let is_dot = name_len == 1 && name_slice[0] == b'.' as u16;
+            let is_dot_dot =
+                name_len == 2 && name_slice[0] == b'.' as u16 && name_slice[1] == b'.' as u16;
+
+            if name_len > 0 && !is_dot && !is_dot_dot {
+                let attrs = find_data.dwFileAttributes;
+                let is_dir = (attrs & FILE_ATTRIBUTE_DIRECTORY.0) != 0;
+                let logical_size =
+                    (u64::from(find_data.nFileSizeHigh) << 32) | u64::from(find_data.nFileSizeLow);
+                let name = std::ffi::OsString::from_wide(name_slice);
+                on_entry(
+                    &name,
+                    FastDirEntryMeta {
+                        attrs,
+                        is_dir,
+                        is_symlink: false,
+                        logical_size,
+                        modified_unix_sec: filetime_to_unix_sec(find_data.ftLastWriteTime),
+                        created_unix_sec: filetime_to_unix_sec(find_data.ftCreationTime),
+                    },
+                );
+            }
+
+            // SAFETY: `handle` is live and owned by `_guard`, and `find_data` is a valid
+            // stack-allocated buffer of type `WIN32_FIND_DATAW`.
+            let next_res = unsafe { FindNextFileW(handle, &mut find_data) };
+            if let Err(err) = next_res {
+                if err.code() == ERROR_NO_MORE_FILES.into() {
+                    break;
+                }
+                break;
+            }
+        }
+
+        Ok(false)
+    }
+
+    #[cfg(not(windows))]
+    {
+        if cancel_token.load(Ordering::Acquire) {
+            return Ok(true);
+        }
+        let entries = fs::read_dir(dir_path).map_err(|_| ())?;
+        for entry_res in entries {
+            if cancel_token.load(Ordering::Acquire) {
+                return Ok(true);
+            }
+            let Ok(entry) = entry_res else {
+                continue;
+            };
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            on_entry(
+                &entry.file_name(),
+                FastDirEntryMeta {
+                    attrs: 0,
+                    is_dir: meta.is_dir(),
+                    is_symlink: meta.file_type().is_symlink(),
+                    logical_size: meta.len(),
+                    modified_unix_sec: system_time_to_unix_sec(meta.modified()),
+                    created_unix_sec: system_time_to_unix_sec(meta.created()),
+                },
+            );
+        }
+        Ok(false)
+    }
+}
+
+struct DevArtifactAcc {
+    path: PathBuf,
+    modified_unix_sec: i64,
+    created_unix_sec: i64,
+    is_cloud_synced: bool,
+    total_bytes: AtomicU64,
+    total_files: AtomicU64,
+    pending_dirs: AtomicUsize,
+}
+
+struct WalkJob {
+    dir_path: PathBuf,
+    depth: usize,
+    dir_in_cloud: bool,
+    dev_acc: Option<Arc<DevArtifactAcc>>,
+}
+
 struct ParallelWalkQueue {
-    pending: Vec<(PathBuf, usize, bool)>,
+    pending: Vec<WalkJob>,
     active_workers: usize,
 }
 
-/// Multi-threaded directory walker using a bounded worker pool over `fs::read_dir`.
+/// Multi-threaded directory walker using a bounded worker pool over `FindFirstFileExW`
+/// on Windows (`fs::read_dir` elsewhere).
 /// Preserves every safety invariant from [`walk_safe`]:
 /// - Never follows NTFS junctions, symlinks, or reparse points.
 /// - Never opens cloud-only placeholder files (`OFFLINE`, `RECALL_ON_OPEN`, `RECALL_ON_DATA_ACCESS`).
 /// - Skips `excluded_roots` before descending and propagates `is_cloud_synced` from parent dirs.
+/// - Shares `dev_artifact_dir_names` subtrees across the same worker pool without nested thread spawns.
 /// - Responds to `cancel_token` within milliseconds across all workers.
 pub fn walk_safe_parallel<F>(
     root: &Path,
@@ -608,7 +856,12 @@ where
 
     let worker_count = max_workers.clamp(1, 8);
     let queue = Mutex::new(ParallelWalkQueue {
-        pending: vec![(root.to_path_buf(), 0, root_in_cloud)],
+        pending: vec![WalkJob {
+            dir_path: root.to_path_buf(),
+            depth: 0,
+            dir_in_cloud: root_in_cloud,
+            dev_acc: None,
+        }],
         active_workers: 0,
     });
     let cvar = Condvar::new();
@@ -619,7 +872,7 @@ where
             scope.spawn(|| {
                 let mut local_stats = WalkStats::default();
                 let mut local_batch: Vec<WalkEntry> = Vec::with_capacity(PARALLEL_BATCH_FLUSH_SIZE);
-                let mut new_subdirs: Vec<(PathBuf, usize, bool)> = Vec::new();
+                let mut new_subdirs: Vec<WalkJob> = Vec::new();
 
                 loop {
                     let job = {
@@ -648,148 +901,201 @@ where
                         }
                     };
 
-                    let Some((dir_path, depth, dir_in_cloud)) = job else {
+                    let Some(job) = job else {
                         break;
                     };
 
                     new_subdirs.clear();
-                    let child_depth = depth + 1;
+                    let child_depth = job.depth + 1;
                     let can_descend = options
                         .max_depth
                         .map(|max_d| child_depth < max_d)
                         .unwrap_or(true);
 
-                    match fs::read_dir(&dir_path) {
-                        Ok(entries) => {
-                            for entry_res in entries {
-                                if cancel_token.load(Ordering::Acquire) {
-                                    local_stats.cancelled = true;
-                                    break;
-                                }
-                                let entry = match entry_res {
-                                    Ok(e) => e,
-                                    Err(_) => {
-                                        local_stats.skipped_errors += 1;
-                                        continue;
-                                    }
+                    if let Some(acc) = job.dev_acc {
+                        let mut dev_bytes = 0u64;
+                        let mut dev_files = 0u64;
+                        let walk_res = for_each_dir_entry(&job.dir_path, cancel_token, |name, meta| {
+                            if is_cloud_placeholder_attr(meta.attrs) {
+                                local_stats.skipped_cloud_placeholders += 1;
+                                return;
+                            }
+                            if is_reparse_point_attr(meta.attrs) || meta.is_symlink {
+                                local_stats.skipped_reparse_points += 1;
+                                return;
+                            }
+                            if meta.is_dir {
+                                local_stats.visited_dirs += 1;
+                                new_subdirs.push(WalkJob {
+                                    dir_path: job.dir_path.join(name),
+                                    depth: child_depth,
+                                    dir_in_cloud: job.dir_in_cloud,
+                                    dev_acc: Some(Arc::clone(&acc)),
+                                });
+                            } else {
+                                let phys = if options.compute_physical_size
+                                    && needs_compressed_size_query(meta.attrs)
+                                {
+                                    physical_file_size(&job.dir_path.join(name), meta.logical_size)
+                                } else {
+                                    meta.logical_size
                                 };
-                                // On Windows, DirEntry::metadata() reads cached WIN32_FIND_DATAW
-                                // directly without opening the file or following symlinks/junctions.
-                                let meta = match entry.metadata() {
-                                    Ok(m) => m,
-                                    Err(_) => {
-                                        local_stats.skipped_errors += 1;
-                                        continue;
-                                    }
-                                };
+                                dev_bytes = dev_bytes.saturating_add(phys);
+                                dev_files = dev_files.saturating_add(1);
+                                local_stats.visited_files += 1;
+                            }
+                        });
 
-                                let (is_reparse, is_cloud_only, attrs) =
-                                    metadata_flags(&meta, false);
-                                if is_cloud_only {
-                                    local_stats.skipped_cloud_placeholders += 1;
-                                    continue;
-                                }
-                                if is_reparse {
-                                    local_stats.skipped_reparse_points += 1;
-                                    continue;
-                                }
-
-                                let path = entry.path();
-                                if meta.is_dir() {
-                                    if is_excluded_dir_name(&path, &options.excluded_dir_names)
-                                        || excluded_roots.contains_path(&path)
-                                    {
-                                        continue;
-                                    }
-                                    let child_in_cloud =
-                                        dir_in_cloud || cloud_roots.contains_path(&path);
-                                    if is_excluded_dir_name(&path, &options.dev_artifact_dir_names) {
-                                        let (phys_bytes, file_count, cancelled) =
-                                            directory_physical_size_single_thread(
-                                                &path,
-                                                cancel_token,
-                                            );
-                                        if cancelled {
-                                            local_stats.cancelled = true;
-                                            break;
-                                        }
-                                        local_stats.visited_dirs += 1;
-                                        local_stats.visited_files =
-                                            local_stats.visited_files.saturating_add(file_count);
-                                        local_batch.push(WalkEntry {
-                                            path,
-                                            is_dir: true,
-                                            logical_size: phys_bytes,
-                                            physical_size: phys_bytes,
-                                            modified_unix_sec: system_time_to_unix_sec(
-                                                meta.modified(),
-                                            ),
-                                            created_unix_sec: system_time_to_unix_sec(
-                                                meta.created(),
-                                            ),
-                                            is_cloud_synced: child_in_cloud,
-                                            is_dev_artifact: true,
-                                            dev_artifact_item_count: file_count,
-                                        });
-                                        if local_batch.len() >= PARALLEL_BATCH_FLUSH_SIZE {
-                                            on_batch(std::mem::take(&mut local_batch));
-                                        }
-                                        continue;
-                                    }
-                                    local_stats.visited_dirs += 1;
-
-                                    if options.emit_dirs {
-                                        local_batch.push(WalkEntry {
-                                            path: path.clone(),
-                                            is_dir: true,
-                                            logical_size: 0,
-                                            physical_size: 0,
-                                            modified_unix_sec: system_time_to_unix_sec(
-                                                meta.modified(),
-                                            ),
-                                            created_unix_sec: system_time_to_unix_sec(
-                                                meta.created(),
-                                            ),
-                                            is_cloud_synced: child_in_cloud,
-                                            is_dev_artifact: false,
-                                            dev_artifact_item_count: 0,
-                                        });
-                                        if local_batch.len() >= PARALLEL_BATCH_FLUSH_SIZE {
-                                            on_batch(std::mem::take(&mut local_batch));
-                                        }
-                                    }
-
-                                    if can_descend {
-                                        new_subdirs.push((path, child_depth, child_in_cloud));
-                                    }
-                                } else if meta.is_file() {
-                                    let logical_size = meta.len();
-                                    let physical_size = if options.compute_physical_size {
-                                        physical_file_size_with_attrs(&path, logical_size, attrs)
-                                    } else {
-                                        logical_size
-                                    };
-                                    local_stats.visited_files += 1;
-                                    local_batch.push(WalkEntry {
-                                        path,
-                                        is_dir: false,
-                                        logical_size,
-                                        physical_size,
-                                        modified_unix_sec: system_time_to_unix_sec(
-                                            meta.modified(),
-                                        ),
-                                        created_unix_sec: system_time_to_unix_sec(meta.created()),
-                                        is_cloud_synced: dir_in_cloud,
-                                        is_dev_artifact: false,
-                                        dev_artifact_item_count: 0,
-                                    });
-                                    if local_batch.len() >= PARALLEL_BATCH_FLUSH_SIZE {
-                                        on_batch(std::mem::take(&mut local_batch));
-                                    }
-                                }
+                        match walk_res {
+                            Ok(true) => {
+                                local_stats.cancelled = true;
+                            }
+                            Ok(false) => {}
+                            Err(()) => {
+                                local_stats.skipped_errors += 1;
                             }
                         }
-                        Err(_) => {
+
+                        let cancelled = cancel_token.load(Ordering::Acquire);
+                        if !cancelled {
+                            acc.total_bytes.fetch_add(dev_bytes, Ordering::Relaxed);
+                            acc.total_files.fetch_add(dev_files, Ordering::Relaxed);
+                            if !new_subdirs.is_empty() {
+                                acc.pending_dirs
+                                    .fetch_add(new_subdirs.len(), Ordering::Relaxed);
+                            }
+                        }
+
+                        if let Ok(mut guard) = queue.lock() {
+                            guard.active_workers = guard.active_workers.saturating_sub(1);
+                            if !cancelled && !new_subdirs.is_empty() {
+                                guard.pending.append(&mut new_subdirs);
+                                cvar.notify_all();
+                            } else if guard.pending.is_empty() && guard.active_workers == 0 {
+                                cvar.notify_all();
+                            }
+                        }
+
+                        if acc.pending_dirs.fetch_sub(1, Ordering::AcqRel) == 1 && !cancelled {
+                            let phys_bytes = acc.total_bytes.load(Ordering::Acquire);
+                            let file_count = acc.total_files.load(Ordering::Acquire);
+                            local_batch.push(WalkEntry {
+                                path: acc.path.clone(),
+                                is_dir: true,
+                                logical_size: phys_bytes,
+                                physical_size: phys_bytes,
+                                modified_unix_sec: acc.modified_unix_sec,
+                                created_unix_sec: acc.created_unix_sec,
+                                is_cloud_synced: acc.is_cloud_synced,
+                                is_dev_artifact: true,
+                                dev_artifact_item_count: file_count,
+                            });
+                        }
+
+                        if !local_batch.is_empty() && !cancel_token.load(Ordering::Acquire) {
+                            on_batch(std::mem::take(&mut local_batch));
+                        }
+                        continue;
+                    }
+
+                    let walk_res = for_each_dir_entry(&job.dir_path, cancel_token, |name, meta| {
+                        if is_cloud_placeholder_attr(meta.attrs) {
+                            local_stats.skipped_cloud_placeholders += 1;
+                            return;
+                        }
+                        if is_reparse_point_attr(meta.attrs) || meta.is_symlink {
+                            local_stats.skipped_reparse_points += 1;
+                            return;
+                        }
+
+                        if meta.is_dir {
+                            if is_excluded_name(name, &options.excluded_dir_names) {
+                                return;
+                            }
+                            let path = job.dir_path.join(name);
+                            if excluded_roots.contains_path(&path) {
+                                return;
+                            }
+                            let child_in_cloud =
+                                job.dir_in_cloud || cloud_roots.contains_path(&path);
+                            local_stats.visited_dirs += 1;
+
+                            if is_excluded_name(name, &options.dev_artifact_dir_names) {
+                                let acc = Arc::new(DevArtifactAcc {
+                                    path: path.clone(),
+                                    modified_unix_sec: meta.modified_unix_sec,
+                                    created_unix_sec: meta.created_unix_sec,
+                                    is_cloud_synced: child_in_cloud,
+                                    total_bytes: AtomicU64::new(0),
+                                    total_files: AtomicU64::new(0),
+                                    pending_dirs: AtomicUsize::new(1),
+                                });
+                                new_subdirs.push(WalkJob {
+                                    dir_path: path,
+                                    depth: child_depth,
+                                    dir_in_cloud: child_in_cloud,
+                                    dev_acc: Some(acc),
+                                });
+                                return;
+                            }
+
+                            if options.emit_dirs {
+                                local_batch.push(WalkEntry {
+                                    path: path.clone(),
+                                    is_dir: true,
+                                    logical_size: 0,
+                                    physical_size: 0,
+                                    modified_unix_sec: meta.modified_unix_sec,
+                                    created_unix_sec: meta.created_unix_sec,
+                                    is_cloud_synced: child_in_cloud,
+                                    is_dev_artifact: false,
+                                    dev_artifact_item_count: 0,
+                                });
+                                if local_batch.len() >= PARALLEL_BATCH_FLUSH_SIZE {
+                                    on_batch(std::mem::take(&mut local_batch));
+                                }
+                            }
+
+                            if can_descend {
+                                new_subdirs.push(WalkJob {
+                                    dir_path: path,
+                                    depth: child_depth,
+                                    dir_in_cloud: child_in_cloud,
+                                    dev_acc: None,
+                                });
+                            }
+                        } else {
+                            let path = job.dir_path.join(name);
+                            let logical_size = meta.logical_size;
+                            let physical_size = if options.compute_physical_size {
+                                physical_file_size_with_attrs(&path, logical_size, meta.attrs)
+                            } else {
+                                logical_size
+                            };
+                            local_stats.visited_files += 1;
+                            local_batch.push(WalkEntry {
+                                path,
+                                is_dir: false,
+                                logical_size,
+                                physical_size,
+                                modified_unix_sec: meta.modified_unix_sec,
+                                created_unix_sec: meta.created_unix_sec,
+                                is_cloud_synced: job.dir_in_cloud,
+                                is_dev_artifact: false,
+                                dev_artifact_item_count: 0,
+                            });
+                            if local_batch.len() >= PARALLEL_BATCH_FLUSH_SIZE {
+                                on_batch(std::mem::take(&mut local_batch));
+                            }
+                        }
+                    });
+
+                    match walk_res {
+                        Ok(true) => {
+                            local_stats.cancelled = true;
+                        }
+                        Ok(false) => {}
+                        Err(()) => {
                             local_stats.skipped_errors += 1;
                         }
                     }
@@ -849,32 +1155,27 @@ pub fn directory_physical_size_single_thread(
         if cancel_token.load(Ordering::Acquire) {
             return (total_bytes, total_files, true);
         }
-        let Ok(entries) = fs::read_dir(&dir_path) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            if cancel_token.load(Ordering::Acquire) {
-                return (total_bytes, total_files, true);
+        let walk_res = for_each_dir_entry(&dir_path, cancel_token, |name, meta| {
+            if is_reparse_point_attr(meta.attrs)
+                || meta.is_symlink
+                || is_cloud_placeholder_attr(meta.attrs)
+            {
+                return;
             }
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            let (is_reparse, is_cloud_only, attrs) = metadata_flags(&meta, false);
-            if is_reparse || is_cloud_only {
-                continue;
-            }
-            if meta.is_dir() {
-                stack.push(entry.path());
-            } else if meta.is_file() {
-                let logical = meta.len();
-                let phys = if needs_compressed_size_query(attrs) {
-                    physical_file_size(&entry.path(), logical)
+            if meta.is_dir {
+                stack.push(dir_path.join(name));
+            } else {
+                let phys = if needs_compressed_size_query(meta.attrs) {
+                    physical_file_size(&dir_path.join(name), meta.logical_size)
                 } else {
-                    logical
+                    meta.logical_size
                 };
                 total_bytes = total_bytes.saturating_add(phys);
                 total_files = total_files.saturating_add(1);
             }
+        });
+        if matches!(walk_res, Ok(true)) {
+            return (total_bytes, total_files, true);
         }
     }
 
@@ -882,8 +1183,8 @@ pub fn directory_physical_size_single_thread(
 }
 
 /// Computes the total physical size and file count of a directory safely without
-/// following junctions or recalling cloud-only files, using parallel traversal and
-/// avoiding `WalkEntry` path allocations for files.
+/// following junctions or recalling cloud-only files, using adaptive parallel traversal
+/// and avoiding `WalkEntry` path allocations for ordinary files.
 pub fn directory_physical_size(root: &Path, cancel_token: &AtomicBool) -> (u64, u64, bool) {
     if cancel_token.load(Ordering::Acquire) {
         return (0, 0, true);
@@ -897,11 +1198,14 @@ pub fn directory_physical_size(root: &Path, cancel_token: &AtomicBool) -> (u64, 
         return (0, 0, false);
     }
 
-    let worker_count = std::thread::available_parallelism()
-        .map(|n| n.get().clamp(2, 4))
-        .unwrap_or(2);
+    let worker_count = recommended_scan_workers();
     let queue = Mutex::new(ParallelWalkQueue {
-        pending: vec![(root.to_path_buf(), 0, false)],
+        pending: vec![WalkJob {
+            dir_path: root.to_path_buf(),
+            depth: 0,
+            dir_in_cloud: false,
+            dev_acc: None,
+        }],
         active_workers: 0,
     });
     let cvar = Condvar::new();
@@ -913,7 +1217,7 @@ pub fn directory_physical_size(root: &Path, cancel_token: &AtomicBool) -> (u64, 
             scope.spawn(|| {
                 let mut local_bytes = 0u64;
                 let mut local_files = 0u64;
-                let mut new_subdirs: Vec<(PathBuf, usize, bool)> = Vec::new();
+                let mut new_subdirs: Vec<WalkJob> = Vec::new();
 
                 loop {
                     let job = {
@@ -941,37 +1245,35 @@ pub fn directory_physical_size(root: &Path, cancel_token: &AtomicBool) -> (u64, 
                         }
                     };
 
-                    let Some((dir_path, _, _)) = job else {
+                    let Some(job) = job else {
                         break;
                     };
 
                     new_subdirs.clear();
-                    if let Ok(entries) = fs::read_dir(&dir_path) {
-                        for entry in entries.flatten() {
-                            if cancel_token.load(Ordering::Acquire) {
-                                break;
-                            }
-                            let Ok(meta) = entry.metadata() else {
-                                continue;
-                            };
-                            let (is_reparse, is_cloud_only, attrs) = metadata_flags(&meta, false);
-                            if is_reparse || is_cloud_only {
-                                continue;
-                            }
-                            if meta.is_dir() {
-                                new_subdirs.push((entry.path(), 0, false));
-                            } else if meta.is_file() {
-                                let logical = meta.len();
-                                let phys = if needs_compressed_size_query(attrs) {
-                                    physical_file_size(&entry.path(), logical)
-                                } else {
-                                    logical
-                                };
-                                local_bytes = local_bytes.saturating_add(phys);
-                                local_files = local_files.saturating_add(1);
-                            }
+                    let _ = for_each_dir_entry(&job.dir_path, cancel_token, |name, meta| {
+                        if is_reparse_point_attr(meta.attrs)
+                            || meta.is_symlink
+                            || is_cloud_placeholder_attr(meta.attrs)
+                        {
+                            return;
                         }
-                    }
+                        if meta.is_dir {
+                            new_subdirs.push(WalkJob {
+                                dir_path: job.dir_path.join(name),
+                                depth: 0,
+                                dir_in_cloud: false,
+                                dev_acc: None,
+                            });
+                        } else {
+                            let phys = if needs_compressed_size_query(meta.attrs) {
+                                physical_file_size(&job.dir_path.join(name), meta.logical_size)
+                            } else {
+                                meta.logical_size
+                            };
+                            local_bytes = local_bytes.saturating_add(phys);
+                            local_files = local_files.saturating_add(1);
+                        }
+                    });
 
                     if let Ok(mut guard) = queue.lock() {
                         guard.active_workers = guard.active_workers.saturating_sub(1);

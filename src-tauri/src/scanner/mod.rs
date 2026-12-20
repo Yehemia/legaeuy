@@ -30,8 +30,8 @@ use folder_tree::{FolderTreeSection, FolderTreeStore, ShallowDirSummary};
 use junk::{scan_junk, JunkScanOptions};
 use walker::{
     directory_physical_size, is_path_under_root, is_reparse_or_cloud_placeholder,
-    is_reparse_point, normalize_path_key, physical_file_size_from_meta, walk_safe_parallel,
-    WalkEntry, WalkOptions,
+    is_reparse_point, normalize_path_key, physical_file_size_from_meta, recommended_scan_workers,
+    walk_safe_parallel, WalkEntry, WalkOptions,
 };
 
 /// Returns directory names summarized as single dev-artifact entries in `FolderTreeStore`
@@ -715,9 +715,7 @@ where
     }
 
     // Phase 3: 3-stage BLAKE3 duplicate pipeline
-    let workers = std::thread::available_parallelism()
-        .map(|n| n.get().min(4))
-        .unwrap_or(2);
+    let workers = recommended_scan_workers();
     let duplicate_groups = find_duplicates(
         dup_candidates,
         request.min_duplicate_bytes,
@@ -1334,9 +1332,7 @@ where
         roots.push(("AppData\\Roaming", &env.roaming_app_data, roaming_excluded));
     }
 
-    let workers = std::thread::available_parallelism()
-        .map(|n| n.get().clamp(2, 4))
-        .unwrap_or(2);
+    let workers = recommended_scan_workers();
     let dev_names = default_dev_artifact_dir_names();
 
     struct AppDataCollector<'a, F> {
@@ -1492,9 +1488,7 @@ fn collect_walk_findings<F>(
         emit_dirs: true,
     };
 
-    let workers = std::thread::available_parallelism()
-        .map(|n| n.get().clamp(2, 6))
-        .unwrap_or(4);
+    let workers = recommended_scan_workers();
     let min_interesting_bytes = min_duplicate_bytes.min(min_large_file_bytes);
 
     struct WalkCollector<'a, F> {
