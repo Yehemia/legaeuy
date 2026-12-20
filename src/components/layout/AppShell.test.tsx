@@ -24,6 +24,19 @@ function createMockIpc(overrides?: Partial<LegaEuyIpcApi>): LegaEuyIpcApi {
     ]),
     startScan: vi.fn().mockResolvedValue({ scanId: "scan-ui-1" }),
     cancelScan: vi.fn().mockResolvedValue(undefined),
+    getFolderChildren: vi.fn().mockResolvedValue({
+      currentNode: {
+        nodeId: "root",
+        name: "Root",
+        path: "C:\\",
+        sizeBytes: 0,
+        itemCount: 0,
+        isVirtualRoot: true,
+      },
+      breadcrumbs: [],
+      children: [],
+      totalChildrenCount: 0,
+    }),
     executeCleanup: vi.fn().mockResolvedValue({
       mode: "recycleBin",
       succeededCount: 1,

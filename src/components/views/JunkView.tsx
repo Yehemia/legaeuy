@@ -5,8 +5,50 @@ import { formatBytes, matchesSearchQuery } from "../../utils/format";
 import { ScanActivityPanel } from "../shared/ScanActivityPanel";
 import { VirtualFileList } from "../shared/VirtualFileList";
 
-type JunkCategoryFilter = "all" | "browser" | "temp" | "shader";
+type JunkCategoryFilter =
+  | "all"
+  | "browser"
+  | "app"
+  | "dev"
+  | "tempSystem"
+  | "shader";
 type JunkSortMode = "sizeDesc" | "nameAsc";
+
+const BROWSER_RULE_CODES = new Set([
+  "SR-JNK-CHROME",
+  "SR-JNK-EDGE",
+  "SR-JNK-BRAVE",
+  "SR-JNK-FIREFOX",
+  "SR-JNK-OPERA",
+  "SR-JNK-VIVALDI",
+  "SR-JNK-BROWSER",
+]);
+
+const TEMP_SYSTEM_RULE_CODES = new Set([
+  "SR-JNK-TEMP",
+  "SR-JNK-CRASHDUMP",
+  "SR-JNK-MSIX-CACHE",
+]);
+
+function matchesJunkFilter(
+  ruleCode: string,
+  filter: JunkCategoryFilter,
+): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "browser":
+      return BROWSER_RULE_CODES.has(ruleCode);
+    case "app":
+      return ruleCode.startsWith("SR-JNK-APP-");
+    case "dev":
+      return ruleCode.startsWith("SR-JNK-DEV-");
+    case "tempSystem":
+      return TEMP_SYSTEM_RULE_CODES.has(ruleCode);
+    case "shader":
+      return ruleCode === "SR-JNK-DXCACHE";
+  }
+}
 
 export function JunkView() {
   const {
@@ -33,40 +75,38 @@ export function JunkView() {
 
   const counts = useMemo(() => {
     let browser = 0;
-    let temp = 0;
+    let app = 0;
+    let dev = 0;
+    let tempSystem = 0;
     let shader = 0;
     for (const item of searchMatched) {
       const code = item.explanation.ruleCode;
-      if (code === "SR-JNK-BROWSER" || Boolean(item.associatedProcess)) {
+      if (matchesJunkFilter(code, "browser")) {
         browser += 1;
-      } else if (code === "SR-JNK-TEMP") {
-        temp += 1;
-      } else if (code === "SR-JNK-DXCACHE") {
+      } else if (matchesJunkFilter(code, "app")) {
+        app += 1;
+      } else if (matchesJunkFilter(code, "dev")) {
+        dev += 1;
+      } else if (matchesJunkFilter(code, "tempSystem")) {
+        tempSystem += 1;
+      } else if (matchesJunkFilter(code, "shader")) {
         shader += 1;
       }
     }
     return {
       all: searchMatched.length,
       browser,
-      temp,
+      app,
+      dev,
+      tempSystem,
       shader,
     };
   }, [searchMatched]);
 
   const filteredItems = useMemo(() => {
-    const filtered = searchMatched.filter((item) => {
-      if (categoryFilter === "all") {
-        return true;
-      }
-      const code = item.explanation.ruleCode;
-      if (categoryFilter === "browser") {
-        return code === "SR-JNK-BROWSER" || Boolean(item.associatedProcess);
-      }
-      if (categoryFilter === "temp") {
-        return code === "SR-JNK-TEMP";
-      }
-      return code === "SR-JNK-DXCACHE";
-    });
+    const filtered = searchMatched.filter((item) =>
+      matchesJunkFilter(item.explanation.ruleCode, categoryFilter),
+    );
 
     if (sortMode === "nameAsc") {
       return [...filtered].sort((a, b) =>
@@ -103,7 +143,7 @@ export function JunkView() {
   }
 
   const hasBrowserCache = state.scanResult.junkItems.some((i) =>
-    Boolean(i.associatedProcess),
+    matchesJunkFilter(i.explanation.ruleCode, "browser"),
   );
   const totalJunkBytes = filteredItems.reduce((sum, i) => sum + i.sizeBytes, 0);
   const isFiltered =
@@ -116,7 +156,13 @@ export function JunkView() {
   }> = [
     { id: "all", label: "Semua", count: counts.all },
     { id: "browser", label: "Cache Browser", count: counts.browser },
-    { id: "temp", label: "File Sementara", count: counts.temp },
+    { id: "app", label: "Cache Aplikasi", count: counts.app },
+    { id: "dev", label: "Cache Developer", count: counts.dev },
+    {
+      id: "tempSystem",
+      label: "File Sementara & Sistem",
+      count: counts.tempSystem,
+    },
     { id: "shader", label: "Cache GPU", count: counts.shader },
   ];
 
@@ -190,7 +236,7 @@ export function JunkView() {
               disabled={filteredItems.length === 0}
               onClick={handleSelectFilteredSafe}
             >
-              Pilih Sesuai Filter
+              Pilih Aman di Filter
             </button>
           ) : null}
           <button
@@ -212,7 +258,15 @@ export function JunkView() {
         </div>
       </section>
 
-      {hasBrowserCache ? (
+      {categoryFilter === "dev" ? (
+        <div className="trust-strip" role="note">
+          Cache developer tidak dicentang otomatis. Jika kamu membersihkannya,
+          paket akan diunduh ulang saat proyek dibangun kembali.
+        </div>
+      ) : null}
+
+      {hasBrowserCache &&
+      (categoryFilter === "all" || categoryFilter === "browser") ? (
         <div className="trust-strip" role="note">
           LegaEuy hanya menyentuh folder cache murni pada daftar putih. Cookie,
           sandi tersimpan, dan sesi login tetap aman. Jika peramban masih

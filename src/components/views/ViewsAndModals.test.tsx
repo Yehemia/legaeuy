@@ -24,6 +24,19 @@ function createMockIpc(overrides?: Partial<LegaEuyIpcApi>): LegaEuyIpcApi {
     ]),
     startScan: vi.fn().mockResolvedValue({ scanId: "scan-f6" }),
     cancelScan: vi.fn().mockResolvedValue(undefined),
+    getFolderChildren: vi.fn().mockResolvedValue({
+      currentNode: {
+        nodeId: "root",
+        name: "Root",
+        path: "C:\\",
+        sizeBytes: 0,
+        itemCount: 0,
+        isVirtualRoot: true,
+      },
+      breadcrumbs: [],
+      children: [],
+      totalChildrenCount: 0,
+    }),
     executeCleanup: vi.fn().mockResolvedValue({
       mode: "permanent",
       succeededCount: 1,
@@ -744,5 +757,207 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       5,
     );
     expect(screen.queryByText(/Halaman 1 dari/i)).not.toBeInTheDocument();
+  });
+
+  it("renders 6 junk filter tabs with dev cache note and opt-in selection", async () => {
+    const ipc = createMockIpc();
+    const scanResult: ScanResultPayload = {
+      ...RICH_SCAN_RESULT,
+      junkItems: [
+        ...RICH_SCAN_RESULT.junkItems,
+        {
+          id: "junk-discord",
+          path: "C:\\Users\\Demo\\AppData\\Roaming\\discord\\Cache",
+          displayName: "Cache Discord",
+          parentDir: "C:\\Users\\Demo\\AppData\\Roaming\\discord",
+          isDirectory: true,
+          sizeBytes: 80_000_000,
+          modifiedUnixSec: 1_700_000_000,
+          category: "junk",
+          safetyLevel: "safeToDelete",
+          defaultChecked: true,
+          associatedProcess: "Discord.exe",
+          explanation: {
+            headline: "Cache Discord aman dibersihkan",
+            detail: "Tidak menyentuh sesi login Discord.",
+            ruleCode: "SR-JNK-APP-DISCORD",
+            isCloudSynced: false,
+            requiresAdminToClean: false,
+            canOpenUninstaller: false,
+          },
+        },
+        {
+          id: "junk-npm",
+          path: "C:\\Users\\Demo\\AppData\\Local\\npm-cache\\_cacache",
+          displayName: "_cacache",
+          parentDir: "C:\\Users\\Demo\\AppData\\Local\\npm-cache",
+          isDirectory: true,
+          sizeBytes: 350_000_000,
+          modifiedUnixSec: 1_700_000_000,
+          category: "junk",
+          safetyLevel: "safeToDelete",
+          defaultChecked: false,
+          explanation: {
+            headline: "Cache paket npm",
+            detail: "Paket akan diunduh ulang saat dibutuhkan.",
+            ruleCode: "SR-JNK-DEV-NPM",
+            isCloudSynced: false,
+            requiresAdminToClean: false,
+            canOpenUninstaller: false,
+          },
+        },
+      ],
+    };
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "junk",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult,
+            selectedIds: [],
+            focusedItemId: null,
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    // Verify all 6 rule-code-based filter tabs exist
+    expect(screen.getByRole("tab", { name: /Semua/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /Cache Browser/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /Cache Aplikasi/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /Cache Developer/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /File Sementara & Sistem/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Cache GPU/i })).toBeInTheDocument();
+
+    // Selecting all safe junk must NOT check SR-JNK-DEV-NPM
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pilih Semua Sampah Aman" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Pilih Cache Microsoft Edge" }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Pilih _cacache" }),
+    ).not.toBeChecked();
+
+    // Cache Aplikasi separates Discord from Cache Browser even with associatedProcess
+    fireEvent.click(screen.getByRole("tab", { name: /Cache Browser/i }));
+    expect(screen.getByText("Cache Microsoft Edge")).toBeInTheDocument();
+    expect(screen.queryByText("Cache Discord")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Cache Aplikasi/i }));
+    expect(screen.getByText("Cache Discord")).toBeInTheDocument();
+
+    // Cache Developer tab shows note and allows one-click opt-in
+    fireEvent.click(screen.getByRole("tab", { name: /Cache Developer/i }));
+    expect(
+      screen.getByText(/Cache developer tidak dicentang otomatis/i),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pilih Aman di Filter" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Pilih _cacache" }),
+    ).toBeChecked();
+  });
+
+  it("shows Peta Folder chip and requires explicit confirmation for threatened duplicate groups", async () => {
+    const ipc = createMockIpc();
+    const folderItem = {
+      id: "fm-demo-root",
+      path: "C:\\Users\\Demo",
+      displayName: "Demo",
+      parentDir: "C:\\Users",
+      isDirectory: true,
+      sizeBytes: 500_000_000,
+      modifiedUnixSec: 1_700_000_000,
+      category: "folderMap" as const,
+      safetyLevel: "checkFirst" as const,
+      defaultChecked: false,
+      explanation: {
+        headline: "Folder pengguna",
+        detail: "Folder induk berisi file pengguna.",
+        ruleCode: "SR-FM-FOLDER",
+        isCloudSynced: false,
+        requiresAdminToClean: false,
+        canOpenUninstaller: false,
+      },
+    };
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: RICH_SCAN_RESULT,
+            folderMapItemsById: { "fm-demo-root": folderItem },
+            selectedIds: ["fm-demo-root"],
+            focusedItemId: "fm-demo-root",
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    // SafetyPanel footer shows Peta Folder chip
+    expect(screen.getByText("Peta Folder: 1")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pindah ke Recycle Bin" }),
+    );
+
+    const dialog = screen.getByRole("dialog", {
+      name: "Konfirmasi Pindah ke Recycle Bin",
+    });
+    expect(dialog).toBeInTheDocument();
+    expect(
+      screen.getByText(/presentasi\.pdf \(2 salinan\)/i),
+    ).toBeInTheDocument();
+
+    const submitBtn = screen.getByRole("button", {
+      name: "Pindahkan ke Recycle Bin",
+    });
+    expect(submitBtn).toBeDisabled();
+
+    const confirmCheckbox = screen.getByRole("checkbox", {
+      name: /Saya mengerti dan menyetujui penghapusan seluruh salinan/i,
+    });
+    fireEvent.click(confirmCheckbox);
+    expect(submitBtn).not.toBeDisabled();
+
+    fireEvent.click(submitBtn);
+    await waitFor(() => {
+      expect(ipc.executeCleanup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scanId: "scan-f6",
+          mode: "recycleBin",
+          selectedItemIds: ["fm-demo-root"],
+          allowDeleteAllDuplicateGroupIds: ["dup-grp-1"],
+        }),
+      );
+    });
   });
 });

@@ -31,6 +31,7 @@ export type NavTab =
   | "junk"
   | "duplicates"
   | "largeAndApps"
+  | "folderMap"
   | "history"
   | "settings";
 
@@ -43,12 +44,20 @@ export interface CategorySelectionTotal {
   bytes: number;
 }
 
+export interface ThreatenedDuplicateGroup {
+  groupId: string;
+  sampleName: string;
+  memberCount: number;
+}
+
 export interface SelectionSummary {
   totalCount: number;
   totalBytes: number;
   byCategory: Record<FindingCategory, CategorySelectionTotal>;
   requiresAdmin: boolean;
   fullDeleteDuplicateGroupCount: number;
+  threatenedDuplicateGroups: ThreatenedDuplicateGroup[];
+  nestedCoveredItemIds: ReadonlySet<string>;
   selectedItems: ScanItem[];
 }
 
@@ -71,6 +80,8 @@ export interface AppState {
   scanProgress: ScanProgressEvent | null;
   scanError: ScanErrorEvent | null;
   scanResult: ScanResultPayload | null;
+  folderMapItemsById: Record<string, ScanItem>;
+  folderMapRevision: number;
   focusedItemId: string | null;
   selectedIds: string[];
   duplicateKeepOverrides: Record<string, string>;
@@ -109,6 +120,7 @@ type AppAction =
   | { type: "SCAN_CANCEL_REQUESTED" }
   | { type: "SCAN_CANCELLED"; scanId: string }
   | { type: "SCAN_ERROR"; payload: ScanErrorEvent }
+  | { type: "REGISTER_FOLDER_MAP_ITEMS"; items: ScanItem[] }
   | { type: "FOCUS_ITEM"; itemId: string | null }
   | { type: "TOGGLE_SELECT"; itemId: string }
   | { type: "SELECT_ITEMS_BY_IDS"; itemIds: string[] }
@@ -117,6 +129,7 @@ type AppAction =
   | { type: "SELECT_ALL_EXTRA_DUPLICATES" }
   | { type: "SET_DUPLICATE_KEPT"; groupId: string; keptItemId: string }
   | { type: "TOGGLE_ALLOW_DELETE_ALL_DUPLICATES"; groupId: string }
+  | { type: "CONFIRM_ALLOW_DELETE_ALL_GROUPS"; groupIds: string[] }
   | { type: "SELECT_ALL_IN_DUPLICATE_GROUP"; groupId: string }
   | { type: "OPEN_CLEANUP_CONFIRM"; mode: DeleteMode | null }
   | { type: "CLEANUP_STARTED" }
@@ -148,6 +161,8 @@ export const INITIAL_APP_STATE: AppState = {
   scanProgress: null,
   scanError: null,
   scanResult: null,
+  folderMapItemsById: {},
+  folderMapRevision: 0,
   focusedItemId: null,
   selectedIds: [],
   duplicateKeepOverrides: {},
@@ -159,10 +174,65 @@ export const INITIAL_APP_STATE: AppState = {
   lastCleanupReport: null,
 };
 
+export function normalizeWindowsPathKey(rawPath: string): string {
+  let normalized = rawPath.replace(/\//g, "\\");
+  if (/^\\\\\?\\UNC\\/i.test(normalized)) {
+    normalized = `\\\\${normalized.slice(8)}`;
+  } else if (normalized.startsWith("\\\\?\\")) {
+    normalized = normalized.slice(4);
+  }
+  while (normalized.length > 3 && normalized.endsWith("\\")) {
+    normalized = normalized.slice(0, -1);
+  }
+  if (
+    normalized.length > 1 &&
+    normalized.endsWith("\\") &&
+    !/^[A-Za-z]:\\$/.test(normalized)
+  ) {
+    normalized = normalized.replace(/\\+$/, "");
+  }
+  return normalized.toLowerCase();
+}
+
+export function isPathStrictlyUnderWindowsDir(
+  childPath: string,
+  dirPath: string,
+): boolean {
+  const childKey = normalizeWindowsPathKey(childPath);
+  const dirKey = normalizeWindowsPathKey(dirPath);
+  if (!childKey || !dirKey || childKey === dirKey) {
+    return false;
+  }
+  const prefix = dirKey.endsWith("\\") ? dirKey : `${dirKey}\\`;
+  return childKey.startsWith(prefix);
+}
+
+export function isPathSameOrUnderWindowsDir(
+  childPath: string,
+  dirPath: string,
+): boolean {
+  const childKey = normalizeWindowsPathKey(childPath);
+  const dirKey = normalizeWindowsPathKey(dirPath);
+  if (!childKey || !dirKey) {
+    return false;
+  }
+  if (childKey === dirKey) {
+    return true;
+  }
+  const prefix = dirKey.endsWith("\\") ? dirKey : `${dirKey}\\`;
+  return childKey.startsWith(prefix);
+}
+
 export function collectAllScanItems(
   result: ScanResultPayload | null,
+  folderMapItemsById?: Record<string, ScanItem>,
 ): Map<string, ScanItem> {
   const map = new Map<string, ScanItem>();
+  if (folderMapItemsById) {
+    for (const [id, item] of Object.entries(folderMapItemsById)) {
+      map.set(id, item);
+    }
+  }
   if (!result) {
     return map;
   }
@@ -204,7 +274,10 @@ export function findDuplicateGroupForItem(
 }
 
 export function canSelectItem(state: AppState, itemId: string): boolean {
-  const itemsById = collectAllScanItems(state.scanResult);
+  const itemsById = collectAllScanItems(
+    state.scanResult,
+    state.folderMapItemsById,
+  );
   const item = itemsById.get(itemId);
   if (!item || item.safetyLevel === "locked") {
     return false;
@@ -233,42 +306,93 @@ export function canSelectItem(state: AppState, itemId: string): boolean {
 }
 
 export function computeSelectionSummary(state: AppState): SelectionSummary {
-  const itemsById = collectAllScanItems(state.scanResult);
+  const itemsById = collectAllScanItems(
+    state.scanResult,
+    state.folderMapItemsById,
+  );
   const byCategory: Record<FindingCategory, CategorySelectionTotal> = {
     junk: { count: 0, bytes: 0 },
     duplicate: { count: 0, bytes: 0 },
     largeAndApps: { count: 0, bytes: 0 },
+    folderMap: { count: 0, bytes: 0 },
   };
 
-  let totalCount = 0;
-  let totalBytes = 0;
+  const validSelected: ScanItem[] = [];
   let requiresAdmin = false;
-  const selectedItems: ScanItem[] = [];
-
   for (const id of state.selectedIds) {
     const item = itemsById.get(id);
     if (!item || item.safetyLevel === "locked") {
       continue;
     }
+    validSelected.push(item);
+    if (item.explanation.requiresAdminToClean) {
+      requiresAdmin = true;
+    }
+  }
+
+  const selectedDirItems = validSelected.filter((item) => item.isDirectory);
+  const nestedCoveredItemIds = new Set<string>();
+  const seenPrimaryPathKeys = new Set<string>();
+  let totalCount = 0;
+  let totalBytes = 0;
+  const selectedItems: ScanItem[] = [];
+
+  for (const item of validSelected) {
+    const isCoveredByParent = selectedDirItems.some(
+      (dir) =>
+        dir.id !== item.id && isPathStrictlyUnderWindowsDir(item.path, dir.path),
+    );
+    const pathKey = normalizeWindowsPathKey(item.path);
+    if (isCoveredByParent || seenPrimaryPathKeys.has(pathKey)) {
+      nestedCoveredItemIds.add(item.id);
+      continue;
+    }
+    seenPrimaryPathKeys.add(pathKey);
     totalCount += 1;
     totalBytes += item.sizeBytes;
     byCategory[item.category].count += 1;
     byCategory[item.category].bytes += item.sizeBytes;
-    if (item.explanation.requiresAdminToClean) {
-      requiresAdmin = true;
-    }
     selectedItems.push(item);
   }
 
-  const selectedSet = new Set(selectedItems.map((i) => i.id));
+  const selectedIdSet = new Set(validSelected.map((i) => i.id));
+  const selectedFileKeys = new Set(
+    validSelected
+      .filter((i) => !i.isDirectory)
+      .map((i) => normalizeWindowsPathKey(i.path)),
+  );
+  const selectedDirPaths = selectedDirItems.map((i) => i.path);
+  const allowedFullGroups = new Set(state.allowDeleteAllDuplicateGroupIds);
+
   let fullDeleteDuplicateGroupCount = 0;
+  const threatenedDuplicateGroups: ThreatenedDuplicateGroup[] = [];
+
   if (state.scanResult) {
     for (const group of state.scanResult.duplicateGroups) {
-      if (
-        group.members.length > 0 &&
-        group.members.every((member) => selectedSet.has(member.id))
-      ) {
+      if (group.members.length === 0) {
+        continue;
+      }
+      const allMembersHit = group.members.every((member) => {
+        if (selectedIdSet.has(member.id)) {
+          return true;
+        }
+        if (selectedFileKeys.has(normalizeWindowsPathKey(member.path))) {
+          return true;
+        }
+        return selectedDirPaths.some((dirPath) =>
+          isPathSameOrUnderWindowsDir(member.path, dirPath),
+        );
+      });
+
+      if (allMembersHit) {
         fullDeleteDuplicateGroupCount += 1;
+        if (!allowedFullGroups.has(group.groupId)) {
+          threatenedDuplicateGroups.push({
+            groupId: group.groupId,
+            sampleName: group.members[0]?.displayName ?? group.groupId,
+            memberCount: group.members.length,
+          });
+        }
       }
     }
   }
@@ -279,6 +403,8 @@ export function computeSelectionSummary(state: AppState): SelectionSummary {
     byCategory,
     requiresAdmin,
     fullDeleteDuplicateGroupCount,
+    threatenedDuplicateGroups,
+    nestedCoveredItemIds,
     selectedItems,
   };
 }
@@ -425,6 +551,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         scanProgress: null,
         scanError: null,
         scanResult: action.payload,
+        folderMapItemsById: {},
         selectedIds: initialSelected,
         duplicateKeepOverrides: {},
         allowDeleteAllDuplicateGroupIds: [],
@@ -471,6 +598,20 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         scanError: action.payload,
       };
 
+    case "REGISTER_FOLDER_MAP_ITEMS": {
+      if (action.items.length === 0) {
+        return state;
+      }
+      const nextMap = { ...state.folderMapItemsById };
+      for (const item of action.items) {
+        nextMap[item.id] = item;
+      }
+      return {
+        ...state,
+        folderMapItemsById: nextMap,
+      };
+    }
+
     case "FOCUS_ITEM":
       return {
         ...state,
@@ -513,7 +654,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       }
       const next = new Set(state.selectedIds);
       for (const item of state.scanResult.junkItems) {
-        if (item.safetyLevel === "safeToDelete") {
+        if (item.safetyLevel === "safeToDelete" && item.defaultChecked) {
           next.add(item.id);
         }
       }
@@ -521,7 +662,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case "CLEAR_CATEGORY_SELECTION": {
-      const itemsById = collectAllScanItems(state.scanResult);
+      const itemsById = collectAllScanItems(
+        state.scanResult,
+        state.folderMapItemsById,
+      );
       return {
         ...state,
         selectedIds: state.selectedIds.filter((id) => {
@@ -607,6 +751,25 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
+    case "CONFIRM_ALLOW_DELETE_ALL_GROUPS": {
+      if (!state.scanResult || action.groupIds.length === 0) {
+        return state;
+      }
+      const validGroupIds = new Set(
+        state.scanResult.duplicateGroups.map((g) => g.groupId),
+      );
+      const nextAllowed = new Set(state.allowDeleteAllDuplicateGroupIds);
+      for (const gid of action.groupIds) {
+        if (validGroupIds.has(gid)) {
+          nextAllowed.add(gid);
+        }
+      }
+      return {
+        ...state,
+        allowDeleteAllDuplicateGroupIds: Array.from(nextAllowed),
+      };
+    }
+
     case "SELECT_ALL_IN_DUPLICATE_GROUP": {
       if (!state.scanResult) {
         return state;
@@ -657,15 +820,30 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case "CLEANUP_COMPLETED": {
-      const skippedPaths = new Set(
-        action.result.skippedItems.map((s) => s.path.toLowerCase()),
+      const skippedPathKeys = new Set(
+        action.result.skippedItems.map((s) => normalizeWindowsPathKey(s.path)),
       );
-      const itemsById = collectAllScanItems(state.scanResult);
+      const itemsById = collectAllScanItems(
+        state.scanResult,
+        state.folderMapItemsById,
+      );
       const deletedIds = new Set<string>();
+      const deletedFileKeys = new Set<string>();
+      const deletedDirPaths: string[] = [];
+
       for (const id of action.attemptedIds) {
         const item = itemsById.get(id);
-        if (item && !skippedPaths.has(item.path.toLowerCase())) {
+        if (!item) {
+          continue;
+        }
+        const key = normalizeWindowsPathKey(item.path);
+        if (!skippedPathKeys.has(key)) {
           deletedIds.add(id);
+          if (item.isDirectory) {
+            deletedDirPaths.push(item.path);
+          } else {
+            deletedFileKeys.add(key);
+          }
         }
       }
 
@@ -673,7 +851,27 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         state.scanResult,
         deletedIds,
       );
-      const remainingIds = collectAllScanItems(nextScanResult);
+      const nextFolderMapItemsById: Record<string, ScanItem> = {};
+      for (const [id, item] of Object.entries(state.folderMapItemsById)) {
+        if (deletedIds.has(id)) {
+          continue;
+        }
+        const key = normalizeWindowsPathKey(item.path);
+        if (
+          deletedFileKeys.has(key) ||
+          deletedDirPaths.some((dirPath) =>
+            isPathSameOrUnderWindowsDir(item.path, dirPath),
+          )
+        ) {
+          continue;
+        }
+        nextFolderMapItemsById[id] = item;
+      }
+
+      const remainingIds = collectAllScanItems(
+        nextScanResult,
+        nextFolderMapItemsById,
+      );
       const nextFocusedId =
         state.focusedItemId && remainingIds.has(state.focusedItemId)
           ? state.focusedItemId
@@ -691,6 +889,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         cleanupError: null,
         lastCleanupReport: action.result,
         scanResult: nextScanResult,
+        folderMapItemsById: nextFolderMapItemsById,
+        folderMapRevision:
+          action.result.succeededCount > 0
+            ? state.folderMapRevision + 1
+            : state.folderMapRevision,
         selectedIds: state.selectedIds.filter(
           (id) => !deletedIds.has(id) && remainingIds.has(id),
         ),
@@ -730,6 +933,7 @@ export interface AppStoreContextValue {
   setSearchQuery: (query: string) => void;
   setInspectorOpen: (open: boolean) => void;
   toggleSidebarExpanded: () => void;
+  registerFolderMapItems: (items: ScanItem[]) => void;
   focusItem: (itemId: string | null) => void;
   toggleSelectItem: (itemId: string) => void;
   selectItemsByIds: (itemIds: string[]) => void;
@@ -739,11 +943,15 @@ export interface AppStoreContextValue {
   selectAllExtraDuplicates: () => void;
   setDuplicateKeptItem: (groupId: string, keptItemId: string) => void;
   toggleAllowDeleteAllDuplicates: (groupId: string) => void;
+  confirmAllowDeleteAllGroups: (groupIds: string[]) => void;
   selectAllInDuplicateGroup: (groupId: string) => void;
   startScan: (mode: ScanMode, targetPath?: string) => Promise<void>;
   cancelActiveScan: () => Promise<void>;
   openCleanupConfirm: (mode: DeleteMode | null) => void;
-  executeSelectedCleanup: (mode: DeleteMode) => Promise<void>;
+  executeSelectedCleanup: (
+    mode: DeleteMode,
+    extraAllowDeleteAllGroupIds?: string[],
+  ) => Promise<void>;
   dismissCleanupReport: () => void;
   openItemInExplorer: (path: string) => Promise<void>;
   openItemUninstaller: (appName?: string) => Promise<void>;
@@ -875,6 +1083,10 @@ export function AppStoreProvider({
     dispatch({ type: "TOGGLE_SIDEBAR_EXPANDED" });
   }, []);
 
+  const registerFolderMapItems = useCallback((items: ScanItem[]) => {
+    dispatch({ type: "REGISTER_FOLDER_MAP_ITEMS", items });
+  }, []);
+
   const focusItem = useCallback((itemId: string | null) => {
     dispatch({ type: "FOCUS_ITEM", itemId });
   }, []);
@@ -913,6 +1125,10 @@ export function AppStoreProvider({
 
   const toggleAllowDeleteAllDuplicates = useCallback((groupId: string) => {
     dispatch({ type: "TOGGLE_ALLOW_DELETE_ALL_DUPLICATES", groupId });
+  }, []);
+
+  const confirmAllowDeleteAllGroups = useCallback((groupIds: string[]) => {
+    dispatch({ type: "CONFIRM_ALLOW_DELETE_ALL_GROUPS", groupIds });
   }, []);
 
   const selectAllInDuplicateGroup = useCallback((groupId: string) => {
@@ -989,13 +1205,19 @@ export function AppStoreProvider({
   }, []);
 
   const executeSelectedCleanup = useCallback(
-    async (mode: DeleteMode) => {
+    async (mode: DeleteMode, extraAllowDeleteAllGroupIds?: string[]) => {
       const scanId = state.scanResult?.scanId;
       if (!scanId || state.selectedIds.length === 0) {
         return;
       }
 
       const attemptedIds = [...state.selectedIds];
+      const mergedAllowDeleteAll = Array.from(
+        new Set([
+          ...state.allowDeleteAllDuplicateGroupIds,
+          ...(extraAllowDeleteAllGroupIds ?? []),
+        ]),
+      );
       dispatch({ type: "CLEANUP_STARTED" });
 
       try {
@@ -1008,9 +1230,7 @@ export function AppStoreProvider({
               ? state.duplicateKeepOverrides
               : undefined,
           allowDeleteAllDuplicateGroupIds:
-            state.allowDeleteAllDuplicateGroupIds.length > 0
-              ? state.allowDeleteAllDuplicateGroupIds
-              : undefined,
+            mergedAllowDeleteAll.length > 0 ? mergedAllowDeleteAll : undefined,
         });
         dispatch({ type: "CLEANUP_COMPLETED", result, attemptedIds });
 
@@ -1087,8 +1307,12 @@ export function AppStoreProvider({
     if (!state.focusedItemId) {
       return null;
     }
-    return collectAllScanItems(state.scanResult).get(state.focusedItemId) ?? null;
-  }, [state.focusedItemId, state.scanResult]);
+    return (
+      collectAllScanItems(state.scanResult, state.folderMapItemsById).get(
+        state.focusedItemId,
+      ) ?? null
+    );
+  }, [state.focusedItemId, state.folderMapItemsById, state.scanResult]);
 
   const selectedIdSet = useMemo<ReadonlySet<string>>(
     () => new Set(state.selectedIds),
@@ -1110,6 +1334,7 @@ export function AppStoreProvider({
       setSearchQuery,
       setInspectorOpen,
       toggleSidebarExpanded,
+      registerFolderMapItems,
       focusItem,
       toggleSelectItem,
       selectItemsByIds,
@@ -1119,6 +1344,7 @@ export function AppStoreProvider({
       selectAllExtraDuplicates,
       setDuplicateKeptItem,
       toggleAllowDeleteAllDuplicates,
+      confirmAllowDeleteAllGroups,
       selectAllInDuplicateGroup,
       startScan,
       cancelActiveScan,
@@ -1140,6 +1366,7 @@ export function AppStoreProvider({
       setSearchQuery,
       setInspectorOpen,
       toggleSidebarExpanded,
+      registerFolderMapItems,
       focusItem,
       toggleSelectItem,
       selectItemsByIds,
@@ -1149,6 +1376,7 @@ export function AppStoreProvider({
       selectAllExtraDuplicates,
       setDuplicateKeptItem,
       toggleAllowDeleteAllDuplicates,
+      confirmAllowDeleteAllGroups,
       selectAllInDuplicateGroup,
       startScan,
       cancelActiveScan,

@@ -2,7 +2,7 @@ export type ScanMode = "quick" | "deepDrive" | "customFolder";
 
 export type SafetyLevel = "safeToDelete" | "checkFirst" | "locked";
 
-export type FindingCategory = "junk" | "duplicate" | "largeAndApps";
+export type FindingCategory = "junk" | "duplicate" | "largeAndApps" | "folderMap";
 
 export type DeleteMode = "recycleBin" | "permanent";
 
@@ -60,6 +60,55 @@ export interface DuplicateGroup {
   members: ScanItem[];
 }
 
+export interface FolderTreeRootSummary {
+  rootNodeId: string;
+  rootLabel: string;
+  rootPath: string;
+  totalBytes: number;
+  totalItems: number;
+  isVirtualQuickRoot: boolean;
+}
+
+export interface FolderNodeSummary {
+  nodeId: string;
+  name: string;
+  path: string;
+  sizeBytes: number;
+  itemCount: number;
+  isVirtualRoot: boolean;
+}
+
+export interface FolderBreadcrumb {
+  nodeId: string;
+  label: string;
+  path: string;
+}
+
+export interface FolderMapEntry {
+  item: ScanItem;
+  nodeId: string;
+  hasChildren: boolean;
+  itemCount: number;
+  sharePercent: number;
+  containsLockedDescendant: boolean;
+  isDevArtifact: boolean;
+  isSyntheticSummary: boolean;
+}
+
+export interface GetFolderChildrenRequest {
+  scanId: string;
+  nodeId: string;
+  offset?: number;
+  limit?: number;
+}
+
+export interface FolderChildrenPayload {
+  currentNode: FolderNodeSummary;
+  breadcrumbs: FolderBreadcrumb[];
+  children: FolderMapEntry[];
+  totalChildrenCount: number;
+}
+
 export interface ScanResultPayload {
   scanId: string;
   mode: ScanMode;
@@ -68,6 +117,7 @@ export interface ScanResultPayload {
   duplicateGroups: DuplicateGroup[];
   largeAndAppItems: ScanItem[];
   totalSafeReclaimableBytes: number;
+  folderMapRoot?: FolderTreeRootSummary | null;
 }
 
 export interface StartScanRequest {

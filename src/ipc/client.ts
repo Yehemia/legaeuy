@@ -7,6 +7,8 @@ import type {
   DeleteBatchResult,
   DeleteRequest,
   DriveInfo,
+  FolderChildrenPayload,
+  GetFolderChildrenRequest,
   ScanCancelledEvent,
   ScanErrorEvent,
   ScanProgressEvent,
@@ -35,6 +37,12 @@ export const legaeuyIpc = {
 
   cancelScan(scanId: string): Promise<void> {
     return invoke<void>("cancel_scan", { scanId });
+  },
+
+  getFolderChildren(
+    request: GetFolderChildrenRequest,
+  ): Promise<FolderChildrenPayload> {
+    return invoke<FolderChildrenPayload>("get_folder_children", { request });
   },
 
   executeCleanup(request: DeleteRequest): Promise<DeleteBatchResult> {

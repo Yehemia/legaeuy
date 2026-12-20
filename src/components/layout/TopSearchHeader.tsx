@@ -8,6 +8,7 @@ const TAB_TITLES: Record<NavTab, string> = {
   junk: "File Sampah",
   duplicates: "File Duplikat",
   largeAndApps: "File Besar & Aplikasi",
+  folderMap: "Peta Folder",
   history: "Riwayat Pembersihan",
   settings: "Pengaturan",
 };

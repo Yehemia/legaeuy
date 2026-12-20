@@ -341,4 +341,280 @@ describe("appStore reducer and safety invariants", () => {
     expect(afterStaleProgress.scanStatus).toBe("idle");
     expect(afterStaleProgress.activeScanId).toBeNull();
   });
+
+  it("selectAllSafeJunk only checks safeToDelete items with defaultChecked true", () => {
+    const devCache = makeItem({
+      id: "junk-dev-npm",
+      path: "C:\\Users\\Demo\\AppData\\Local\\npm-cache\\_cacache",
+      displayName: "_cacache",
+      sizeBytes: 400_000_000,
+      category: "junk",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+      explanation: {
+        headline: "Cache paket npm",
+        detail: "Akan diunduh ulang saat proyek dibangun kembali.",
+        ruleCode: "SR-JNK-DEV-NPM",
+        isCloudSynced: false,
+        requiresAdminToClean: false,
+        canOpenUninstaller: false,
+      },
+    });
+    const base = makeSampleScanResult();
+    const scanResult: ScanResultPayload = {
+      ...base,
+      junkItems: [...base.junkItems, devCache],
+    };
+
+    let state = appReducer(INITIAL_APP_STATE, {
+      type: "SCAN_COMPLETED",
+      payload: scanResult,
+    });
+    // Clear selection first, then trigger SELECT_ALL_SAFE_JUNK
+    state = appReducer(state, {
+      type: "CLEAR_CATEGORY_SELECTION",
+      category: "junk",
+    });
+    expect(state.selectedIds).toEqual([]);
+
+    state = appReducer(state, { type: "SELECT_ALL_SAFE_JUNK" });
+    expect(state.selectedIds).toContain("junk-chrome");
+    expect(state.selectedIds).toContain("junk-temp");
+    expect(state.selectedIds).not.toContain("junk-dev-npm");
+  });
+
+  it("tracks folderMap selections and avoids double-counting nested parent + child items", () => {
+    const parentDir = makeItem({
+      id: "fm-proj",
+      path: "C:\\Users\\Demo\\Projects\\MyApp",
+      displayName: "MyApp",
+      parentDir: "C:\\Users\\Demo\\Projects",
+      isDirectory: true,
+      sizeBytes: 500_000_000,
+      category: "folderMap",
+      safetyLevel: "checkFirst",
+      explanation: {
+        headline: "Folder proyek",
+        detail: "Folder induk proyek.",
+        ruleCode: "SR-FM-FOLDER",
+        isCloudSynced: false,
+        requiresAdminToClean: false,
+        canOpenUninstaller: false,
+      },
+    });
+    const childDist = makeItem({
+      id: "fm-dist",
+      path: "C:\\Users\\Demo\\Projects\\MyApp\\dist",
+      displayName: "dist",
+      parentDir: "C:\\Users\\Demo\\Projects\\MyApp",
+      isDirectory: true,
+      sizeBytes: 120_000_000,
+      category: "folderMap",
+      safetyLevel: "checkFirst",
+      explanation: {
+        headline: "Artifact build",
+        detail: "Hasil build proyek.",
+        ruleCode: "SR-FM-DEV-ARTIFACT",
+        isCloudSynced: false,
+        requiresAdminToClean: false,
+        canOpenUninstaller: false,
+      },
+    });
+    const siblingDir = makeItem({
+      id: "fm-sibling",
+      path: "C:\\Users\\Demo\\Projects\\MyApp2",
+      displayName: "MyApp2",
+      parentDir: "C:\\Users\\Demo\\Projects",
+      isDirectory: true,
+      sizeBytes: 90_000_000,
+      category: "folderMap",
+      safetyLevel: "checkFirst",
+      explanation: {
+        headline: "Folder saudara",
+        detail: "Bukan anak dari MyApp.",
+        ruleCode: "SR-FM-FOLDER",
+        isCloudSynced: false,
+        requiresAdminToClean: false,
+        canOpenUninstaller: false,
+      },
+    });
+
+    let state = appReducer(INITIAL_APP_STATE, {
+      type: "SCAN_COMPLETED",
+      payload: makeSampleScanResult(),
+    });
+    state = appReducer(state, {
+      type: "CLEAR_CATEGORY_SELECTION",
+      category: "junk",
+    });
+    state = appReducer(state, {
+      type: "REGISTER_FOLDER_MAP_ITEMS",
+      items: [parentDir, childDist, siblingDir],
+    });
+    state = appReducer(state, { type: "TOGGLE_SELECT", itemId: "fm-proj" });
+    state = appReducer(state, { type: "TOGGLE_SELECT", itemId: "fm-dist" });
+    state = appReducer(state, { type: "TOGGLE_SELECT", itemId: "fm-sibling" });
+
+    const summary = computeSelectionSummary(state);
+    expect(summary.nestedCoveredItemIds.has("fm-dist")).toBe(true);
+    expect(summary.nestedCoveredItemIds.has("fm-sibling")).toBe(false);
+    expect(summary.nestedCoveredItemIds.has("fm-proj")).toBe(false);
+    expect(summary.byCategory.folderMap).toEqual({
+      count: 2,
+      bytes: 590_000_000,
+    });
+    expect(summary.totalCount).toBe(2);
+    expect(summary.totalBytes).toBe(590_000_000);
+  });
+
+  it("detects threatenedDuplicateGroups when a selected parent folder covers 100% of a group (Decision 2B)", () => {
+    const parentHoldingBoth = makeItem({
+      id: "fm-demo",
+      path: "C:\\Users\\Demo",
+      displayName: "Demo",
+      parentDir: "C:\\Users",
+      isDirectory: true,
+      sizeBytes: 900_000_000,
+      category: "folderMap",
+      safetyLevel: "checkFirst",
+    });
+    const distOnly = makeItem({
+      id: "fm-dist-only",
+      path: "C:\\Users\\Demo\\dist",
+      displayName: "dist",
+      parentDir: "C:\\Users\\Demo",
+      isDirectory: true,
+      sizeBytes: 50_000_000,
+      category: "folderMap",
+      safetyLevel: "checkFirst",
+    });
+
+    let state = appReducer(INITIAL_APP_STATE, {
+      type: "SCAN_COMPLETED",
+      payload: makeSampleScanResult(),
+    });
+    state = appReducer(state, {
+      type: "CLEAR_CATEGORY_SELECTION",
+      category: "junk",
+    });
+    state = appReducer(state, {
+      type: "REGISTER_FOLDER_MAP_ITEMS",
+      items: [parentHoldingBoth, distOnly],
+    });
+
+    // Selecting only dist/ does NOT threaten the duplicate group in Documents/ and Downloads/
+    const distState = appReducer(state, {
+      type: "TOGGLE_SELECT",
+      itemId: "fm-dist-only",
+    });
+    expect(computeSelectionSummary(distState).threatenedDuplicateGroups).toEqual(
+      [],
+    );
+
+    // Selecting C:\Users\Demo covers 100% of grp-1 (Documents\laporan.pdf and Downloads\laporan (1).pdf)
+    const parentState = appReducer(state, {
+      type: "TOGGLE_SELECT",
+      itemId: "fm-demo",
+    });
+    expect(
+      computeSelectionSummary(parentState).threatenedDuplicateGroups,
+    ).toEqual([
+      {
+        groupId: "grp-1",
+        sampleName: "laporan.pdf",
+        memberCount: 2,
+      },
+    ]);
+
+    // Once explicitly confirmed/allowed, grp-1 is no longer flagged as threatened
+    const allowedState = appReducer(parentState, {
+      type: "CONFIRM_ALLOW_DELETE_ALL_GROUPS",
+      groupIds: ["grp-1"],
+    });
+    expect(
+      computeSelectionSummary(allowedState).threatenedDuplicateGroups,
+    ).toEqual([]);
+  });
+
+  it("increments folderMapRevision after cleanup succeeds and clears folderMapItemsById on new scan", () => {
+    const fmItem = makeItem({
+      id: "fm-old",
+      path: "C:\\Users\\Demo\\OldFolder",
+      displayName: "OldFolder",
+      isDirectory: true,
+      sizeBytes: 10_000_000,
+      category: "folderMap",
+      safetyLevel: "checkFirst",
+    });
+
+    let state = appReducer(INITIAL_APP_STATE, {
+      type: "SCAN_COMPLETED",
+      payload: makeSampleScanResult(),
+    });
+    expect(state.folderMapRevision).toBe(0);
+
+    state = appReducer(state, {
+      type: "REGISTER_FOLDER_MAP_ITEMS",
+      items: [fmItem],
+    });
+    state = appReducer(state, { type: "TOGGLE_SELECT", itemId: "fm-old" });
+    expect(state.folderMapItemsById["fm-old"]).toBeDefined();
+
+    // Failed/skipped cleanup with 0 succeeded does NOT bump revision
+    const zeroCleaned = appReducer(state, {
+      type: "CLEANUP_COMPLETED",
+      attemptedIds: ["fm-old"],
+      result: {
+        mode: "recycleBin",
+        succeededCount: 0,
+        reclaimedBytes: 0,
+        timestampUnixSec: 1_700_000_600,
+        skippedItems: [
+          {
+            path: fmItem.path,
+            displayName: fmItem.displayName,
+            sizeBytes: fmItem.sizeBytes,
+            reasonCode: "fileInUse",
+            userMessage: "Sedang dipakai.",
+          },
+        ],
+      },
+    });
+    expect(zeroCleaned.folderMapRevision).toBe(0);
+
+    // Cleanup with succeededCount > 0 bumps revision and prunes deleted item
+    const cleaned = appReducer(state, {
+      type: "CLEANUP_COMPLETED",
+      attemptedIds: ["fm-old"],
+      result: {
+        mode: "recycleBin",
+        succeededCount: 1,
+        reclaimedBytes: 10_000_000,
+        timestampUnixSec: 1_700_000_700,
+        skippedItems: [],
+      },
+    });
+    expect(cleaned.folderMapRevision).toBe(1);
+    expect(cleaned.folderMapItemsById["fm-old"]).toBeUndefined();
+    expect(cleaned.selectedIds).not.toContain("fm-old");
+
+    // Re-register and run a new scan -> folderMapItemsById resets
+    const withMore = appReducer(cleaned, {
+      type: "REGISTER_FOLDER_MAP_ITEMS",
+      items: [fmItem],
+    });
+    const startedNext = appReducer(withMore, {
+      type: "SCAN_STARTED",
+      scanId: "scan-test-2",
+      mode: "quick",
+    });
+    const nextScan = appReducer(startedNext, {
+      type: "SCAN_COMPLETED",
+      payload: {
+        ...makeSampleScanResult(),
+        scanId: "scan-test-2",
+      },
+    });
+    expect(nextScan.folderMapItemsById).toEqual({});
+  });
 });

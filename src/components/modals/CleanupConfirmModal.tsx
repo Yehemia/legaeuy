@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { useAppStore } from "../../state/appStore";
 import { formatBytes } from "../../utils/format";
@@ -15,9 +15,11 @@ export function CleanupConfirmModal() {
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [confirmedThreatenedKey, setConfirmedThreatenedKey] = useState("");
   const mode = state.pendingCleanupMode;
 
   const handleClose = useCallback(() => {
+    setConfirmedThreatenedKey("");
     openCleanupConfirm(null);
   }, [openCleanupConfirm]);
 
@@ -34,7 +36,17 @@ export function CleanupConfirmModal() {
   }
 
   const isPermanent = mode === "permanent";
-  const canSubmit = selectionSummary.totalCount > 0 && !state.isCleaning;
+  const threatenedGroups = selectionSummary.threatenedDuplicateGroups;
+  const threatenedKey = threatenedGroups
+    .map((g) => g.groupId)
+    .sort()
+    .join("|");
+  const isThreatConfirmed =
+    threatenedGroups.length === 0 || confirmedThreatenedKey === threatenedKey;
+  const alreadyUnlockedFullCount =
+    selectionSummary.fullDeleteDuplicateGroupCount - threatenedGroups.length;
+  const canSubmit =
+    selectionSummary.totalCount > 0 && !state.isCleaning && isThreatConfirmed;
 
   return (
     <div
@@ -42,7 +54,7 @@ export function CleanupConfirmModal() {
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget && !state.isCleaning) {
-          openCleanupConfirm(null);
+          handleClose();
         }
       }}
     >
@@ -64,7 +76,7 @@ export function CleanupConfirmModal() {
             className="btn btn-ghost modal-close-btn"
             aria-label="Tutup dialog konfirmasi"
             disabled={state.isCleaning}
-            onClick={() => openCleanupConfirm(null)}
+            onClick={handleClose}
           >
             <CloseIcon />
           </button>
@@ -97,6 +109,12 @@ export function CleanupConfirmModal() {
               {selectionSummary.byCategory.largeAndApps.count} item (
               {formatBytes(selectionSummary.byCategory.largeAndApps.bytes)})
             </dd>
+
+            <dt>Peta Folder</dt>
+            <dd className="num-tabular">
+              {selectionSummary.byCategory.folderMap.count} item (
+              {formatBytes(selectionSummary.byCategory.folderMap.bytes)})
+            </dd>
           </dl>
 
           {isPermanent ? (
@@ -112,11 +130,52 @@ export function CleanupConfirmModal() {
             </div>
           )}
 
-          {selectionSummary.fullDeleteDuplicateGroupCount > 0 ? (
+          {threatenedGroups.length > 0 ? (
+            <div className="modal-alert modal-alert--warning" role="alert">
+              <strong>
+                Konfirmasi Hapus Seluruh Salinan Duplikat (
+                {threatenedGroups.length} grup):
+              </strong>{" "}
+              Pilihan folder atau file saat ini mencakup seluruh salinan pada
+              grup berikut tanpa menyisakan satu pun salinan asli:
+              <ul style={{ margin: "6px 0 10px 18px", padding: 0 }}>
+                {threatenedGroups.map((group) => (
+                  <li key={group.groupId}>
+                    {group.sampleName} ({group.memberCount} salinan)
+                  </li>
+                ))}
+              </ul>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: "8px",
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={confirmedThreatenedKey === threatenedKey}
+                  disabled={state.isCleaning}
+                  onChange={(event) =>
+                    setConfirmedThreatenedKey(
+                      event.target.checked ? threatenedKey : "",
+                    )
+                  }
+                />
+                <span>
+                  Saya mengerti dan menyetujui penghapusan seluruh salinan pada{" "}
+                  {threatenedGroups.length} grup duplikat di atas.
+                </span>
+              </label>
+            </div>
+          ) : null}
+
+          {alreadyUnlockedFullCount > 0 ? (
             <div className="modal-alert modal-alert--warning" role="alert">
               <strong>Hapus Penuh Grup Duplikat:</strong> Seluruh salinan pada{" "}
-              {selectionSummary.fullDeleteDuplicateGroupCount} grup duplikat
-              ikut dipilih untuk dihapus tanpa menyisakan salinan asli.
+              {alreadyUnlockedFullCount} grup duplikat ikut dipilih untuk
+              dihapus tanpa menyisakan salinan asli.
             </div>
           ) : null}
 
@@ -149,7 +208,7 @@ export function CleanupConfirmModal() {
             type="button"
             className="btn btn-secondary"
             disabled={state.isCleaning}
-            onClick={() => openCleanupConfirm(null)}
+            onClick={handleClose}
           >
             Batal
           </button>
@@ -157,7 +216,14 @@ export function CleanupConfirmModal() {
             type="button"
             className={isPermanent ? "btn btn-danger" : "btn btn-primary"}
             disabled={!canSubmit}
-            onClick={() => void executeSelectedCleanup(mode)}
+            onClick={() => {
+              const extraIds =
+                threatenedGroups.length > 0
+                  ? threatenedGroups.map((g) => g.groupId)
+                  : undefined;
+              setConfirmedThreatenedKey("");
+              void executeSelectedCleanup(mode, extraIds);
+            }}
           >
             {state.isCleaning
               ? "Sedang Memproses..."
