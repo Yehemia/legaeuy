@@ -1,9 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { useAppStore } from "../../state/appStore";
 import { formatBytes, formatUnixTimestamp } from "../../utils/format";
 import { CloseIcon } from "../icons/LegaEuyIcons";
 import { SafetyBadge } from "../shared/SafetyBadge";
+
+function isBareDriveRoot(rawPath: string): boolean {
+  const trimmed = rawPath.trim().replace(/\//g, "\\").replace(/^\\\\\?\\/, "");
+  return /^[A-Za-z]:\\?$/.test(trimmed);
+}
 
 export function SafetyPanel() {
   const {
@@ -14,7 +19,18 @@ export function SafetyPanel() {
     openCleanupConfirm,
     openItemInExplorer,
     openItemUninstaller,
+    addExcludedPath,
   } = useAppStore();
+
+  const [excludeNotice, setExcludeNotice] = useState<string | null>(null);
+  const [excludeError, setExcludeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (focusedItem) {
+      setExcludeNotice(null);
+      setExcludeError(null);
+    }
+  }, [focusedItem]);
 
   // Close responsive drawer on Escape (R-26, R-32)
   useEffect(() => {
@@ -31,6 +47,31 @@ export function SafetyPanel() {
   }, [setInspectorOpen, state.isInspectorOpen]);
 
   const canClean = selectionSummary.totalCount > 0 && !state.isCleaning;
+  const canExcludeFocused =
+    focusedItem !== null &&
+    focusedItem.path.trim().length > 0 &&
+    !isBareDriveRoot(focusedItem.path) &&
+    focusedItem.explanation.ruleCode !== "SR-SYS-WIN";
+
+  const handleExcludeFocused = async () => {
+    if (!focusedItem) {
+      return;
+    }
+    setExcludeNotice(null);
+    setExcludeError(null);
+    try {
+      await addExcludedPath(focusedItem.path);
+      setExcludeNotice(
+        `"${focusedItem.displayName}" ditambahkan ke Daftar Pengecualian dan tidak akan ikut dipindai atau dihapus.`,
+      );
+    } catch (error) {
+      setExcludeError(
+        error instanceof Error
+          ? error.message
+          : "Gagal menambahkan item ke Daftar Pengecualian.",
+      );
+    }
+  };
 
   return (
     <aside
@@ -51,6 +92,18 @@ export function SafetyPanel() {
       </div>
 
       <div className="safety-panel__body">
+        {excludeNotice ? (
+          <div className="settings-feedback safety-panel__status" role="status">
+            {excludeNotice}
+          </div>
+        ) : null}
+
+        {excludeError ? (
+          <div className="safety-panel__notice" role="alert">
+            {excludeError}
+          </div>
+        ) : null}
+
         {!focusedItem ? (
           <div className="safety-panel__empty">
             <p className="safety-panel__empty-title">
@@ -151,6 +204,16 @@ export function SafetyPanel() {
               >
                 Buka di Explorer
               </button>
+
+              {canExcludeFocused ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-block"
+                  onClick={() => void handleExcludeFocused()}
+                >
+                  Kecualikan dari Scan
+                </button>
+              ) : null}
 
               {focusedItem.explanation.canOpenUninstaller ? (
                 <button

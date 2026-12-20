@@ -468,4 +468,41 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       expect(screen.getByRole("button", { name: /Masuk ke folder Videos/i })).toBeInTheDocument();
     });
   });
+
+  it("excludes focused item from SafetyPanel and saves it to settings", async () => {
+    const updateSettings = vi.fn().mockImplementation(async (s) => s);
+    const ipc = createMockIpc({ updateSettings });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-ui-1",
+            scanResult: SAMPLE_SCAN_RESULT,
+            focusedItemId: "junk-1",
+            selectedIds: ["junk-1"],
+          },
+        }}
+      />,
+    );
+
+    const excludeBtn = screen.getByRole("button", {
+      name: "Kecualikan dari Scan",
+    });
+    fireEvent.click(excludeBtn);
+
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          excludedPaths: [SAMPLE_SCAN_RESULT.junkItems[0].path],
+        }),
+      );
+      expect(
+        screen.getByText(/ditambahkan ke Daftar Pengecualian/i),
+      ).toBeInTheDocument();
+    });
+  });
 });
