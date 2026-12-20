@@ -213,7 +213,7 @@ export function computeSquarifiedTreemap(
   const remaining = sorted.slice(cap);
 
   const totalBytes = sorted.reduce((sum, e) => sum + e.item.sizeBytes, 0);
-  if (totalBytes <= 0) {
+  if (!Number.isFinite(totalBytes) || totalBytes <= 0) {
     return [];
   }
 

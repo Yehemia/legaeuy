@@ -1,16 +1,13 @@
 import { useState } from "react";
 
+import { useI18n, type TranslationDict } from "../../i18n";
 import type { HistoryCategoryBreakdown } from "../../ipc/types";
 import { useAppStore } from "../../state/appStore";
-import {
-  formatBytes,
-  formatDeleteModeLabel,
-  formatUnixTimestamp,
-} from "../../utils/format";
 
 const MAX_HISTORY_ENTRIES = 100;
 
 function getBreakdownChips(
+  t: TranslationDict,
   breakdown?: HistoryCategoryBreakdown,
 ): Array<{ key: string; label: string; bytes: number }> {
   if (!breakdown) {
@@ -18,26 +15,30 @@ function getBreakdownChips(
   }
   const chips: Array<{ key: string; label: string; bytes: number }> = [];
   if (breakdown.junkCount > 0) {
-    chips.push({ key: "junk", label: "Sampah", bytes: breakdown.junkBytes });
+    chips.push({
+      key: "junk",
+      label: t.history.catJunk,
+      bytes: breakdown.junkBytes,
+    });
   }
   if (breakdown.duplicateCount > 0) {
     chips.push({
       key: "duplicate",
-      label: "Duplikat",
+      label: t.history.catDuplicate,
       bytes: breakdown.duplicateBytes,
     });
   }
   if (breakdown.largeAndAppsCount > 0) {
     chips.push({
       key: "largeAndApps",
-      label: "File Besar",
+      label: t.history.catLarge,
       bytes: breakdown.largeAndAppsBytes,
     });
   }
   if (breakdown.folderMapCount > 0) {
     chips.push({
       key: "folderMap",
-      label: "Peta Folder",
+      label: t.history.catFolderMap,
       bytes: breakdown.folderMapBytes,
     });
   }
@@ -46,6 +47,10 @@ function getBreakdownChips(
 
 export function HistoryView() {
   const { state, refreshDrivesAndHistory, clearHistory } = useAppStore();
+  const { lang, t, formatBytes, formatDeleteModeLabel, formatUnixTimestamp } =
+    useI18n();
+  const isId = lang === "id";
+
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
@@ -67,9 +72,7 @@ export function HistoryView() {
       setConfirmingClear(false);
     } catch (error) {
       setClearError(
-        error instanceof Error
-          ? error.message
-          : "Gagal menghapus riwayat pembersihan lokal.",
+        error instanceof Error ? error.message : t.history.clearErrorFallback,
       );
     } finally {
       setIsClearing(false);
@@ -82,13 +85,11 @@ export function HistoryView() {
         <div>
           <p className="view-toolbar__title num-tabular">
             {state.history.length > 0
-              ? `Total ${formatBytes(totalReclaimed)} dilegakan dari ${state.history.length} sesi`
-              : "Catatan Pembersihan Lokal"}
+              ? `${formatBytes(totalReclaimed)} (${t.history.itemsCleaned(totalSucceeded)})`
+              : t.history.title}
           </p>
           <p className="view-toolbar__sub num-tabular">
-            {state.history.length > 0
-              ? `${totalSucceeded} item diproses (${state.history.length} / ${MAX_HISTORY_ENTRIES} sesi tersimpan). Seluruh riwayat disimpan luring di %LocalAppData%\\LegaEuy.`
-              : `0 / ${MAX_HISTORY_ENTRIES} sesi tersimpan. Riwayat pembersihan disimpan luring tanpa daftar path agar tetap ringan.`}
+            {t.history.sessionCount(state.history.length, MAX_HISTORY_ENTRIES)}
           </p>
         </div>
 
@@ -98,7 +99,7 @@ export function HistoryView() {
             className="btn btn-secondary btn-sm"
             onClick={() => void refreshDrivesAndHistory()}
           >
-            Muat Ulang Riwayat
+            {isId ? "Muat Ulang" : "Refresh"}
           </button>
 
           {confirmingClear ? (
@@ -109,7 +110,7 @@ export function HistoryView() {
                 disabled={isClearing}
                 onClick={() => void handleConfirmClear()}
               >
-                {isClearing ? "Menghapus..." : "Konfirmasi Hapus"}
+                {t.history.confirmClearAll}
               </button>
               <button
                 type="button"
@@ -120,7 +121,7 @@ export function HistoryView() {
                   setClearError(null);
                 }}
               >
-                Batal
+                {t.common.cancel}
               </button>
             </>
           ) : (
@@ -133,7 +134,7 @@ export function HistoryView() {
                 setConfirmingClear(true);
               }}
             >
-              Hapus Semua Riwayat
+              {t.history.clearAll}
             </button>
           )}
         </div>
@@ -147,23 +148,20 @@ export function HistoryView() {
 
       {state.history.length === 0 ? (
         <section className="surface-card empty-state-card">
-          <h2 className="empty-state-card__title">
-            Belum ada riwayat pembersihan
-          </h2>
-          <p className="empty-state-card__body">
-            Setelah kamu memindahkan file ke Recycle Bin atau menghapusnya
-            secara permanen, ringkasan sesi per kategori akan tercatat otomatis
-            di halaman ini.
-          </p>
+          <h2 className="empty-state-card__title">{t.history.emptyTitle}</h2>
+          <p className="empty-state-card__body">{t.history.emptyBody}</p>
         </section>
       ) : (
         <section
           className="ledger-sheet ledger-sheet--auto"
-          aria-label="Daftar riwayat sesi pembersihan"
+          aria-label={t.history.title}
         >
           <ul className="finding-list">
             {state.history.map((entry) => {
-              const breakdownChips = getBreakdownChips(entry.categoryBreakdown);
+              const breakdownChips = getBreakdownChips(
+                t,
+                entry.categoryBreakdown,
+              );
               return (
                 <li
                   key={entry.id}
@@ -177,21 +175,18 @@ export function HistoryView() {
                       {formatUnixTimestamp(entry.timestampUnixSec)}
                     </span>
                     <span className="view-toolbar__sub num-tabular">
-                      {entry.succeededCount} berhasil
+                      {t.history.itemsCleaned(entry.succeededCount)}
                       {entry.skippedCount > 0
-                        ? `, ${entry.skippedCount} dilewati`
+                        ? `, ${t.history.skippedCount(entry.skippedCount)}`
                         : ""}
                     </span>
                     <span className="history-card__bytes num-tabular">
-                      {formatBytes(entry.reclaimedBytes)} dilegakan
+                      {formatBytes(entry.reclaimedBytes)}
                     </span>
                   </div>
 
                   {breakdownChips.length > 0 ? (
-                    <div
-                      className="history-breakdown-row"
-                      aria-label="Rincian kategori sesi"
-                    >
+                    <div className="history-breakdown-row">
                       {breakdownChips.map((chip) => (
                         <span
                           key={chip.key}

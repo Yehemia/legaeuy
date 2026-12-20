@@ -1,17 +1,8 @@
 import { useEffect, useRef } from "react";
 
-import { useAppStore, type NavTab } from "../../state/appStore";
+import { useI18n } from "../../i18n";
+import { useAppStore } from "../../state/appStore";
 import { CloseIcon, SearchIcon } from "../icons/LegaEuyIcons";
-
-const TAB_TITLES: Record<NavTab, string> = {
-  overview: "Ringkasan Penyimpanan",
-  junk: "File Sampah",
-  duplicates: "File Duplikat",
-  largeAndApps: "File Besar & Aplikasi",
-  folderMap: "Peta Folder",
-  history: "Riwayat Pembersihan",
-  settings: "Pengaturan",
-};
 
 export function TopSearchHeader() {
   const {
@@ -21,6 +12,7 @@ export function TopSearchHeader() {
     setInspectorOpen,
     cancelActiveScan,
   } = useAppStore();
+  const { t } = useI18n();
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -49,17 +41,19 @@ export function TopSearchHeader() {
   const showHeaderScanRail = isScanning && !isScanPanelVisible;
 
   const scopeLabel = isScanning
-    ? state.activeScanTarget || "Memindai..."
+    ? state.activeScanTarget || t.header.scanningBadge
     : state.scanResult
       ? state.activeScanTarget ||
-        (state.scanResult.mode === "quick" ? "Scan Cepat" : "Target Terpilih")
+        (state.scanResult.mode === "quick"
+          ? t.header.modeQuick
+          : t.header.modeCustom)
       : null;
 
   return (
     <header className="top-header">
       <div className="top-header__titles">
         <h1 className="top-header__view-title">
-          {TAB_TITLES[state.activeTab]}
+          {t.nav[state.activeTab].label}
         </h1>
         {scopeLabel ? (
           <span
@@ -78,7 +72,7 @@ export function TopSearchHeader() {
         <div className="top-header__actions">
           <div className="search-field">
             <label htmlFor="legaeuy-search" className="sr-only">
-              Cari nama file, folder, atau aplikasi (Ctrl+F)
+              {t.header.searchAriaLabel} (Ctrl+F)
             </label>
             <SearchIcon className="search-field__icon" />
             <input
@@ -86,7 +80,7 @@ export function TopSearchHeader() {
               id="legaeuy-search"
               type="search"
               className={`search-field__input${state.searchQuery ? " search-field__input--has-value" : ""}`}
-              placeholder="Cari file atau aplikasi"
+              placeholder={t.header.searchPlaceholder}
               value={state.searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
             />
@@ -98,7 +92,7 @@ export function TopSearchHeader() {
               <button
                 type="button"
                 className="search-field__clear"
-                aria-label="Hapus kata kunci pencarian"
+                aria-label={t.header.clearSearchAriaLabel}
                 onClick={() => setSearchQuery("")}
               >
                 <CloseIcon size={14} />
@@ -113,7 +107,7 @@ export function TopSearchHeader() {
               disabled={state.isCancellingScan}
               onClick={() => void cancelActiveScan()}
             >
-              {state.isCancellingScan ? "Membatalkan..." : "Batalkan Scan"}
+              {t.header.cancelScan}
             </button>
           ) : null}
         </div>
@@ -126,7 +120,7 @@ export function TopSearchHeader() {
             aria-controls="legaeuy-safety-panel"
             onClick={() => setInspectorOpen(!state.isInspectorOpen)}
           >
-            Panel Keamanan
+            {t.header.openSafetyPanel}
             {selectionSummary.totalCount > 0 ? (
               <span className="num-tabular">
                 ({selectionSummary.totalCount})

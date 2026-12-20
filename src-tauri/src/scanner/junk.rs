@@ -11,8 +11,8 @@ use crate::classifier::rules::{dev_cache_roots, shader_cache_roots, Classificati
 use crate::classifier::{classify_item, ClassifyInput};
 use crate::models::{FindingCategory, SafetyLevel, ScanItem};
 use crate::scanner::walker::{
-    directory_physical_size, is_reparse_or_cloud_placeholder, is_reparse_point,
-    normalize_path_key, physical_file_size_from_meta, NormalizedRoots,
+    directory_physical_size_with_workers, is_reparse_or_cloud_placeholder, is_reparse_point,
+    normalize_path_key, physical_file_size_from_meta, recommended_scan_workers, NormalizedRoots,
 };
 
 /// Minimum age (1 hour) before `%TEMP%` entries are considered safe junk (`SR-JNK-TEMP`),
@@ -75,6 +75,31 @@ pub fn scan_junk_with_exclusions<F>(
     options: JunkScanOptions,
     user_excluded_roots: &[PathBuf],
     cancel_token: &AtomicBool,
+    on_progress: F,
+) -> Vec<ScanItem>
+where
+    F: FnMut(&Path, u64, u64),
+{
+    scan_junk_with_exclusions_and_workers(
+        env,
+        app_index,
+        options,
+        user_excluded_roots,
+        recommended_scan_workers(),
+        cancel_token,
+        on_progress,
+    )
+}
+
+/// Scans strictly allowlisted junk & pure cache locations (`SR-JNK-*`) while skipping
+/// `user_excluded_roots` and honoring the caller's media-aware worker cap.
+pub fn scan_junk_with_exclusions_and_workers<F>(
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    options: JunkScanOptions,
+    user_excluded_roots: &[PathBuf],
+    workers: usize,
+    cancel_token: &AtomicBool,
     mut on_progress: F,
 ) -> Vec<ScanItem>
 where
@@ -106,7 +131,8 @@ where
             continue;
         }
 
-        let (size_bytes, file_count, cancelled) = directory_physical_size(&cache_dir, cancel_token);
+        let (size_bytes, file_count, cancelled) =
+            directory_physical_size_with_workers(&cache_dir, workers, cancel_token);
         scanned_files = scanned_files.saturating_add(file_count);
         if cancelled || size_bytes == 0 {
             continue;
@@ -136,6 +162,7 @@ where
         env,
         app_index,
         &user_excluded,
+        workers,
         cancel_token,
         &mut seen_paths,
         &mut scanned_files,
@@ -152,6 +179,7 @@ where
         env,
         app_index,
         &user_excluded,
+        workers,
         cancel_token,
         &mut seen_paths,
         &mut scanned_files,
@@ -174,6 +202,7 @@ where
             env,
             app_index,
             &user_excluded,
+            workers,
             cancel_token,
             &mut seen_paths,
             &mut scanned_files,
@@ -198,6 +227,7 @@ where
             env,
             app_index,
             &user_excluded,
+            workers,
             cancel_token,
             &mut seen_paths,
             &mut scanned_files,
@@ -218,6 +248,7 @@ fn scan_direct_children_in_root<F>(
     env: &ClassificationEnv,
     app_index: &AppIndex,
     user_excluded: &NormalizedRoots,
+    workers: usize,
     cancel_token: &AtomicBool,
     seen_paths: &mut HashSet<String>,
     scanned_files: &mut u64,
@@ -264,7 +295,8 @@ fn scan_direct_children_in_root<F>(
 
         let is_dir = meta.is_dir();
         let (size_bytes, count) = if is_dir {
-            let (sz, cnt, cancelled) = directory_physical_size(&path, cancel_token);
+            let (sz, cnt, cancelled) =
+                directory_physical_size_with_workers(&path, workers, cancel_token);
             if cancelled {
                 break;
             }

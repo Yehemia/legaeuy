@@ -10,7 +10,7 @@ pub fn move_to_recycle_bin(path: &Path) -> Result<(), (SkipReasonCode, String)> 
     if !path.exists() {
         return Err((
             SkipReasonCode::NotFound,
-            "Berkas atau folder sudah tidak ditemukan di lokasi asalnya.".to_string(),
+            "File or folder no longer exists at its original location.".to_string(),
         ));
     }
 
@@ -22,7 +22,7 @@ pub fn move_to_recycle_bin(path: &Path) -> Result<(), (SkipReasonCode, String)> 
             Ok(result) => result,
             Err(_) => Err((
                 SkipReasonCode::PermissionDenied,
-                "Thread pembersihan COM Windows berhenti tak terduga.".to_string(),
+                "Windows COM cleanup thread stopped unexpectedly.".to_string(),
             )),
         }
     }
@@ -32,7 +32,7 @@ pub fn move_to_recycle_bin(path: &Path) -> Result<(), (SkipReasonCode, String)> 
         let _ = path;
         Err((
             SkipReasonCode::PermissionDenied,
-            "Mode Recycle Bin COM hanya tersedia di Windows.".to_string(),
+            "COM Recycle Bin mode is only available on Windows.".to_string(),
         ))
     }
 }
@@ -51,7 +51,7 @@ pub fn delete_permanently_standard(
     if is_reparse_point(path) || meta.file_type().is_symlink() {
         return Err((
             SkipReasonCode::PermissionDenied,
-            "Target adalah junction atau symlink NTFS sehingga ditolak demi keamanan.".to_string(),
+            "Target is an NTFS junction or symlink and was rejected for safety.".to_string(),
         ));
     }
 
@@ -68,32 +68,32 @@ pub fn map_io_error(err: &std::io::Error) -> (SkipReasonCode, String) {
     match err.raw_os_error() {
         Some(32 | 33) => (
             SkipReasonCode::FileInUse,
-            "Berkas sedang dipakai oleh proses atau aplikasi lain.".to_string(),
+            "File is currently in use by another process or application.".to_string(),
         ),
         Some(1223) => (
             SkipReasonCode::UacCancelled,
-            "Permintaan izin Administrator (UAC) dibatalkan oleh pengguna.".to_string(),
+            "Administrator permission (UAC) request was cancelled by the user.".to_string(),
         ),
         Some(2 | 3) => (
             SkipReasonCode::NotFound,
-            "Berkas atau folder sudah tidak ditemukan di lokasi asalnya.".to_string(),
+            "File or folder no longer exists at its original location.".to_string(),
         ),
         Some(5) => (
             SkipReasonCode::PermissionDenied,
-            "Akses ditolak oleh Windows saat mencoba menghapus berkas ini.".to_string(),
+            "Access was denied by Windows while trying to delete this file.".to_string(),
         ),
         _ => match err.kind() {
             std::io::ErrorKind::NotFound => (
                 SkipReasonCode::NotFound,
-                "Berkas atau folder sudah tidak ditemukan di lokasi asalnya.".to_string(),
+                "File or folder no longer exists at its original location.".to_string(),
             ),
             std::io::ErrorKind::PermissionDenied => (
                 SkipReasonCode::PermissionDenied,
-                "Akses ditolak oleh Windows saat mencoba menghapus berkas ini.".to_string(),
+                "Access was denied by Windows while trying to delete this file.".to_string(),
             ),
             _ => (
                 SkipReasonCode::FileInUse,
-                format!("Gagal menghapus berkas: {err}"),
+                format!("Failed to delete file: {err}"),
             ),
         },
     }
@@ -178,7 +178,7 @@ fn move_to_recycle_bin_sta(path: &Path) -> Result<(), (SkipReasonCode, String)> 
             if aborted.as_bool() {
                 return Err((
                     SkipReasonCode::UacCancelled,
-                    "Operasi penghapusan dibatalkan (termasuk pembatalan dialog UAC).".to_string(),
+                    "Deletion was cancelled (including cancelling the UAC prompt).".to_string(),
                 ));
             }
         }
@@ -194,26 +194,26 @@ fn map_hresult(hr: windows::core::HRESULT) -> (SkipReasonCode, String) {
         // ERROR_CANCELLED (0x800704C7) or COPYENGINE_E_USER_CANCELLED (0x80270000)
         0x8007_04C7 | 0x8027_0000 => (
             SkipReasonCode::UacCancelled,
-            "Permintaan izin Administrator (UAC) atau operasi penghapusan dibatalkan.".to_string(),
+            "Administrator permission (UAC) request or deletion was cancelled.".to_string(),
         ),
         // ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION / COPYENGINE_E_SHARING_VIOLATION_SRC
         0x8007_0020 | 0x8007_0021 | 0x8027_0005 | 0x8027_0006 => (
             SkipReasonCode::FileInUse,
-            "Berkas atau folder sedang digunakan oleh aplikasi lain.".to_string(),
+            "File or folder is currently in use by another application.".to_string(),
         ),
         // E_ACCESSDENIED / COPYENGINE_E_ACCESS_DENIED_SRC
         0x8007_0005 | 0x8027_0004 => (
             SkipReasonCode::PermissionDenied,
-            "Akses ditolak oleh Windows saat memindahkan item ke Recycle Bin.".to_string(),
+            "Access was denied by Windows while moving the item to Recycle Bin.".to_string(),
         ),
         // ERROR_FILE_NOT_FOUND / ERROR_PATH_NOT_FOUND
         0x8007_0002 | 0x8007_0003 => (
             SkipReasonCode::NotFound,
-            "Berkas atau folder sudah tidak ditemukan di lokasi asalnya.".to_string(),
+            "File or folder no longer exists at its original location.".to_string(),
         ),
         _ => (
             SkipReasonCode::PermissionDenied,
-            format!("Operasi Recycle Bin Windows gagal (kode 0x{code:08X})."),
+            format!("Windows Recycle Bin operation failed (code 0x{code:08X})."),
         ),
     }
 }

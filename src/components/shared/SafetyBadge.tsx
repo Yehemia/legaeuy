@@ -1,5 +1,5 @@
+import { useI18n } from "../../i18n";
 import type { SafetyLevel } from "../../ipc/types";
-import { formatSafetyLabel } from "../../utils/format";
 import { SafetyStatusIcon } from "../icons/LegaEuyIcons";
 
 export interface SafetyBadgeProps {
@@ -8,9 +8,10 @@ export interface SafetyBadgeProps {
 }
 
 /**
- * 3-signal safety badge: color + distinct geometric icon + Indonesian text label (DESIGN.md Section 6).
+ * 3-signal safety badge: color + distinct geometric icon + localized text label.
  */
 export function SafetyBadge({ level, ruleCode }: SafetyBadgeProps) {
+  const { formatSafetyLabel } = useI18n();
   const modifier =
     level === "safeToDelete"
       ? "safety-badge--safe"

@@ -1,8 +1,8 @@
 [package]
 name = "legaeuy"
-version = "0.1.0"
-description = "LegaEuy - Aplikasi desktop pembersih penyimpanan Windows dengan konteks keamanan"
-authors = ["LegaEuy"]
+version = "1.0.0"
+description = "LegaEuy - Aplikasi desktop pembersih penyimpanan Windows"
+authors = ["Yehemia"]
 edition = "2021"
 
 [lib]

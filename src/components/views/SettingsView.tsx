@@ -1,15 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 
+import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
 
 export function SettingsView() {
   const {
     state,
     updateTheme,
+    updateLanguage,
     saveSettings,
     addExcludedPath,
     removeExcludedPath,
   } = useAppStore();
+  const { lang, t } = useI18n();
 
   const [minLargeMb, setMinLargeMb] = useState(() =>
     Math.max(10, Math.round(state.settings.minLargeFileBytes / (1024 * 1024))),
@@ -48,12 +51,12 @@ export function SettingsView() {
         minLargeFileBytes: safeLargeMb * 1024 * 1024,
         minDuplicateBytes: safeDupKb * 1024,
       });
-      setSavedNotice("Pengaturan ambang batas berhasil disimpan secara lokal.");
+      setSavedNotice(t.settings.thresholdsSaved);
     } catch (error) {
       setSaveError(
         error instanceof Error
           ? error.message
-          : "Gagal menyimpan pengaturan ke penyimpanan lokal.",
+          : t.settings.thresholdsErrorFallback,
       );
     }
   };
@@ -67,9 +70,7 @@ export function SettingsView() {
         (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__,
       );
     if (!isTauri) {
-      setExcludeError(
-        "Dialog pemilih folder atau file hanya tersedia saat LegaEuy berjalan di aplikasi desktop Windows.",
-      );
+      setExcludeError(t.common.desktopOnlyDialog);
       return;
     }
 
@@ -79,21 +80,19 @@ export function SettingsView() {
         directory,
         multiple: false,
         title: directory
-          ? "Pilih folder untuk dikecualikan dari scan"
-          : "Pilih file untuk dikecualikan dari scan",
+          ? t.settings.pickFolderTitle
+          : t.settings.pickFileTitle,
       });
       if (typeof picked !== "string" || !picked.trim()) {
         return;
       }
       await addExcludedPath(picked);
-      setExcludeNotice(
-        "Jalur berhasil ditambahkan ke Daftar Pengecualian dan berlaku penuh pada scan berikutnya.",
-      );
+      setExcludeNotice(t.settings.excludeAdded);
     } catch (error) {
       setExcludeError(
         error instanceof Error
           ? error.message
-          : "Gagal menambahkan jalur ke Daftar Pengecualian.",
+          : t.settings.excludeAddErrorFallback,
       );
     }
   };
@@ -103,12 +102,12 @@ export function SettingsView() {
     setExcludeError(null);
     try {
       await removeExcludedPath(path);
-      setExcludeNotice("Jalur dihapus dari Daftar Pengecualian.");
+      setExcludeNotice(t.settings.excludeRemoved);
     } catch (error) {
       setExcludeError(
         error instanceof Error
           ? error.message
-          : "Gagal menghapus jalur dari Daftar Pengecualian.",
+          : t.settings.excludeRemoveErrorFallback,
       );
     }
   };
@@ -117,12 +116,51 @@ export function SettingsView() {
 
   return (
     <div className="workspace-stack">
+      <section
+        className="surface-card settings-group"
+        aria-label={t.settings.languageHeading}
+      >
+        <h2 className="section-heading">{t.settings.languageHeading}</h2>
+        <p className="view-toolbar__sub">{t.settings.languageSub}</p>
+
+        <div className="theme-choice-grid">
+          <button
+            type="button"
+            className={`theme-choice-card${
+              lang === "en" ? " theme-choice-card--active" : ""
+            }`}
+            aria-pressed={lang === "en"}
+            onClick={() => void updateLanguage("en")}
+          >
+            <span className="theme-choice-card__title">
+              {t.settings.langEnTitle}
+            </span>
+            <span className="theme-choice-card__desc">
+              {t.settings.langEnDesc}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`theme-choice-card${
+              lang === "id" ? " theme-choice-card--active" : ""
+            }`}
+            aria-pressed={lang === "id"}
+            onClick={() => void updateLanguage("id")}
+          >
+            <span className="theme-choice-card__title">
+              {t.settings.langIdTitle}
+            </span>
+            <span className="theme-choice-card__desc">
+              {t.settings.langIdDesc}
+            </span>
+          </button>
+        </div>
+      </section>
+
       <section className="surface-card settings-group">
-        <h2 className="section-heading">Tema Tampilan</h2>
-        <p className="view-toolbar__sub">
-          Pilih tema yang paling nyaman dilihat. Kedua tema menggunakan bidang
-          matte solid yang memenuhi standar kontras WCAG AA.
-        </p>
+        <h2 className="section-heading">{t.settings.themeHeading}</h2>
+        <p className="view-toolbar__sub">{t.settings.themeSub}</p>
 
         <div className="theme-choice-grid">
           <button
@@ -155,11 +193,10 @@ export function SettingsView() {
               </span>
             </div>
             <span className="theme-choice-card__title">
-              Mineral Studio Dark
+              {t.settings.themeDarkTitle}
             </span>
             <span className="theme-choice-card__desc">
-              Kanvas mineral gelap tenang dengan aksen Botanical Jade dan Harbour
-              Cobalt.
+              {t.settings.themeDarkDesc}
             </span>
           </button>
 
@@ -192,9 +229,11 @@ export function SettingsView() {
                 />
               </span>
             </div>
-            <span className="theme-choice-card__title">Warm Paper Light</span>
+            <span className="theme-choice-card__title">
+              {t.settings.themeLightTitle}
+            </span>
             <span className="theme-choice-card__desc">
-              Kertas hangat bersih dengan tinta gelap tajam untuk ruangan terang.
+              {t.settings.themeLightDesc}
             </span>
           </button>
         </div>
@@ -204,14 +243,12 @@ export function SettingsView() {
         className="surface-card settings-group"
         onSubmit={(event) => void handleSaveThresholds(event)}
       >
-        <h2 className="section-heading">Ambang Batas Pemindaian</h2>
-        <p className="view-toolbar__sub">
-          Perubahan ambang batas berlaku pada sesi pemindaian berikutnya.
-        </p>
+        <h2 className="section-heading">{t.settings.thresholdsHeading}</h2>
+        <p className="view-toolbar__sub">{t.settings.thresholdsSub}</p>
 
         <div className="settings-thresholds-grid">
           <label className="settings-label" htmlFor="settings-min-large-mb">
-            Ukuran minimum File Besar (MB)
+            {t.settings.minLargeLabel}
             <input
               id="settings-min-large-mb"
               type="number"
@@ -224,7 +261,7 @@ export function SettingsView() {
           </label>
 
           <label className="settings-label" htmlFor="settings-min-dup-kb">
-            Ukuran minimum File Duplikat (KB)
+            {t.settings.minDupLabel}
             <input
               id="settings-min-dup-kb"
               type="number"
@@ -239,7 +276,7 @@ export function SettingsView() {
 
         <div className="action-row">
           <button type="submit" className="btn btn-primary">
-            Simpan Ambang Batas
+            {t.settings.saveThresholds}
           </button>
         </div>
 
@@ -258,16 +295,12 @@ export function SettingsView() {
 
       <section
         className="surface-card settings-group"
-        aria-label="Daftar Pengecualian"
+        aria-label={t.settings.excludeHeading}
       >
         <div className="settings-exclude-header">
           <div>
-            <h2 className="section-heading">Daftar Pengecualian</h2>
-            <p className="view-toolbar__sub">
-              Folder atau file di daftar ini dilewati sejak pemindaian dan tidak
-              akan dihapus oleh LegaEuy. Perubahan berlaku penuh pada pemindaian
-              berikutnya.
-            </p>
+            <h2 className="section-heading">{t.settings.excludeHeading}</h2>
+            <p className="view-toolbar__sub">{t.settings.excludeSub}</p>
           </div>
           <div className="action-row">
             <button
@@ -275,24 +308,20 @@ export function SettingsView() {
               className="btn btn-secondary btn-sm"
               onClick={() => void handlePickExcluded(true)}
             >
-              Tambah Folder
+              {t.settings.addFolder}
             </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => void handlePickExcluded(false)}
             >
-              Tambah File
+              {t.settings.addFile}
             </button>
           </div>
         </div>
 
         {excludedPaths.length === 0 ? (
-          <p className="settings-exclude-empty">
-            Belum ada folder atau file yang dikecualikan. Kamu juga bisa memakai
-            tombol &quot;Kecualikan dari Scan&quot; di Panel Keamanan saat
-            menyorot item.
-          </p>
+          <p className="settings-exclude-empty">{t.settings.excludeEmpty}</p>
         ) : (
           <ul className="settings-exclude-list">
             {excludedPaths.map((excludedPath) => (
@@ -303,10 +332,10 @@ export function SettingsView() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  aria-label={`Hapus pengecualian ${excludedPath}`}
+                  aria-label={t.settings.removeExcludeAria(excludedPath)}
                   onClick={() => void handleRemoveExcluded(excludedPath)}
                 >
-                  Hapus
+                  {t.common.remove}
                 </button>
               </li>
             ))}

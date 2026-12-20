@@ -1,5 +1,6 @@
 import React from "react";
 
+import { useI18n } from "../../i18n";
 import { useAppStore, type NavTab } from "../../state/appStore";
 import {
   DuplicatesIcon,
@@ -15,61 +16,25 @@ import {
 
 interface NavItemConfig {
   id: NavTab;
-  label: string;
-  shortLabel: string;
   icon: React.ReactNode;
 }
 
 const PRIMARY_NAV: NavItemConfig[] = [
-  {
-    id: "overview",
-    label: "Ringkasan",
-    shortLabel: "Ringkas",
-    icon: <OverviewIcon />,
-  },
-  {
-    id: "junk",
-    label: "File Sampah",
-    shortLabel: "Sampah",
-    icon: <JunkIcon />,
-  },
-  {
-    id: "duplicates",
-    label: "File Duplikat",
-    shortLabel: "Duplikat",
-    icon: <DuplicatesIcon />,
-  },
-  {
-    id: "largeAndApps",
-    label: "File Besar & Aplikasi",
-    shortLabel: "Besar",
-    icon: <LargeAppsIcon />,
-  },
-  {
-    id: "folderMap",
-    label: "Peta Folder",
-    shortLabel: "Peta",
-    icon: <FolderMapIcon />,
-  },
+  { id: "overview", icon: <OverviewIcon /> },
+  { id: "junk", icon: <JunkIcon /> },
+  { id: "duplicates", icon: <DuplicatesIcon /> },
+  { id: "largeAndApps", icon: <LargeAppsIcon /> },
+  { id: "folderMap", icon: <FolderMapIcon /> },
 ];
 
 const UTILITY_NAV: NavItemConfig[] = [
-  {
-    id: "history",
-    label: "Riwayat",
-    shortLabel: "Riwayat",
-    icon: <HistoryIcon />,
-  },
-  {
-    id: "settings",
-    label: "Pengaturan",
-    shortLabel: "Setelan",
-    icon: <SettingsIcon />,
-  },
+  { id: "history", icon: <HistoryIcon /> },
+  { id: "settings", icon: <SettingsIcon /> },
 ];
 
 export function IconRail() {
   const { state, setActiveTab, toggleSidebarExpanded } = useAppStore();
+  const { t } = useI18n();
 
   const getBadgeCount = (tab: NavTab): number => {
     if (!state.scanResult) {
@@ -91,23 +56,24 @@ export function IconRail() {
     const isActive = state.activeTab === item.id;
     const badgeCount = getBadgeCount(item.id);
     const badgeLabel = badgeCount > 99 ? "99+" : String(badgeCount);
+    const navText = t.nav[item.id];
 
     return (
       <button
         key={item.id}
         type="button"
         className="rail-btn"
-        aria-label={item.label}
+        aria-label={navText.label}
         aria-current={isActive ? "page" : undefined}
-        title={item.label}
+        title={navText.label}
         onClick={() => setActiveTab(item.id)}
       >
         {item.icon}
         <span className="rail-btn__full-label" aria-hidden="true">
-          {item.label}
+          {navText.label}
         </span>
         <span className="rail-btn__label" aria-hidden="true">
-          {item.shortLabel}
+          {navText.shortLabel}
         </span>
         {badgeCount > 0 ? (
           <span className="rail-btn__badge num-tabular" aria-hidden="true">
@@ -119,16 +85,16 @@ export function IconRail() {
   };
 
   const toggleLabel = state.isSidebarExpanded
-    ? "Ciutkan sidebar navigasi"
-    : "Lebarkan sidebar navigasi";
+    ? t.nav.collapseSidebar
+    : t.nav.expandSidebar;
 
   return (
-    <nav className="icon-rail" aria-label="Navigasi utama LegaEuy">
+    <nav className="icon-rail" aria-label={t.nav.ariaLabel}>
       <div className="icon-rail__group">
-        <div className="icon-rail__brand" title="LegaEuy">
+        <div className="icon-rail__brand" title={t.common.brandName}>
           <LegaEuyLogoMark />
           <span className="icon-rail__brand-name" aria-hidden="true">
-            LegaEuy
+            {t.common.brandName}
           </span>
         </div>
         {PRIMARY_NAV.map(renderButton)}
@@ -146,7 +112,7 @@ export function IconRail() {
         >
           <SidebarToggleIcon expanded={state.isSidebarExpanded} />
           <span className="rail-btn__full-label" aria-hidden="true">
-            Ciutkan menu
+            {t.nav.collapseSidebar}
           </span>
         </button>
       </div>

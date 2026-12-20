@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 
+import { useI18n } from "../../i18n";
 import type { SafetyLevel } from "../../ipc/types";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes, matchesSearchQuery } from "../../utils/format";
+import { matchesSearchQuery } from "../../utils/format";
 import { ScanActivityPanel } from "../shared/ScanActivityPanel";
 import { VirtualFileList } from "../shared/VirtualFileList";
 
@@ -17,6 +18,10 @@ export function LargeAndAppsView() {
     selectItemsByIds,
     clearCategorySelection,
   } = useAppStore();
+  const { lang, t, formatBytes } = useI18n();
+  const isId = lang === "id";
+  const locale = isId ? "id-ID" : "en-US";
+
   const [safetyFilter, setSafetyFilter] = useState<SafetyFilter>("all");
   const [sortMode, setSortMode] = useState<LargeSortMode>("sizeDesc");
 
@@ -38,16 +43,16 @@ export function LargeAndAppsView() {
       if (safetyFilter !== "all" && item.safetyLevel !== safetyFilter) {
         return false;
       }
-      return matchesSearchQuery(item, state.searchQuery);
+      return matchesSearchQuery(item, state.searchQuery, lang);
     });
 
     if (sortMode === "nameAsc") {
       return [...filtered].sort((a, b) =>
-        a.displayName.localeCompare(b.displayName, "id-ID"),
+        a.displayName.localeCompare(b.displayName, locale),
       );
     }
     return [...filtered].sort((a, b) => b.sizeBytes - a.sizeBytes);
-  }, [allItems, safetyFilter, sortMode, state.searchQuery]);
+  }, [allItems, lang, locale, safetyFilter, sortMode, state.searchQuery]);
 
   if (!state.scanResult) {
     if (state.scanStatus === "scanning") {
@@ -59,17 +64,16 @@ export function LargeAndAppsView() {
     }
     return (
       <section className="surface-card empty-state-card">
-        <h2 className="empty-state-card__title">Belum ada pemindaian aktif</h2>
+        <h2 className="empty-state-card__title">{t.largeAndApps.title}</h2>
         <p className="empty-state-card__body">
-          Jalankan Scan Cepat untuk memetakan file besar di Downloads, folder
-          aplikasi aktif, serta folder sisa bekas uninstall.
+          {t.largeAndApps.emptyNotScanned}
         </p>
         <button
           type="button"
           className="btn btn-primary"
           onClick={() => void startScan("quick")}
         >
-          Jalankan Scan Cepat
+          {t.overview.runQuickScan}
         </button>
       </section>
     );
@@ -77,10 +81,22 @@ export function LargeAndAppsView() {
 
   const filterOptions: Array<{ id: SafetyFilter; label: string; count: number }> =
     [
-      { id: "all", label: "Semua", count: counts.all },
-      { id: "safeToDelete", label: "Aman Dihapus", count: counts.safeToDelete },
-      { id: "checkFirst", label: "Cek Dulu", count: counts.checkFirst },
-      { id: "locked", label: "Dikunci", count: counts.locked },
+      { id: "all", label: t.largeAndApps.filterAll, count: counts.all },
+      {
+        id: "safeToDelete",
+        label: t.largeAndApps.filterSafe,
+        count: counts.safeToDelete,
+      },
+      {
+        id: "checkFirst",
+        label: t.largeAndApps.filterCheck,
+        count: counts.checkFirst,
+      },
+      {
+        id: "locked",
+        label: t.largeAndApps.filterLocked,
+        count: counts.locked,
+      },
     ];
 
   const safeInFilterIds = filteredItems
@@ -92,15 +108,11 @@ export function LargeAndAppsView() {
       <section className="surface-card ledger-control-bar">
         <div>
           <p className="view-toolbar__title num-tabular">
-            {filteredItems.length.toLocaleString("id-ID")} item File Besar &
-            Aplikasi
+            {t.common.items(filteredItems.length)}
           </p>
           <p className="view-toolbar__sub num-tabular">
-            Terpilih di kategori ini:{" "}
-            {selectionSummary.byCategory.largeAndApps.count.toLocaleString(
-              "id-ID",
-            )}{" "}
-            item ({formatBytes(selectionSummary.byCategory.largeAndApps.bytes)})
+            {t.common.items(selectionSummary.byCategory.largeAndApps.count)} (
+            {formatBytes(selectionSummary.byCategory.largeAndApps.bytes)})
           </p>
         </div>
 
@@ -108,7 +120,7 @@ export function LargeAndAppsView() {
           <div
             className="filter-tab-bar"
             role="tablist"
-            aria-label="Filter status keamanan File Besar & Aplikasi"
+            aria-label={t.largeAndApps.title}
           >
             {filterOptions.map((option) => {
               const isActive = safetyFilter === option.id;
@@ -123,7 +135,7 @@ export function LargeAndAppsView() {
                 >
                   <span>{option.label}</span>
                   <span className="filter-tab-btn__count num-tabular">
-                    {option.count.toLocaleString("id-ID")}
+                    {option.count.toLocaleString(locale)}
                   </span>
                 </button>
               );
@@ -131,15 +143,17 @@ export function LargeAndAppsView() {
           </div>
 
           <label className="sort-control" htmlFor="large-sort-select">
-            <span className="sort-control__label">Urutkan</span>
+            <span className="sort-control__label">
+              {isId ? "Urutkan" : "Sort"}
+            </span>
             <select
               id="large-sort-select"
               className="sort-select"
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as LargeSortMode)}
             >
-              <option value="sizeDesc">Terbesar</option>
-              <option value="nameAsc">Nama (A-Z)</option>
+              <option value="sizeDesc">{t.largeAndApps.sortSizeDesc}</option>
+              <option value="nameAsc">{t.largeAndApps.sortNameAsc}</option>
             </select>
           </label>
         </div>
@@ -151,7 +165,7 @@ export function LargeAndAppsView() {
               className="btn btn-secondary btn-sm"
               onClick={() => selectItemsByIds(safeInFilterIds)}
             >
-              Pilih Aman di Filter ({safeInFilterIds.length})
+              {t.largeAndApps.selectSafeOnly} ({safeInFilterIds.length})
             </button>
           ) : null}
           <button
@@ -160,25 +174,27 @@ export function LargeAndAppsView() {
             disabled={selectionSummary.byCategory.largeAndApps.count === 0}
             onClick={() => clearCategorySelection("largeAndApps")}
           >
-            Kosongkan Pilihan
+            {t.common.clearSelection}
           </button>
         </div>
       </section>
 
       <div className="trust-strip" role="note">
-        Aplikasi aktif yang terdaftar di Windows selalu dikunci agar tidak
-        terhapus manual. Folder sisa di Program Files akan meminta izin UAC
-        resmi Windows saat dibersihkan.
+        {t.largeAndApps.subtitle}
       </div>
 
       <VirtualFileList
         items={filteredItems}
-        ariaLabel="Daftar temuan File Besar & Aplikasi"
-        emptyTitle="Tidak ditemukan item pada filter ini"
+        ariaLabel={t.largeAndApps.title}
+        emptyTitle={
+          state.searchQuery || safetyFilter !== "all"
+            ? t.largeAndApps.emptyFilter
+            : t.largeAndApps.emptyClean
+        }
         emptyDescription={
-          state.searchQuery
-            ? "Coba ubah filter status keamanan atau hapus kata kunci pencarian."
-            : "Belum ada item yang memenuhi kategori status keamanan ini."
+          state.searchQuery || safetyFilter !== "all"
+            ? t.largeAndApps.emptyFilter
+            : t.largeAndApps.emptyClean
         }
       />
     </div>

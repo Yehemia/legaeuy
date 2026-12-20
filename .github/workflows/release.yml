@@ -1,0 +1,59 @@
+name: Release Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend checks
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Tauri installers and create draft release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "LegaEuy v__VERSION__"
+          releaseBody: |
+            Rilis Windows 10/11 (x64) untuk LegaEuy v__VERSION__.
+
+            Catatan pemasangan:
+            - Pilih file `.exe` (NSIS) untuk pemasangan cepat per pengguna tanpa wajib UAC Administrator, atau `.msi` untuk Windows Installer standar.
+            - Karena build ini belum memakai sertifikat code signing berbayar, Windows SmartScreen dapat menampilkan peringatan "Windows protected your PC". Klik "More info" lalu "Run anyway" bila sumber unduhan sesuai dari halaman Releases resmi ini.
+          releaseDraft: true
+          prerelease: false

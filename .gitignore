@@ -45,10 +45,12 @@ Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
 
-# Tooling lokal & catatan belajar pribadi (tidak di-commit)
 .superpowers/
 learn/
 .agents/
 skills-lock.json
 anti-slop/
+docs/
+AGENTS.md
+DESIGN.md
 

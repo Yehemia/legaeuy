@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes, formatUnixTimestamp } from "../../utils/format";
 import { CloseIcon } from "../icons/LegaEuyIcons";
 import { SafetyBadge } from "../shared/SafetyBadge";
 
@@ -21,6 +21,13 @@ export function SafetyPanel() {
     openItemUninstaller,
     addExcludedPath,
   } = useAppStore();
+  const {
+    t,
+    formatBytes,
+    formatUnixTimestamp,
+    localizeExplanation,
+    localizeFolderNodeLabel,
+  } = useI18n();
 
   const [excludeNotice, setExcludeNotice] = useState<string | null>(null);
   const [excludeError, setExcludeError] = useState<string | null>(null);
@@ -53,6 +60,20 @@ export function SafetyPanel() {
     !isBareDriveRoot(focusedItem.path) &&
     focusedItem.explanation.ruleCode !== "SR-SYS-WIN";
 
+  const localizedExplain = focusedItem
+    ? localizeExplanation(focusedItem)
+    : null;
+  const focusedDisplayName = focusedItem
+    ? localizeFolderNodeLabel(
+        focusedItem.displayName,
+        {
+          isSyntheticSummary:
+            focusedItem.explanation.ruleCode === "SR-SYS-WIN" &&
+            focusedItem.displayName === "Area Sistem Windows & Terproteksi",
+        },
+      )
+    : "";
+
   const handleExcludeFocused = async () => {
     if (!focusedItem) {
       return;
@@ -61,14 +82,10 @@ export function SafetyPanel() {
     setExcludeError(null);
     try {
       await addExcludedPath(focusedItem.path);
-      setExcludeNotice(
-        `"${focusedItem.displayName}" ditambahkan ke Daftar Pengecualian dan tidak akan ikut dipindai atau dihapus.`,
-      );
+      setExcludeNotice(t.safety.excludeSuccess);
     } catch (error) {
       setExcludeError(
-        error instanceof Error
-          ? error.message
-          : "Gagal menambahkan item ke Daftar Pengecualian.",
+        error instanceof Error ? error.message : t.safety.excludeErrorFallback,
       );
     }
   };
@@ -77,14 +94,14 @@ export function SafetyPanel() {
     <aside
       id="legaeuy-safety-panel"
       className={`safety-panel${state.isInspectorOpen ? " safety-panel--open" : ""}`}
-      aria-label="Panel Penjelasan Keamanan"
+      aria-label={t.safety.panelAriaLabel}
     >
       <div className="safety-panel__header">
-        <h2 className="safety-panel__heading">Panel Keamanan</h2>
+        <h2 className="safety-panel__heading">{t.header.openSafetyPanel}</h2>
         <button
           type="button"
           className="btn btn-ghost safety-panel__close"
-          aria-label="Tutup Panel Keamanan"
+          aria-label={t.header.closeSafetyPanel}
           onClick={() => setInspectorOpen(false)}
         >
           <CloseIcon />
@@ -104,16 +121,10 @@ export function SafetyPanel() {
           </div>
         ) : null}
 
-        {!focusedItem ? (
+        {!focusedItem || !localizedExplain ? (
           <div className="safety-panel__empty">
-            <p className="safety-panel__empty-title">
-              Pilih item untuk melihat alasan keamanannya
-            </p>
-            <p style={{ margin: 0 }}>
-              Klik salah satu baris temuan atau gunakan tombol panah di daftar
-              tengah. LegaEuy menjelaskan asal file, aplikasi pemiliknya, dan
-              dampak sebelum kamu menghapus apa pun.
-            </p>
+            <p className="safety-panel__empty-title">{t.safety.emptyTitle}</p>
+            <p style={{ margin: 0 }}>{t.safety.emptyBody}</p>
           </div>
         ) : (
           <>
@@ -127,48 +138,46 @@ export function SafetyPanel() {
               </span>
             </div>
 
-            <h3 className="safety-panel__item-name">
-              {focusedItem.displayName}
-            </h3>
+            <h3 className="safety-panel__item-name">{focusedDisplayName}</h3>
 
             <section
               className="safety-panel__explain-box"
-              aria-label="Alasan klasifikasi keamanan"
+              aria-label={t.safety.panelAriaLabel}
             >
               <p className="safety-panel__headline">
-                {focusedItem.explanation.headline}
+                {localizedExplain.headline}
               </p>
-              <p className="safety-panel__detail">
-                {focusedItem.explanation.detail}
-              </p>
+              <p className="safety-panel__detail">{localizedExplain.detail}</p>
             </section>
 
             <dl className="safety-panel__meta">
               {focusedItem.explanation.owningAppName ? (
                 <>
-                  <dt>Aplikasi</dt>
+                  <dt>{t.common.app}</dt>
                   <dd>{focusedItem.explanation.owningAppName}</dd>
                 </>
               ) : null}
 
               {focusedItem.explanation.owningPublisher ? (
                 <>
-                  <dt>Penerbit</dt>
+                  <dt>{t.common.publisher}</dt>
                   <dd>{focusedItem.explanation.owningPublisher}</dd>
                 </>
               ) : null}
 
-              <dt>Diubah</dt>
+              <dt>{t.common.modified}</dt>
               <dd className="num-tabular">
                 {formatUnixTimestamp(focusedItem.modifiedUnixSec)}
               </dd>
 
-              <dt>Kode Aturan</dt>
+              <dt>{t.safety.metaRule}</dt>
               <dd className="mono-path">{focusedItem.explanation.ruleCode}</dd>
             </dl>
 
             <div className="safety-panel__path-block">
-              <span className="safety-panel__path-label">Lokasi Berkas</span>
+              <span className="safety-panel__path-label">
+                {t.safety.metaPath}
+              </span>
               <div className="well-box safety-panel__path-well mono-path">
                 {focusedItem.path}
               </div>
@@ -176,23 +185,19 @@ export function SafetyPanel() {
 
             {focusedItem.explanation.isCloudSynced ? (
               <div className="safety-panel__notice" role="note">
-                File ini tersimpan di folder sinkronisasi cloud (OneDrive).
-                Menghapus salinan lokal dapat memengaruhi salinan di cloud.
+                {t.safety.cloudNotice}
               </div>
             ) : null}
 
             {focusedItem.explanation.requiresAdminToClean ? (
               <div className="safety-panel__notice" role="note">
-                Lokasi ini dilindungi Windows. Saat dibersihkan, Windows akan
-                meminta persetujuan izin Administrator (UAC).
+                {t.safety.adminNotice}
               </div>
             ) : null}
 
             {focusedItem.associatedProcess ? (
               <div className="safety-panel__notice" role="note">
-                Jika {focusedItem.associatedProcess} masih terbuka saat
-                pembersihan berjalan, folder cache ini akan dilewati secara utuh
-                agar sesi browser tidak terganggu.
+                {t.safety.browserCloseHint(focusedItem.associatedProcess)}
               </div>
             ) : null}
 
@@ -202,7 +207,7 @@ export function SafetyPanel() {
                 className="btn btn-secondary btn-block"
                 onClick={() => void openItemInExplorer(focusedItem.path)}
               >
-                Buka di Explorer
+                {t.common.openInExplorer}
               </button>
 
               {canExcludeFocused ? (
@@ -211,7 +216,7 @@ export function SafetyPanel() {
                   className="btn btn-ghost btn-block"
                   onClick={() => void handleExcludeFocused()}
                 >
-                  Kecualikan dari Scan
+                  {t.safety.excludeFromScan}
                 </button>
               ) : null}
 
@@ -225,7 +230,7 @@ export function SafetyPanel() {
                     )
                   }
                 >
-                  Buka Pengaturan Uninstall Windows
+                  {t.common.openUninstallSettings}
                 </button>
               ) : null}
             </div>
@@ -238,22 +243,25 @@ export function SafetyPanel() {
           <div className="safety-panel__breakdown num-tabular">
             {selectionSummary.byCategory.junk.count > 0 ? (
               <span className="safety-panel__cat-chip">
-                Sampah: {selectionSummary.byCategory.junk.count}
+                {t.history.catJunk}: {selectionSummary.byCategory.junk.count}
               </span>
             ) : null}
             {selectionSummary.byCategory.duplicate.count > 0 ? (
               <span className="safety-panel__cat-chip">
-                Duplikat: {selectionSummary.byCategory.duplicate.count}
+                {t.history.catDuplicate}:{" "}
+                {selectionSummary.byCategory.duplicate.count}
               </span>
             ) : null}
             {selectionSummary.byCategory.largeAndApps.count > 0 ? (
               <span className="safety-panel__cat-chip">
-                Besar: {selectionSummary.byCategory.largeAndApps.count}
+                {t.history.catLarge}:{" "}
+                {selectionSummary.byCategory.largeAndApps.count}
               </span>
             ) : null}
             {selectionSummary.byCategory.folderMap.count > 0 ? (
               <span className="safety-panel__cat-chip">
-                Peta Folder: {selectionSummary.byCategory.folderMap.count}
+                {t.history.catFolderMap}:{" "}
+                {selectionSummary.byCategory.folderMap.count}
               </span>
             ) : null}
           </div>
@@ -261,7 +269,7 @@ export function SafetyPanel() {
 
         <div className="safety-panel__summary-row">
           <span className="safety-panel__summary-label num-tabular">
-            {selectionSummary.totalCount} item terpilih lintas kategori
+            {t.safety.selectedSummaryCount(selectionSummary.totalCount)}
           </span>
           <span className="safety-panel__summary-size num-tabular">
             {formatBytes(selectionSummary.totalBytes)}
@@ -275,7 +283,7 @@ export function SafetyPanel() {
             disabled={!canClean}
             onClick={() => openCleanupConfirm("recycleBin")}
           >
-            Pindah ke Recycle Bin
+            {t.safety.recycleBtn}
           </button>
           <button
             type="button"
@@ -283,7 +291,7 @@ export function SafetyPanel() {
             disabled={!canClean}
             onClick={() => openCleanupConfirm("permanent")}
           >
-            Hapus Permanen...
+            {t.safety.permanentBtn}
           </button>
         </div>
       </footer>

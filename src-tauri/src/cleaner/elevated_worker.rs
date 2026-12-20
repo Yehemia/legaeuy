@@ -72,9 +72,9 @@ pub fn execute_elevated_manifest(
     app_index: &AppIndex,
 ) -> Result<(), String> {
     let raw = fs::read_to_string(manifest_path)
-        .map_err(|e| format!("Gagal membaca manifes elevasi: {e}"))?;
+        .map_err(|e| format!("Failed to read elevated manifest: {e}"))?;
     let manifest: ElevatedDeleteManifest =
-        serde_json::from_str(&raw).map_err(|e| format!("Format manifes elevasi tidak valid: {e}"))?;
+        serde_json::from_str(&raw).map_err(|e| format!("Invalid elevated manifest format: {e}"))?;
 
     let mut report = ElevatedDeleteReport::default();
 
@@ -107,9 +107,9 @@ pub fn execute_elevated_manifest(
     }
 
     let result_json =
-        serde_json::to_string_pretty(&report).map_err(|e| format!("Gagal serialisasi laporan: {e}"))?;
+        serde_json::to_string_pretty(&report).map_err(|e| format!("Failed to serialize report: {e}"))?;
     fs::write(&manifest.result_path, result_json)
-        .map_err(|e| format!("Gagal menulis laporan elevasi: {e}"))?;
+        .map_err(|e| format!("Failed to write elevated report: {e}"))?;
     let _ = fs::remove_file(manifest_path);
 
     Ok(())
@@ -124,39 +124,40 @@ pub fn validate_elevated_orphan_target(
     if !path.exists() {
         return Err((
             SkipReasonCode::NotFound,
-            "Folder target sudah tidak ditemukan.".to_string(),
+            "Target folder no longer exists.".to_string(),
         ));
     }
     if is_reparse_point(path) {
         return Err((
             SkipReasonCode::PermissionDenied,
-            "Folder adalah junction/symlink NTFS dan ditolak oleh validator elevasi.".to_string(),
+            "Target is an NTFS junction or symlink and was rejected by the elevated validator."
+                .to_string(),
         ));
     }
     if match_system_lock(path, env).is_some() {
         return Err((
             SkipReasonCode::PermissionDenied,
-            "Jalur ini termasuk direktori sistem terkunci dan ditolak oleh validator elevasi."
+            "Path belongs to a locked system directory and was rejected by the elevated validator."
                 .to_string(),
         ));
     }
     if !is_direct_program_files_subfolder(path, env) {
         return Err((
             SkipReasonCode::PermissionDenied,
-            "Penghapusan permanen ter-elevasi hanya diizinkan untuk subfolder sisa langsung di Program Files."
+            "Elevated permanent delete is only allowed for direct leftover subfolders inside Program Files."
                 .to_string(),
         ));
     }
     if app_index.find_owner_for_path(path).is_some() {
         return Err((
             SkipReasonCode::PermissionDenied,
-            "Folder masih dimiliki oleh aplikasi aktif di Windows.".to_string(),
+            "Folder is still owned by an active installed Windows application.".to_string(),
         ));
     }
     if dir_contains_binary_extensions(path, &["exe", "sys", "com"], 5) {
         return Err((
             SkipReasonCode::PermissionDenied,
-            "Folder masih berisi berkas program (.exe, .sys, atau .com) sehingga ditolak."
+            "Folder still contains executable program files (.exe, .sys, or .com) and was rejected."
                 .to_string(),
         ));
     }
@@ -171,7 +172,7 @@ pub fn invoke_elevated_permanent_delete(
     let store = LocalStore::from_system_default().map_err(|e| {
         (
             SkipReasonCode::PermissionDenied,
-            format!("Gagal membuka direktori data lokal LegaEuy: {e}"),
+            format!("Failed to open LegaEuy local data directory: {e}"),
         )
     })?;
 
@@ -189,7 +190,7 @@ pub fn invoke_elevated_permanent_delete(
     let json = serde_json::to_string_pretty(&manifest).map_err(|e| {
         (
             SkipReasonCode::PermissionDenied,
-            format!("Gagal menyusun manifes elevasi: {e}"),
+            format!("Failed to build elevated manifest: {e}"),
         )
     })?;
     fs::write(&manifest_path, json).map_err(|e| map_io_error(&e))?;
@@ -204,7 +205,7 @@ pub fn invoke_elevated_permanent_delete(
             serde_json::from_str(&report_raw).map_err(|e| {
                 (
                     SkipReasonCode::PermissionDenied,
-                    format!("Gagal membaca laporan proses elevasi: {e}"),
+                    format!("Failed to read elevated worker report: {e}"),
                 )
             })
         }
@@ -254,12 +255,12 @@ fn spawn_elevated_self(manifest_path: &Path) -> Result<(), (SkipReasonCode, Stri
             if last == ERROR_CANCELLED || (err.code().0 as u32) == 0x8007_04C7 {
                 return Err((
                     SkipReasonCode::UacCancelled,
-                    "Permintaan izin Administrator (UAC) dibatalkan oleh pengguna.".to_string(),
+                    "Administrator permission (UAC) request was cancelled by the user.".to_string(),
                 ));
             }
             return Err((
                 SkipReasonCode::PermissionDenied,
-                format!("Gagal menjalankan proses elevasi UAC: {err}"),
+                format!("Failed to start elevated UAC process: {err}"),
             ));
         }
 
@@ -276,6 +277,6 @@ fn spawn_elevated_self(manifest_path: &Path) -> Result<(), (SkipReasonCode, Stri
 fn spawn_elevated_self(_manifest_path: &Path) -> Result<(), (SkipReasonCode, String)> {
     Err((
         SkipReasonCode::PermissionDenied,
-        "Elevasi UAC hanya tersedia di Windows.".to_string(),
+        "UAC elevation is only available on Windows.".to_string(),
     ))
 }

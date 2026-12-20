@@ -273,32 +273,32 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     });
 
     expect(
-      screen.getByText(/Mencocokkan File Duplikat \(BLAKE3\)/i),
+      screen.getByText(/Comparing Duplicates \(BLAKE3\)/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Durasi 00:12/i)).toBeInTheDocument();
-    expect(screen.getByText(/Estimasi sisa ~18 dtk \(64%\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Elapsed 00:12/i)).toBeInTheDocument();
+    expect(screen.getByText(/About ~18 s left \(64%\)/i)).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
       "64",
     );
-    expect(screen.getByText("Membaca")).toBeInTheDocument();
+    expect(screen.getByText("Reading")).toBeInTheDocument();
 
     // Switching to another scan category tab while scanning keeps showing live scan progress
-    fireEvent.click(screen.getByRole("button", { name: "File Sampah" }));
+    fireEvent.click(screen.getByRole("button", { name: "Junk Files" }));
     expect(
-      screen.getByText(/Mencocokkan File Duplikat \(BLAKE3\)/i),
+      screen.getByText(/Comparing Duplicates \(BLAKE3\)/i),
     ).toBeInTheDocument();
     expect(screen.getByText("C:\\Users\\Demo\\Downloads")).toBeInTheDocument();
     expect(
-      screen.queryByText(/Belum ada pemindaian aktif/i),
+      screen.queryByText(/No active scan yet/i),
     ).not.toBeInTheDocument();
 
     // Switching to History while scanning shows the header scan rail cleanly
-    fireEvent.click(screen.getByRole("button", { name: "Riwayat" }));
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
     expect(document.querySelector(".header-scan-rail")).toBeInTheDocument();
 
     const cancelButtons = screen.getAllByRole("button", {
-      name: "Batalkan Scan",
+      name: "Cancel Scan",
     });
     fireEvent.click(cancelButtons[0]!);
     expect(ipc.cancelScan).toHaveBeenCalledWith("scan-live");
@@ -352,26 +352,26 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     });
 
     // Switch to Junk view and test ArrowDown + Space keyboard controls
-    fireEvent.click(screen.getByRole("button", { name: "File Sampah" }));
+    fireEvent.click(screen.getByRole("button", { name: "Junk Files" }));
     const firstRowBtn = screen.getByRole("button", {
       name: /Cache Microsoft Edge/i,
     });
     fireEvent.keyDown(firstRowBtn, { key: "ArrowDown" });
     expect(
-      screen.getByText("File sementara berusia lebih dari 1 jam"),
+      screen.getByText("Windows temporary files is safe to clean."),
     ).toBeInTheDocument();
 
     const secondRowBtn = screen.getByRole("button", { name: /dump\.tmp/i });
     fireEvent.keyDown(secondRowBtn, { key: " " });
     expect(
-      screen.getByRole("checkbox", { name: "Pilih dump.tmp" }),
+      screen.getByRole("checkbox", { name: "Select dump.tmp" }),
     ).toBeChecked();
 
-    // Switch to Large & Apps and filter by Dikunci
+    // Switch to Large & Apps and filter by Locked
     fireEvent.click(
-      screen.getByRole("button", { name: "File Besar & Aplikasi" }),
+      screen.getByRole("button", { name: "Large Files & Apps" }),
     );
-    fireEvent.click(screen.getByRole("tab", { name: /Dikunci/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Locked/i }));
     expect(screen.getByText("Visual Studio Code")).toBeInTheDocument();
     expect(screen.queryByText("NodeSetup.msi")).not.toBeInTheDocument();
   });
@@ -398,51 +398,57 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       expect(ipc.getDrivesOverview).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "File Duplikat" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicates" }));
 
     const origCheckbox = screen.getByRole("checkbox", {
-      name: /presentasi\.pdf dipertahankan sebagai salinan asli/i,
+      name: /presentasi\.pdf \(Keep \(Original\)\)/i,
     });
     expect(origCheckbox).toBeDisabled();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Pilih Semua Duplikat Ekstra" }),
+      screen.getByRole("button", { name: "Select All Extra Copies" }),
     );
     const copyCheckbox = screen.getByRole("checkbox", {
-      name: "Pilih salinan presentasi (1).pdf",
+      name: "Select presentasi (1).pdf",
     });
     expect(copyCheckbox).toBeChecked();
 
     // Swap kept original to presentasi (1).pdf -> must uncheck and disable it
-    fireEvent.click(screen.getByRole("button", { name: "Jadikan Asli" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep this copy" }));
     expect(
       screen.getByRole("checkbox", {
-        name: /presentasi \(1\)\.pdf dipertahankan sebagai salinan asli/i,
+        name: /presentasi \(1\)\.pdf \(Keep \(Original\)\)/i,
       }),
     ).toBeDisabled();
 
     // Unlocking the original lets the user select every copy and warns in confirm modal
     fireEvent.click(
-      screen.getByRole("button", { name: "Buka kunci salinan asli" }),
+      screen.getByRole("button", { name: "Unlock original copy" }),
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Pilih semua salinan" }),
+      screen.getByRole("button", { name: "Select all copies" }),
     );
     expect(
       screen.getByRole("checkbox", {
-        name: /Pilih salinan asli presentasi \(1\)\.pdf/i,
+        name: "Select presentasi (1).pdf",
       }),
     ).toBeChecked();
 
+    const footer = screen
+      .getByRole("complementary", { name: "Safety explanation panel" })
+      .querySelector("footer") as HTMLElement;
     fireEvent.click(
-      screen.getByRole("button", { name: "Pindah ke Recycle Bin" }),
+      within(footer).getByRole("button", { name: "Move to Recycle Bin" }),
     );
     expect(
-      screen.getByText(/Hapus Penuh Grup Duplikat:/i),
+      screen.getByText(/Full Duplicate Group Delete:/i),
     ).toBeInTheDocument();
 
+    const dialog = screen.getByRole("dialog", {
+      name: "Confirm Move to Recycle Bin",
+    });
     fireEvent.click(
-      screen.getByRole("button", { name: "Pindahkan ke Recycle Bin" }),
+      within(dialog).getByRole("button", { name: "Move to Recycle Bin" }),
     );
     await waitFor(() => {
       expect(ipc.executeCleanup).toHaveBeenCalledWith(
@@ -476,33 +482,33 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       expect(ipc.getDrivesOverview).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Hapus Permanen..." }));
+    fireEvent.click(screen.getByRole("button", { name: "Permanent Delete..." }));
 
     const confirmDialog = screen.getByRole("dialog", {
-      name: "Konfirmasi Hapus Permanen",
+      name: "Confirm Permanent Delete",
     });
     expect(confirmDialog).toBeInTheDocument();
     expect(
-      screen.getByText(/Peringatan Penghapusan Permanen:/i),
+      screen.getByText(/Permanent Deletion Warning:/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/jendela persetujuan Administrator \(UAC\)/i),
+      screen.getByText(/Administrator \(UAC\) prompt/i),
     ).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Hapus Permanen Sekarang" }),
+      screen.getByRole("button", { name: "Delete Permanently Now" }),
     );
 
     await waitFor(() => {
       expect(
         screen.getByRole("dialog", {
-          name: /Laporan Pembersihan \(Hapus Permanen\)/i,
+          name: /Cleanup Summary \(Permanent Delete\)/i,
         }),
       ).toBeInTheDocument();
     });
 
     expect(
-      screen.getByText(/dilewati karena peramban masih terbuka/i),
+      screen.getByText(/related app is still running/i),
     ).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "Escape" });
@@ -519,21 +525,21 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       expect(ipc.getDrivesOverview).toHaveBeenCalled();
     });
 
-    // Open target dialog from header and verify Tab focus trap + Escape focus restoration (R-32)
+    // Open target dialog from overview and verify Tab focus trap + Escape focus restoration (R-32)
     const openPickerBtn = screen.getAllByRole("button", {
-      name: "Pilih Drive / Folder",
+      name: "Choose Drive / Folder",
     })[0]!;
     openPickerBtn.focus();
     fireEvent.click(openPickerBtn);
     const targetDialog = screen.getByRole("dialog", {
-      name: "Pilih Drive atau Folder untuk Dipindai",
+      name: "Choose Scan Target",
     });
     expect(targetDialog).toBeInTheDocument();
 
     const closeIconBtn = screen.getByRole("button", {
-      name: "Tutup dialog pilih target pemindaian",
+      name: "Close scan target dialog",
     });
-    const footerCloseBtn = screen.getByRole("button", { name: "Tutup" });
+    const footerCloseBtn = screen.getByRole("button", { name: "Close" });
     expect(document.activeElement).toBe(closeIconBtn);
 
     // Shift+Tab from first focusable wraps to last focusable inside modal
@@ -553,12 +559,12 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     fireEvent.click(openPickerBtn);
     expect(
       screen.getByRole("dialog", {
-        name: "Pilih Drive atau Folder untuk Dipindai",
+        name: "Choose Scan Target",
       }),
     ).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Pilih Folder Kustom..." }),
+      screen.getByRole("button", { name: "Browse Folder" }),
     );
     await waitFor(() => {
       expect(ipc.startScan).toHaveBeenCalledWith({
@@ -570,17 +576,19 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     });
 
     // Check History view displays loaded session
-    fireEvent.click(screen.getByRole("button", { name: "Riwayat" }));
-    expect(screen.getByText(/4 berhasil/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    expect(
+      screen.getAllByText(/4 items cleaned/i).length,
+    ).toBeGreaterThanOrEqual(1);
 
     // Check Settings view saves threshold changes
-    fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.change(
-      screen.getByLabelText("Ukuran minimum File Besar (MB)"),
+      screen.getByLabelText("Minimum Large File size (MB)"),
       { target: { value: "250" } },
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Simpan Ambang Batas" }),
+      screen.getByRole("button", { name: "Save Thresholds" }),
     );
     await waitFor(() => {
       expect(ipc.updateSettings).toHaveBeenCalledWith({
@@ -730,34 +738,34 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     });
 
     // Only 20 groups mounted on page 1 (instead of all 45)
-    expect(screen.getByText(/Halaman 1 dari 3/i)).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Jadikan Asli" })).toHaveLength(
-      20,
-    );
+    expect(screen.getByText("1 / 3")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Keep this copy" }),
+    ).toHaveLength(20);
 
     // Select extra copies on page 1 only -> 20 selected
     fireEvent.click(
-      screen.getByRole("button", { name: "Pilih Ekstra Halaman Ini" }),
+      screen.getByRole("button", { name: "Select Extras on Page" }),
     );
     expect(
-      screen.getByText(/20 item terpilih lintas kategori/i),
+      screen.getByText(/20 items selected across tabs/i),
     ).toBeInTheDocument();
 
     // Navigate to page 3 -> remaining 5 groups
-    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
-    expect(screen.getByText(/Halaman 2 dari 3/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
-    expect(screen.getByText(/Halaman 3 dari 3/i)).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Jadikan Asli" })).toHaveLength(
-      5,
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("3 / 3")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Keep this copy" }),
+    ).toHaveLength(5);
 
     // Filter >= 10 MB narrows to 5 large groups on 1 page
     fireEvent.click(screen.getByRole("tab", { name: />= 10 MB/i }));
-    expect(screen.getAllByRole("button", { name: "Jadikan Asli" })).toHaveLength(
-      5,
-    );
-    expect(screen.queryByText(/Halaman 1 dari/i)).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Keep this copy" }),
+    ).toHaveLength(5);
+    expect(screen.queryByText("1 / 3")).not.toBeInTheDocument();
   });
 
   it("renders 6 junk filter tabs with dev cache note and opt-in selection", async () => {
@@ -832,50 +840,50 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     });
 
     // Verify all 6 rule-code-based filter tabs exist
-    expect(screen.getByRole("tab", { name: /Semua/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /All/i })).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: /Cache Browser/i }),
+      screen.getByRole("tab", { name: /Browsers/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: /Cache Aplikasi/i }),
+      screen.getByRole("tab", { name: /Daily Apps/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: /Cache Developer/i }),
+      screen.getByRole("tab", { name: /Dev Caches/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: /File Sementara & Sistem/i }),
+      screen.getByRole("tab", { name: /System & Temp/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Cache GPU/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /GPU Cache/i })).toBeInTheDocument();
 
     // Selecting all safe junk must NOT check SR-JNK-DEV-NPM
     fireEvent.click(
-      screen.getByRole("button", { name: "Pilih Semua Sampah Aman" }),
+      screen.getByRole("button", { name: "Select All Safe Junk" }),
     );
     expect(
-      screen.getByRole("checkbox", { name: "Pilih Cache Microsoft Edge" }),
+      screen.getByRole("checkbox", { name: "Select Cache Microsoft Edge" }),
     ).toBeChecked();
     expect(
-      screen.getByRole("checkbox", { name: "Pilih _cacache" }),
+      screen.getByRole("checkbox", { name: "Select _cacache" }),
     ).not.toBeChecked();
 
-    // Cache Aplikasi separates Discord from Cache Browser even with associatedProcess
-    fireEvent.click(screen.getByRole("tab", { name: /Cache Browser/i }));
+    // Daily Apps separates Discord from Browsers even with associatedProcess
+    fireEvent.click(screen.getByRole("tab", { name: /Browsers/i }));
     expect(screen.getByText("Cache Microsoft Edge")).toBeInTheDocument();
     expect(screen.queryByText("Cache Discord")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: /Cache Aplikasi/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Daily Apps/i }));
     expect(screen.getByText("Cache Discord")).toBeInTheDocument();
 
-    // Cache Developer tab shows note and allows one-click opt-in
-    fireEvent.click(screen.getByRole("tab", { name: /Cache Developer/i }));
+    // Dev Caches tab shows note and allows one-click opt-in
+    fireEvent.click(screen.getByRole("tab", { name: /Dev Caches/i }));
     expect(
-      screen.getByText(/Cache developer tidak dicentang otomatis/i),
+      screen.getByText(/Developer caches .* start unchecked/i),
     ).toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: "Pilih Aman di Filter (1)" }),
+      screen.getByRole("button", { name: "Check Safe Visible (1)" }),
     );
     expect(
-      screen.getByRole("checkbox", { name: "Pilih _cacache" }),
+      screen.getByRole("checkbox", { name: "Select _cacache" }),
     ).toBeChecked();
   });
 
@@ -953,24 +961,24 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     const searchInput = screen.getByRole("searchbox");
     fireEvent.change(searchInput, { target: { value: "cache" } });
 
-    // On Semua tab, only the defaultChecked Chrome cache counts and gets selected.
+    // On All tab, only the defaultChecked Chrome cache counts and gets selected.
     fireEvent.click(
-      screen.getByRole("button", { name: "Pilih Aman di Filter (1)" }),
+      screen.getByRole("button", { name: "Check Safe Visible (1)" }),
     );
     expect(
-      screen.getByRole("checkbox", { name: "Pilih Chrome Cache" }),
+      screen.getByRole("checkbox", { name: "Select Chrome Cache" }),
     ).toBeChecked();
     expect(
-      screen.getByRole("checkbox", { name: "Pilih npm-cache" }),
+      screen.getByRole("checkbox", { name: "Select npm-cache" }),
     ).not.toBeChecked();
 
-    // On Cache Developer tab, npm-cache counts and gets selected on explicit click.
-    fireEvent.click(screen.getByRole("tab", { name: /Cache Developer/i }));
+    // On Dev Caches tab, npm-cache counts and gets selected on explicit click.
+    fireEvent.click(screen.getByRole("tab", { name: /Dev Caches/i }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Pilih Aman di Filter (1)" }),
+      screen.getByRole("button", { name: "Check Safe Visible (1)" }),
     );
     expect(
-      screen.getByRole("checkbox", { name: "Pilih npm-cache" }),
+      screen.getByRole("checkbox", { name: "Select npm-cache" }),
     ).toBeChecked();
   });
 
@@ -1018,28 +1026,31 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       expect(ipc.getDrivesOverview).toHaveBeenCalled();
     });
 
-    // SafetyPanel footer shows Peta Folder chip
-    expect(screen.getByText("Peta Folder: 1")).toBeInTheDocument();
+    // SafetyPanel footer shows Folder Map chip
+    expect(screen.getByText("Folder Map: 1")).toBeInTheDocument();
 
+    const footer = screen
+      .getByRole("complementary", { name: "Safety explanation panel" })
+      .querySelector("footer") as HTMLElement;
     fireEvent.click(
-      screen.getByRole("button", { name: "Pindah ke Recycle Bin" }),
+      within(footer).getByRole("button", { name: "Move to Recycle Bin" }),
     );
 
     const dialog = screen.getByRole("dialog", {
-      name: "Konfirmasi Pindah ke Recycle Bin",
+      name: "Confirm Move to Recycle Bin",
     });
     expect(dialog).toBeInTheDocument();
     expect(
-      screen.getByText(/presentasi\.pdf \(2 salinan\)/i),
+      screen.getByText(/presentasi\.pdf \(2 copies\)/i),
     ).toBeInTheDocument();
 
-    const submitBtn = screen.getByRole("button", {
-      name: "Pindahkan ke Recycle Bin",
+    const submitBtn = within(dialog).getByRole("button", {
+      name: "Move to Recycle Bin",
     });
     expect(submitBtn).toBeDisabled();
 
     const confirmCheckbox = screen.getByRole("checkbox", {
-      name: /Saya mengerti dan menyetujui penghapusan seluruh salinan/i,
+      name: /I understand and agree to delete all copies/i,
     });
     fireEvent.click(confirmCheckbox);
     expect(submitBtn).not.toBeDisabled();
@@ -1162,21 +1173,21 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       />,
     );
 
-    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    const ledger = screen.getByRole("region", { name: "Folder Map" });
     await waitFor(() => {
       expect(within(ledger).getByText("MixedFolder")).toBeInTheDocument();
     });
 
     const lockedParentCheckbox = screen.getByRole("checkbox", {
-      name: "Pilih MixedFolder",
+      name: "Select MixedFolder",
     });
     expect(lockedParentCheckbox).toBeDisabled();
 
     const devCheckbox = screen.getByRole("checkbox", {
-      name: "Pilih node_modules",
+      name: "Select node_modules",
     });
     expect(devCheckbox).not.toBeDisabled();
-    expect(screen.getByText("Folder Proyek/Dev")).toBeInTheDocument();
+    expect(screen.getByText("Dev project folder")).toBeInTheDocument();
 
     // Clicking treemap tile updates SafetyPanel
     fireEvent.click(screen.getByRole("button", { name: /MixedFolder,/i }));
@@ -1186,7 +1197,7 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
 
     // Clicking ledger row updates SafetyPanel to dev folder
     fireEvent.click(
-      screen.getByRole("button", { name: /node_modules.*Folder Proyek\/Dev/i }),
+      screen.getByRole("button", { name: /node_modules.*Dev project folder/i }),
     );
     expect(
       screen.getByText("Folder dependensi proyek Node.js"),
@@ -1311,17 +1322,17 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       />,
     );
 
-    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    const ledger = screen.getByRole("region", { name: "Folder Map" });
     await waitFor(() => {
       expect(within(ledger).getByText("Alpha")).toBeInTheDocument();
       expect(within(ledger).getByText("Beta")).toBeInTheDocument();
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Masuk ke folder Alpha/i }),
+      screen.getByRole("button", { name: /Open folder Alpha/i }),
     );
     fireEvent.click(
-      screen.getByRole("button", { name: /Masuk ke folder Beta/i }),
+      screen.getByRole("button", { name: /Open folder Beta/i }),
     );
 
     // Resolve second request BEFORE first request
@@ -1506,24 +1517,30 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       />,
     );
 
-    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    const ledger = screen.getByRole("region", { name: "Folder Map" });
     await waitFor(() => {
       expect(within(ledger).getByText("Demo")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Pilih Demo" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Demo" }));
+    const footer = screen
+      .getByRole("complementary", { name: "Safety explanation panel" })
+      .querySelector("footer") as HTMLElement;
     fireEvent.click(
-      screen.getByRole("button", { name: "Pindah ke Recycle Bin" }),
+      within(footer).getByRole("button", { name: "Move to Recycle Bin" }),
     );
 
-    const submitBtn = screen.getByRole("button", {
-      name: "Pindahkan ke Recycle Bin",
+    const dialog = screen.getByRole("dialog", {
+      name: "Confirm Move to Recycle Bin",
+    });
+    const submitBtn = within(dialog).getByRole("button", {
+      name: "Move to Recycle Bin",
     });
     expect(submitBtn).toBeDisabled();
 
     fireEvent.click(
       screen.getByRole("checkbox", {
-        name: /Saya mengerti dan menyetujui penghapusan seluruh salinan/i,
+        name: /I understand and agree to delete all copies/i,
       }),
     );
     expect(submitBtn).not.toBeDisabled();
@@ -1662,27 +1679,31 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       />,
     );
 
-    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    const ledger = screen.getByRole("region", { name: "Folder Map" });
     await waitFor(() => {
       expect(within(ledger).getByText("SubFolder")).toBeInTheDocument();
     });
 
-    // Trigger "Muat lebih banyak" on root (remains pending)
-    fireEvent.click(screen.getByRole("button", { name: "Muat lebih banyak" }));
-    expect(screen.getByRole("button", { name: "Memuat..." })).toBeDisabled();
+    // Trigger load more on root (remains pending)
+    fireEvent.click(
+      screen.getByRole("button", { name: /Load more from disk/i }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Loading folder contents..." }),
+    ).toBeDisabled();
 
     // Navigate into SubFolder while root append is still in-flight
     fireEvent.click(
-      screen.getByRole("button", { name: /Masuk ke folder SubFolder/i }),
+      screen.getByRole("button", { name: /Open folder SubFolder/i }),
     );
 
     await waitFor(() => {
       expect(within(ledger).getByText("first.bin")).toBeInTheDocument();
     });
 
-    // New folder's "Muat lebih banyak" button MUST be enabled, not stuck loading
+    // New folder's load more button MUST be enabled, not stuck loading
     const loadMoreBtn = screen.getByRole("button", {
-      name: "Muat lebih banyak",
+      name: /Load more from disk/i,
     });
     expect(loadMoreBtn).not.toBeDisabled();
 
@@ -1738,7 +1759,7 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       within(ledger).queryByText("stale-page.bin"),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Muat lebih banyak" }),
+      screen.getByRole("button", { name: /Load more from disk/i }),
     ).not.toBeDisabled();
   });
 
@@ -1836,18 +1857,18 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       />,
     );
 
-    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    const ledger = screen.getByRole("region", { name: "Folder Map" });
     await waitFor(() => {
       expect(within(ledger).getByText("alpha-rank-13.bin")).toBeInTheDocument();
     });
 
-    // Switch sort to Nama (A-Z)
-    const sortSelect = screen.getByLabelText("Urutkan");
+    // Switch sort to Name A-Z
+    const sortSelect = screen.getByLabelText("Sort");
     fireEvent.change(sortSelect, { target: { value: "nameAsc" } });
     expect(sortSelect).toHaveValue("nameAsc");
 
-    // Click "Lainnya" tile in TreemapPanel
-    fireEvent.click(screen.getByRole("button", { name: /Lainnya, 2 item,/i }));
+    // Click "Others" tile in TreemapPanel
+    fireEvent.click(screen.getByRole("button", { name: /Others, 2 item,/i }));
 
     await waitFor(() => {
       expect(sortSelect).toHaveValue("sizeDesc");
@@ -1940,7 +1961,7 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       />,
     );
 
-    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    const ledger = screen.getByRole("region", { name: "Folder Map" });
     await waitFor(() => {
       expect(within(ledger).getByText("file-01.bin")).toBeInTheDocument();
     });
@@ -1948,20 +1969,20 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     expect(within(ledger).getByText("file-15.bin")).toBeInTheDocument();
     expect(within(ledger).queryByText("file-16.bin")).not.toBeInTheDocument();
     expect(
-      within(ledger).getByText("Menampilkan 15 dari 35 entri"),
+      within(ledger).getByText("Showing 15 of 35 items"),
     ).toBeInTheDocument();
 
     fireEvent.click(
-      within(ledger).getByRole("button", { name: "Tampilkan 15 lagi" }),
+      within(ledger).getByRole("button", { name: /Show 15 more/i }),
     );
     expect(within(ledger).getByText("file-30.bin")).toBeInTheDocument();
     expect(within(ledger).queryByText("file-31.bin")).not.toBeInTheDocument();
     expect(
-      within(ledger).getByText("Menampilkan 30 dari 35 entri"),
+      within(ledger).getByText("Showing 30 of 35 items"),
     ).toBeInTheDocument();
 
     fireEvent.click(
-      within(ledger).getByRole("button", { name: "Ringkas ke 15" }),
+      within(ledger).getByRole("button", { name: "Collapse to 15" }),
     );
     expect(within(ledger).queryByText("file-16.bin")).not.toBeInTheDocument();
   });
@@ -1993,7 +2014,7 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       />,
     );
 
-    const section = screen.getByRole("region", { name: "Daftar Pengecualian" });
+    const section = screen.getByRole("region", { name: "Exclusion List" });
     await waitFor(() => {
       expect(within(section).getByText("D:\\Skripsi")).toBeInTheDocument();
     });
@@ -2008,7 +2029,7 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
 
     fireEvent.click(
       within(section).getByRole("button", {
-        name: "Hapus pengecualian D:\\Skripsi",
+        name: "Remove exclusion D:\\Skripsi",
       }),
     );
 
@@ -2073,21 +2094,21 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
     await waitFor(() => {
       expect(ipc.getCleanupHistory).toHaveBeenCalledTimes(1);
     });
-    expect(screen.getByText(/Sampah:/)).toBeInTheDocument();
-    expect(screen.getByText(/Duplikat:/)).toBeInTheDocument();
-    expect(screen.queryByText(/File Besar:/)).not.toBeInTheDocument();
-    expect(screen.getByText(/2 \/ 100 sesi tersimpan/i)).toBeInTheDocument();
+    expect(screen.getByText(/Junk:/)).toBeInTheDocument();
+    expect(screen.getByText(/Duplicates:/)).toBeInTheDocument();
+    expect(screen.queryByText(/Large Files:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/2 \/ 100 sessions saved/i)).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Hapus Semua Riwayat" }),
+      screen.getByRole("button", { name: "Clear All History" }),
     );
     expect(clearCleanupHistory).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi Hapus" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Clear" }));
     await waitFor(() => {
       expect(clearCleanupHistory).toHaveBeenCalledTimes(1);
       expect(
-        screen.getByText("Belum ada riwayat pembersihan"),
+        screen.getByText("No cleanup history yet"),
       ).toBeInTheDocument();
     });
   });

@@ -1,6 +1,7 @@
+import { useI18n } from "../../i18n";
 import type { ScanResultPayload } from "../../ipc/types";
 import type { NavTab } from "../../state/appStore";
-import { formatBytes, formatPercent } from "../../utils/format";
+import { formatPercent } from "../../utils/format";
 
 export interface StorageDistributionCardProps {
   result: ScanResultPayload;
@@ -11,6 +12,9 @@ export function StorageDistributionCard({
   result,
   onSelectTab,
 }: StorageDistributionCardProps) {
+  const { lang, t, formatBytes } = useI18n();
+  const isId = lang === "id";
+
   const junkBytes = result.junkItems.reduce((sum, i) => sum + i.sizeBytes, 0);
   const duplicateBytes = result.duplicateGroups.reduce(
     (sum, g) => sum + g.reclaimableBytes,
@@ -35,25 +39,25 @@ export function StorageDistributionCard({
   }> = [
     {
       id: "junk",
-      label: "File Sampah",
+      label: t.overview.categoryJunk,
       bytes: junkBytes,
       barClass: "dist-segment--junk",
     },
     {
       id: "duplicate",
-      label: "File Duplikat",
+      label: t.overview.categoryDuplicates,
       bytes: duplicateBytes,
       barClass: "dist-segment--duplicate",
     },
     {
       id: "large",
-      label: "File Besar & Unduhan",
+      label: t.overview.categoryLarge,
       bytes: largeReviewableBytes,
       barClass: "dist-segment--large",
     },
     {
       id: "apps",
-      label: "Aplikasi Terkunci",
+      label: t.safety.labels.activeApp,
       bytes: lockedAppsBytes,
       barClass: "dist-segment--apps",
     },
@@ -69,26 +73,26 @@ export function StorageDistributionCard({
   }> = [
     {
       tab: "junk",
-      label: "File Sampah",
+      label: t.nav.junk.label,
       bytes: junkBytes,
-      countLabel: `${result.junkItems.length} item`,
-      statusHint: "Tercentang otomatis",
+      countLabel: t.common.items(result.junkItems.length),
+      statusHint: isId ? "Tercentang otomatis" : "Safe items auto-checked",
       barClass: "dist-segment--junk",
     },
     {
       tab: "duplicates",
-      label: "File Duplikat",
+      label: t.nav.duplicates.label,
       bytes: duplicateBytes,
-      countLabel: `${result.duplicateGroups.length} grup`,
-      statusHint: "Perlu tinjauan",
+      countLabel: t.common.groups(result.duplicateGroups.length),
+      statusHint: isId ? "Perlu tinjauan" : "Review first",
       barClass: "dist-segment--duplicate",
     },
     {
       tab: "largeAndApps",
-      label: "File Besar & Sisa Aplikasi",
+      label: t.nav.largeAndApps.label,
       bytes: largeReviewableBytes,
-      countLabel: `${result.largeAndAppItems.length} item`,
-      statusHint: "Perlu tinjauan",
+      countLabel: t.common.items(result.largeAndAppItems.length),
+      statusHint: isId ? "Perlu tinjauan" : "Review first",
       barClass: "dist-segment--large",
     },
   ];
@@ -96,14 +100,12 @@ export function StorageDistributionCard({
   return (
     <section
       className="surface-card dist-card"
-      aria-label="Distribusi potensi ruang lega per kategori"
+      aria-label={t.overview.distributionHeading}
     >
       <div className="dist-card__header">
-        <h2 className="section-heading">
-          Dari mana potensi ruang lega berasal?
-        </h2>
+        <h2 className="section-heading">{t.overview.distributionHeading}</h2>
         <span className="dist-card__total num-tabular">
-          Total temuan dapat ditinjau: {formatBytes(reviewableTotalBytes)}
+          {formatBytes(reviewableTotalBytes)}
         </span>
       </div>
 
@@ -112,7 +114,7 @@ export function StorageDistributionCard({
           <div
             className="well-box dist-bar"
             role="img"
-            aria-label={`Distribusi ruang: File Sampah ${formatPercent(junkBytes, fullDistributionBytes)}, File Duplikat ${formatPercent(duplicateBytes, fullDistributionBytes)}, File Besar ${formatPercent(largeReviewableBytes, fullDistributionBytes)}, Aplikasi Terkunci ${formatPercent(lockedAppsBytes, fullDistributionBytes)}`}
+            aria-label={`${t.overview.distributionHeading}: ${t.overview.categoryJunk} ${formatPercent(junkBytes, fullDistributionBytes)}, ${t.overview.categoryDuplicates} ${formatPercent(duplicateBytes, fullDistributionBytes)}, ${t.overview.categoryLarge} ${formatPercent(largeReviewableBytes, fullDistributionBytes)}, ${t.safety.labels.activeApp} ${formatPercent(lockedAppsBytes, fullDistributionBytes)}`}
           >
             {barSegments.map((seg) => {
               if (seg.bytes <= 0) {
@@ -150,10 +152,7 @@ export function StorageDistributionCard({
           </div>
         </>
       ) : (
-        <p className="hero-summary__subtext">
-          Tidak ditemukan tumpukan sampah atau duplikat baru pada area yang
-          dipindai.
-        </p>
+        <p className="hero-summary__subtext">{t.junk.emptyClean}</p>
       )}
 
       <div className="category-links">
