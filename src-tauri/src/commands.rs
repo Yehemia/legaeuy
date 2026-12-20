@@ -296,12 +296,21 @@ pub async fn execute_cleanup(
 
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let env = ClassificationEnv::from_system();
+        let app_index = AppIndex::load_from_windows();
         let running = collect_running_process_names();
         let backend = WindowsDeleteBackend;
 
-        execute_guarded_cleanup(&request, &session, &env, &running, &backend, |progress| {
-            let _ = app_clone.emit(EVENT_CLEANUP_PROGRESS, progress);
-        })
+        execute_guarded_cleanup(
+            &request,
+            &session,
+            &env,
+            &app_index,
+            &running,
+            &backend,
+            |progress| {
+                let _ = app_clone.emit(EVENT_CLEANUP_PROGRESS, progress);
+            },
+        )
         .map(|out| (request.scan_id, out))
     })
     .await
@@ -310,7 +319,7 @@ pub async fn execute_cleanup(
     let (scan_id, outcome) = outcome;
 
     if let Ok(mut cache) = scan_cache.lock() {
-        cache.remove_deleted_items(&scan_id, &outcome.succeeded_ids);
+        cache.remove_deleted_items(&scan_id, &outcome.succeeded_ids, &outcome.deleted_paths);
     }
 
     if outcome.batch_result.succeeded_count > 0 || !outcome.batch_result.skipped_items.is_empty() {

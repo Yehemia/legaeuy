@@ -167,6 +167,62 @@ impl CachedScanSession {
         session.app_index = Some(app_index);
         session
     }
+
+    /// Removes deleted IDs and any items located under `deleted_paths` across every cached tab
+    /// plus the lazy `FolderTreeStore`, keeping Gate 1 and Gate 3 invariants accurate.
+    pub fn remove_deleted_items(&mut self, deleted_ids: &HashSet<String>, deleted_paths: &[PathBuf]) {
+        if deleted_ids.is_empty() && deleted_paths.is_empty() {
+            return;
+        }
+
+        let mut all_deleted_paths: Vec<PathBuf> = deleted_paths.to_vec();
+        for id in deleted_ids {
+            if let Some(removed) = self.items_by_id.get(id) {
+                all_deleted_paths.push(PathBuf::from(&removed.path));
+            }
+        }
+
+        let is_under_deleted = |path_str: &str| -> bool {
+            let candidate = Path::new(path_str);
+            all_deleted_paths
+                .iter()
+                .any(|deleted| is_path_under_root(candidate, deleted))
+        };
+
+        let mut all_removed_ids: HashSet<String> = deleted_ids.clone();
+        for (id, item) in &self.items_by_id {
+            if is_under_deleted(&item.path) {
+                all_removed_ids.insert(id.clone());
+            }
+        }
+
+        for id in &all_removed_ids {
+            self.items_by_id.remove(id);
+            self.item_to_duplicate_group.remove(id);
+        }
+
+        if let Some(tree) = self.folder_tree.as_mut() {
+            if !all_deleted_paths.is_empty() {
+                tree.prune_deleted_paths(&all_deleted_paths);
+                self.payload.folder_map_root = Some(tree.root_summary());
+            }
+        }
+
+        for members in self.duplicate_group_members.values_mut() {
+            members.retain(|member_id| !all_removed_ids.contains(member_id));
+        }
+        self.payload
+            .junk_items
+            .retain(|item| !all_removed_ids.contains(&item.id) && !is_under_deleted(&item.path));
+        self.payload
+            .large_and_app_items
+            .retain(|item| !all_removed_ids.contains(&item.id) && !is_under_deleted(&item.path));
+        for group in &mut self.payload.duplicate_groups {
+            group
+                .members
+                .retain(|member| !all_removed_ids.contains(&member.id) && !is_under_deleted(&member.path));
+        }
+    }
 }
 
 /// Thread-safe coordinator for active scan cancellation and completed scan result caching.
@@ -256,10 +312,15 @@ impl ScanSessionCache {
             .filter(|session| session.scan_id == scan_id)
     }
 
-    /// Removes successfully deleted item IDs from the cached scan session so subsequent
-    /// cleanup batches keep Gate #1 and Gate #3 duplicate invariants accurate.
-    pub fn remove_deleted_items(&mut self, scan_id: &str, deleted_ids: &HashSet<String>) {
-        if deleted_ids.is_empty() {
+    /// Removes successfully deleted item IDs and any descendants under `deleted_paths`
+    /// from the cached scan session so subsequent cleanup batches stay accurate.
+    pub fn remove_deleted_items(
+        &mut self,
+        scan_id: &str,
+        deleted_ids: &HashSet<String>,
+        deleted_paths: &[PathBuf],
+    ) {
+        if deleted_ids.is_empty() && deleted_paths.is_empty() {
             return;
         }
         let Some(session) = self
@@ -270,35 +331,7 @@ impl ScanSessionCache {
             return;
         };
 
-        let mut deleted_paths: Vec<PathBuf> = Vec::new();
-        for id in deleted_ids {
-            if let Some(removed) = session.items_by_id.remove(id) {
-                deleted_paths.push(PathBuf::from(removed.path));
-            }
-            session.item_to_duplicate_group.remove(id);
-        }
-        if let Some(tree) = session.folder_tree.as_mut() {
-            if !deleted_paths.is_empty() {
-                tree.prune_deleted_paths(&deleted_paths);
-                session.payload.folder_map_root = Some(tree.root_summary());
-            }
-        }
-        for members in session.duplicate_group_members.values_mut() {
-            members.retain(|member_id| !deleted_ids.contains(member_id));
-        }
-        session
-            .payload
-            .junk_items
-            .retain(|item| !deleted_ids.contains(&item.id));
-        session
-            .payload
-            .large_and_app_items
-            .retain(|item| !deleted_ids.contains(&item.id));
-        for group in &mut session.payload.duplicate_groups {
-            group
-                .members
-                .retain(|member| !deleted_ids.contains(&member.id));
-        }
+        session.remove_deleted_items(deleted_ids, deleted_paths);
     }
 
     pub fn has_active_scan(&self) -> bool {

@@ -1,17 +1,19 @@
 pub mod elevated_worker;
 pub mod shell_delete;
 
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sysinfo::{ProcessesToUpdate, System};
 
+use crate::classifier::app_registry::AppIndex;
 use crate::classifier::rules::{match_system_lock, ClassificationEnv};
 use crate::models::{
     CleanupProgressEvent, DeleteBatchResult, DeleteMode, DeleteRequest, SafetyLevel, ScanItem,
     SkipReasonCode, SkippedCleanupItem,
 };
+use crate::scanner::walker::{is_path_under_root, normalize_path_key};
 use crate::scanner::CachedScanSession;
 
 use elevated_worker::{invoke_elevated_permanent_delete, ElevatedDeleteReport, ElevatedTarget};
@@ -49,11 +51,90 @@ impl DeleteBackend for WindowsDeleteBackend {
     }
 }
 
-/// Result returned by [`execute_guarded_cleanup`] including the exact IDs that were deleted.
+/// Result returned by [`execute_guarded_cleanup`] including the exact IDs and paths deleted.
 #[derive(Debug, Clone)]
 pub struct CleanupExecutionOutcome {
     pub batch_result: DeleteBatchResult,
     pub succeeded_ids: HashSet<String>,
+    pub deleted_paths: Vec<PathBuf>,
+}
+
+struct ResolvedTarget {
+    item: ScanItem,
+    contains_locked_descendant: bool,
+    is_synthetic_summary: bool,
+}
+
+struct ExecutionTarget {
+    item: ScanItem,
+    covered_ids: Vec<String>,
+}
+
+fn protected_ancestor_roots(env: &ClassificationEnv) -> [PathBuf; 8] {
+    [
+        env.windows_dir.clone(),
+        PathBuf::from(r"C:\Windows"),
+        env.program_files.clone(),
+        env.program_files_x86.clone(),
+        env.program_data.join("Microsoft"),
+        env.program_files.join("WindowsApps"),
+        env.local_app_data.join("Microsoft").join("Windows"),
+        env.local_app_data.join("Packages"),
+    ]
+}
+
+fn path_segment_depth(norm_key: &str) -> usize {
+    norm_key.split('\\').filter(|seg| !seg.is_empty()).count()
+}
+
+/// Drops any child target strictly inside an already-kept selected directory (and exact path
+/// duplicates) while keeping track of all covered IDs so pruning clears them atomically.
+fn deduplicate_nested_targets(resolved_targets: Vec<ResolvedTarget>) -> Vec<ExecutionTarget> {
+    let mut keyed: Vec<(usize, String, bool, ScanItem)> = resolved_targets
+        .into_iter()
+        .map(|target| {
+            let key = normalize_path_key(Path::new(&target.item.path));
+            let depth = path_segment_depth(&key);
+            let is_dir = target.item.is_directory;
+            (depth, key, is_dir, target.item)
+        })
+        .collect();
+
+    // Shallowest first; on equal depth/key, prefer directory entry before file entry.
+    keyed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| b.2.cmp(&a.2)));
+
+    let mut kept: Vec<ExecutionTarget> = Vec::new();
+    let mut kept_dir_paths: Vec<(usize, PathBuf)> = Vec::new();
+    let mut exact_key_to_kept_idx: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+
+    for (_, key, is_dir, item) in keyed {
+        if let Some(&existing_idx) = exact_key_to_kept_idx.get(&key) {
+            kept[existing_idx].covered_ids.push(item.id);
+            continue;
+        }
+
+        let item_path = Path::new(&item.path);
+        if let Some((parent_idx, _)) = kept_dir_paths
+            .iter()
+            .find(|(_, kept_dir)| is_path_under_root(item_path, kept_dir))
+        {
+            kept[*parent_idx].covered_ids.push(item.id);
+            continue;
+        }
+
+        let idx = kept.len();
+        if is_dir {
+            kept_dir_paths.push((idx, PathBuf::from(&item.path)));
+        }
+        exact_key_to_kept_idx.insert(key, idx);
+        kept.push(ExecutionTarget {
+            covered_ids: vec![item.id.clone()],
+            item,
+        });
+    }
+
+    kept
 }
 
 /// Collects lowercase executable names of all running processes via `sysinfo`.
@@ -72,6 +153,7 @@ pub fn execute_guarded_cleanup<B, F>(
     request: &DeleteRequest,
     session: &CachedScanSession,
     env: &ClassificationEnv,
+    app_index: &AppIndex,
     running_processes: &HashSet<String>,
     backend: &B,
     mut on_progress: F,
@@ -99,76 +181,154 @@ where
     }
 
     // -------------------------------------------------------------------------
-    // Gate 1: Verify every selectedItemId exists in the verified in-memory scan cache.
+    // Gate 1: Verify every selectedItemId exists in the verified in-memory scan cache
+    // or falls back to the lazy FolderTreeStore.
     // -------------------------------------------------------------------------
-    let mut resolved_items: Vec<ScanItem> = Vec::with_capacity(unique_ids.len());
+    let mut resolved_targets: Vec<ResolvedTarget> = Vec::with_capacity(unique_ids.len());
     for id in &unique_ids {
-        let Some(item) = session.items_by_id.get(id) else {
-            return Err(format!(
-                "Item dengan ID '{}' tidak ditemukan pada hasil scan aktif. Permintaan ditolak demi keamanan.",
-                id
-            ));
-        };
-        resolved_items.push(item.clone());
+        if let Some(item) = session.items_by_id.get(id) {
+            resolved_targets.push(ResolvedTarget {
+                item: item.clone(),
+                contains_locked_descendant: false,
+                is_synthetic_summary: false,
+            });
+            continue;
+        }
+        if let Some(resolved) = session.folder_tree.as_ref().and_then(|tree| {
+            tree.resolve_item_by_id(id, env, app_index, &session.active_process_paths)
+        }) {
+            resolved_targets.push(ResolvedTarget {
+                item: resolved.item,
+                contains_locked_descendant: resolved.contains_locked_descendant,
+                is_synthetic_summary: resolved.is_synthetic_summary,
+            });
+            continue;
+        }
+        return Err(format!(
+            "Item dengan ID '{}' tidak ditemukan pada hasil scan aktif. Permintaan ditolak demi keamanan.",
+            id
+        ));
     }
 
     // -------------------------------------------------------------------------
-    // Gate 2: Hard-reject any Locked item or absolute system path (`SR-SYS-*`).
+    // Gate 2: Hard-reject Locked items, synthetic summaries, folders containing locked
+    // descendants, system paths (`SR-SYS-*`), and ancestors of system/MSIX roots or active apps.
     // -------------------------------------------------------------------------
-    for item in &resolved_items {
+    let ancestor_roots = protected_ancestor_roots(env);
+    for target in &resolved_targets {
+        let item = &target.item;
+        if target.is_synthetic_summary {
+            return Err(format!(
+                "Ubin ringkasan sistem '{}' tidak dapat dihapus oleh LegaEuy.",
+                item.display_name
+            ));
+        }
+        if target.contains_locked_descendant {
+            return Err(format!(
+                "Folder '{}' memuat file sistem atau aplikasi aktif di dalamnya sehingga penghapusan utuh ditolak.",
+                item.display_name
+            ));
+        }
         if item.safety_level == SafetyLevel::Locked {
             return Err(format!(
                 "Item '{}' berstatus Dikunci ({}) dan tidak boleh dihapus oleh LegaEuy.",
                 item.display_name, item.explanation.rule_code
             ));
         }
-        if let Some(sys_rule) = match_system_lock(Path::new(&item.path), env) {
+        let item_path = Path::new(&item.path);
+        if let Some(sys_rule) = match_system_lock(item_path, env) {
             return Err(format!(
                 "Jalur '{}' termasuk area sistem terkunci ({}) dan ditolak oleh validator backend.",
                 item.path, sys_rule
             ));
         }
+        if item.is_directory {
+            if ancestor_roots
+                .iter()
+                .any(|protected| is_path_under_root(protected, item_path))
+            {
+                return Err(format!(
+                    "Folder '{}' merupakan folder induk dari area sistem atau paket Windows yang dilindungi dan ditolak oleh validator backend.",
+                    item.path
+                ));
+            }
+            if let Some(app) = app_index.find_app_under_dir(item_path) {
+                return Err(format!(
+                    "Folder '{}' memuat instalasi aplikasi aktif '{}' dan tidak boleh dihapus utuh. Gunakan Pengaturan Aplikasi Windows untuk uninstall.",
+                    item.path, app.display_name
+                ));
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
-    // Gate 3: By default never allow 100% of a duplicate group to be deleted,
-    // unless the user explicitly opted in for that specific groupId.
+    // Gate 3: Strict path-based duplicate protection (Decision 2B).
+    // Never allow 100% of a duplicate group to be deleted by direct ID, exact file path,
+    // or parent directory containment unless explicitly opted in for that groupId.
     // -------------------------------------------------------------------------
     let allowed_full_groups: HashSet<&str> = request
         .allow_delete_all_duplicate_group_ids
         .iter()
         .map(String::as_str)
         .collect();
-    let mut selected_per_group: HashMap<&str, usize> = HashMap::new();
-    for item in &resolved_items {
-        if let Some(group_id) = session.item_to_duplicate_group.get(&item.id) {
-            *selected_per_group.entry(group_id.as_str()).or_insert(0) += 1;
+    let selected_id_set: HashSet<&str> = resolved_targets
+        .iter()
+        .map(|target| target.item.id.as_str())
+        .collect();
+    let selected_file_keys: HashSet<String> = resolved_targets
+        .iter()
+        .filter(|target| !target.item.is_directory)
+        .map(|target| normalize_path_key(Path::new(&target.item.path)))
+        .collect();
+    let selected_dir_paths: Vec<&Path> = resolved_targets
+        .iter()
+        .filter(|target| target.item.is_directory)
+        .map(|target| Path::new(&target.item.path))
+        .collect();
+
+    for group in &session.payload.duplicate_groups {
+        if group.members.is_empty() || allowed_full_groups.contains(group.group_id.as_str()) {
+            continue;
         }
-    }
-    for (group_id, selected_count) in selected_per_group {
-        if let Some(all_members) = session.duplicate_group_members.get(group_id) {
-            if all_members.is_empty()
-                || (selected_count >= all_members.len() && !allowed_full_groups.contains(group_id))
-            {
-                return Err(
-                    "Penghapusan ditolak: minimal satu salinan asli pada setiap grup duplikat wajib dipertahankan, kecuali kamu secara khusus membuka kunci hapus penuh untuk grup tersebut."
-                        .to_string(),
-                );
+        let all_members_hit = group.members.iter().all(|member| {
+            if selected_id_set.contains(member.id.as_str()) {
+                return true;
             }
+            let member_path = Path::new(&member.path);
+            let member_key = normalize_path_key(member_path);
+            if selected_file_keys.contains(&member_key) {
+                return true;
+            }
+            selected_dir_paths
+                .iter()
+                .any(|dir_path| is_path_under_root(member_path, dir_path))
+        });
+        if all_members_hit {
+            return Err(
+                "Penghapusan ditolak: minimal satu salinan asli pada setiap grup duplikat wajib dipertahankan, kecuali kamu secara khusus membuka kunci hapus penuh untuk grup tersebut."
+                    .to_string(),
+            );
         }
     }
+
+    // -------------------------------------------------------------------------
+    // Deduplicate nested parent + child selections after Gates 1-3 validate all items.
+    // -------------------------------------------------------------------------
+    let execution_targets = deduplicate_nested_targets(resolved_targets);
 
     // -------------------------------------------------------------------------
     // Gate 4: Skip browser cache units whose associated browser process is running.
     // -------------------------------------------------------------------------
-    let total_count = resolved_items.len();
+    let total_count = execution_targets.len();
     let mut succeeded_count = 0usize;
     let mut reclaimed_bytes = 0u64;
     let mut succeeded_ids = HashSet::new();
+    let mut deleted_paths: Vec<PathBuf> = Vec::new();
     let mut skipped_items = Vec::new();
-    let mut elevated_permanent_queue: Vec<ScanItem> = Vec::new();
+    let mut elevated_permanent_queue: Vec<ExecutionTarget> = Vec::new();
 
-    for (idx, item) in resolved_items.into_iter().enumerate() {
+    for (idx, target) in execution_targets.into_iter().enumerate() {
+        let item = target.item;
         on_progress(CleanupProgressEvent {
             processed_count: idx + 1,
             total_count,
@@ -196,7 +356,8 @@ where
                 Ok(()) => {
                     succeeded_count += 1;
                     reclaimed_bytes = reclaimed_bytes.saturating_add(item.size_bytes);
-                    succeeded_ids.insert(item.id);
+                    deleted_paths.push(PathBuf::from(&item.path));
+                    succeeded_ids.extend(target.covered_ids);
                 }
                 Err((reason_code, user_message)) => {
                     skipped_items.push(SkippedCleanupItem {
@@ -210,13 +371,17 @@ where
             },
             DeleteMode::Permanent => {
                 if item.explanation.requires_admin_to_clean {
-                    elevated_permanent_queue.push(item);
+                    elevated_permanent_queue.push(ExecutionTarget {
+                        item,
+                        covered_ids: target.covered_ids,
+                    });
                 } else {
                     match backend.delete_permanent_standard(&item) {
                         Ok(()) => {
                             succeeded_count += 1;
                             reclaimed_bytes = reclaimed_bytes.saturating_add(item.size_bytes);
-                            succeeded_ids.insert(item.id);
+                            deleted_paths.push(PathBuf::from(&item.path));
+                            succeeded_ids.extend(target.covered_ids);
                         }
                         Err((reason_code, user_message)) => {
                             skipped_items.push(SkippedCleanupItem {
@@ -237,10 +402,10 @@ where
     if !elevated_permanent_queue.is_empty() {
         let targets: Vec<ElevatedTarget> = elevated_permanent_queue
             .iter()
-            .map(|item| ElevatedTarget {
-                path: item.path.clone(),
-                display_name: item.display_name.clone(),
-                size_bytes: item.size_bytes,
+            .map(|target| ElevatedTarget {
+                path: target.item.path.clone(),
+                display_name: target.item.display_name.clone(),
+                size_bytes: target.item.size_bytes,
             })
             .collect();
 
@@ -248,21 +413,22 @@ where
             Ok(report) => {
                 let ok_paths: HashSet<&str> =
                     report.succeeded_paths.iter().map(String::as_str).collect();
-                for item in &elevated_permanent_queue {
-                    if ok_paths.contains(item.path.as_str()) {
+                for target in elevated_permanent_queue {
+                    if ok_paths.contains(target.item.path.as_str()) {
                         succeeded_count += 1;
-                        reclaimed_bytes = reclaimed_bytes.saturating_add(item.size_bytes);
-                        succeeded_ids.insert(item.id.clone());
+                        reclaimed_bytes = reclaimed_bytes.saturating_add(target.item.size_bytes);
+                        deleted_paths.push(PathBuf::from(&target.item.path));
+                        succeeded_ids.extend(target.covered_ids);
                     }
                 }
                 skipped_items.extend(report.skipped_items);
             }
             Err((reason_code, user_message)) => {
-                for item in elevated_permanent_queue {
+                for target in elevated_permanent_queue {
                     skipped_items.push(SkippedCleanupItem {
-                        path: item.path,
-                        display_name: item.display_name,
-                        size_bytes: item.size_bytes,
+                        path: target.item.path,
+                        display_name: target.item.display_name,
+                        size_bytes: target.item.size_bytes,
                         reason_code,
                         user_message: user_message.clone(),
                     });
@@ -285,6 +451,7 @@ where
             timestamp_unix_sec,
         },
         succeeded_ids,
+        deleted_paths,
     })
 }
 
