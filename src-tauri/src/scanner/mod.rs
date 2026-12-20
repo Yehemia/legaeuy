@@ -13,12 +13,17 @@ use sysinfo::{ProcessesToUpdate, System};
 use uuid::Uuid;
 
 use crate::classifier::app_registry::AppIndex;
-use crate::classifier::downloads_inspect::{is_archive_or_image, is_installer_extension};
-use crate::classifier::rules::{match_system_lock, ClassificationEnv};
-use crate::classifier::{classify_item, ClassifyInput};
+use crate::classifier::downloads_inspect::{
+    dir_contains_binary_extensions, is_archive_or_image, is_installer_extension,
+};
+use crate::classifier::rules::{
+    dev_cache_roots, is_pure_junk_root_dir, match_system_lock, shader_cache_roots,
+    ClassificationEnv,
+};
+use crate::classifier::{classify_item, ClassificationResult, ClassifyInput};
 use crate::models::{
-    FindingCategory, SafetyLevel, ScanItem, ScanMode, ScanProgressEvent, ScanResultPayload,
-    StartScanRequest,
+    FindingCategory, SafetyExplanation, SafetyLevel, ScanItem, ScanMode, ScanProgressEvent,
+    ScanResultPayload, StartScanRequest,
 };
 
 use duplicates::{find_duplicates, DuplicateCandidate};
@@ -341,6 +346,30 @@ where
                 return Ok(None);
             }
 
+            inspect_appdata_dirs(
+                env,
+                app_index,
+                active_process_paths,
+                request.min_large_file_bytes,
+                None,
+                cancel_token,
+                &mut large_and_app_items,
+                &mut seen_large_paths,
+                &mut |p| {
+                    emit_progress(
+                        "large_and_apps",
+                        p,
+                        scanned_files_count,
+                        discovered_bytes,
+                        None,
+                        None,
+                    );
+                },
+            );
+            if cancel_token.load(Ordering::Acquire) {
+                return Ok(None);
+            }
+
             // Collect duplicate candidates & large files from Downloads and user profile roots.
             let quick_roots = quick_scan_user_roots(env);
             for root in quick_roots {
@@ -406,6 +435,35 @@ where
                     app_index,
                     active_process_paths,
                     request.min_large_file_bytes,
+                    cancel_token,
+                    &mut large_and_app_items,
+                    &mut seen_large_paths,
+                    &mut |p| {
+                        emit_progress(
+                            "large_and_apps",
+                            p,
+                            scanned_files_count,
+                            discovered_bytes,
+                            None,
+                            None,
+                        );
+                    },
+                );
+                if cancel_token.load(Ordering::Acquire) {
+                    return Ok(None);
+                }
+            }
+
+            if request.mode == ScanMode::DeepDrive
+                && (is_path_under_root(&env.local_app_data, &target)
+                    || is_path_under_root(&env.roaming_app_data, &target))
+            {
+                inspect_appdata_dirs(
+                    env,
+                    app_index,
+                    active_process_paths,
+                    request.min_large_file_bytes,
+                    Some(&target),
                     cancel_token,
                     &mut large_and_app_items,
                     &mut seen_large_paths,
@@ -644,6 +702,246 @@ fn inspect_program_files_dirs<F>(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn inspect_appdata_dirs<F>(
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    target_filter: Option<&Path>,
+    cancel_token: &AtomicBool,
+    out: &mut Vec<ScanItem>,
+    seen: &mut HashSet<String>,
+    on_item: &mut F,
+) where
+    F: FnMut(&Path),
+{
+    let mut appdata_roots: Vec<(&Path, bool)> = Vec::new();
+    if target_filter.is_none_or(|t| is_path_under_root(&env.local_app_data, t)) {
+        appdata_roots.push((&env.local_app_data, true));
+    }
+    if normalize_path_key(&env.roaming_app_data) != normalize_path_key(&env.local_app_data)
+        && target_filter.is_none_or(|t| is_path_under_root(&env.roaming_app_data, t))
+    {
+        appdata_roots.push((&env.roaming_app_data, false));
+    }
+
+    for (appdata_root, is_local) in appdata_roots {
+        if cancel_token.load(Ordering::Acquire)
+            || !appdata_root.is_dir()
+            || is_reparse_point(appdata_root)
+        {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(appdata_root) else {
+            continue;
+        };
+
+        for entry in entries.flatten() {
+            if cancel_token.load(Ordering::Acquire) {
+                break;
+            }
+            let path = entry.path();
+            if is_reparse_or_cloud_placeholder(&path) {
+                continue;
+            }
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if !meta.is_dir() {
+                continue;
+            }
+
+            let name_lower = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if matches!(
+                name_lower.as_str(),
+                "packages" | "temp" | "legaeuy" | "com.legaeuy.app"
+            ) {
+                continue;
+            }
+            if is_pure_junk_root_dir(&path, env) {
+                continue;
+            }
+
+            if is_local && name_lower == "programs" {
+                inspect_appdata_container(
+                    &path,
+                    true,
+                    env,
+                    app_index,
+                    active_process_paths,
+                    min_large_file_bytes,
+                    cancel_token,
+                    out,
+                    seen,
+                    on_item,
+                );
+                continue;
+            }
+
+            if is_local && name_lower == "microsoft" {
+                inspect_appdata_container(
+                    &path,
+                    false,
+                    env,
+                    app_index,
+                    active_process_paths,
+                    min_large_file_bytes,
+                    cancel_token,
+                    out,
+                    seen,
+                    on_item,
+                );
+                continue;
+            }
+
+            classify_and_push_appdata_dir(
+                &path,
+                &meta,
+                false,
+                env,
+                app_index,
+                active_process_paths,
+                min_large_file_bytes,
+                cancel_token,
+                out,
+                seen,
+                on_item,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn inspect_appdata_container<F>(
+    container_dir: &Path,
+    is_programs_container: bool,
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    cancel_token: &AtomicBool,
+    out: &mut Vec<ScanItem>,
+    seen: &mut HashSet<String>,
+    on_item: &mut F,
+) where
+    F: FnMut(&Path),
+{
+    let Ok(entries) = fs::read_dir(container_dir) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        if cancel_token.load(Ordering::Acquire) {
+            break;
+        }
+        let sub_path = entry.path();
+        if is_reparse_or_cloud_placeholder(&sub_path) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&sub_path) else {
+            continue;
+        };
+        if !meta.is_dir() {
+            continue;
+        }
+        if is_pure_junk_root_dir(&sub_path, env) {
+            continue;
+        }
+        if !is_programs_container {
+            let sub_name_lower = sub_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if sub_name_lower == "windows" || match_system_lock(&sub_path, env).is_some() {
+                continue;
+            }
+        }
+
+        classify_and_push_appdata_dir(
+            &sub_path,
+            &meta,
+            is_programs_container,
+            env,
+            app_index,
+            active_process_paths,
+            min_large_file_bytes,
+            cancel_token,
+            out,
+            seen,
+            on_item,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn classify_and_push_appdata_dir<F>(
+    dir_path: &Path,
+    meta: &fs::Metadata,
+    lock_if_contains_exe: bool,
+    env: &ClassificationEnv,
+    app_index: &AppIndex,
+    active_process_paths: &[PathBuf],
+    min_large_file_bytes: u64,
+    cancel_token: &AtomicBool,
+    out: &mut Vec<ScanItem>,
+    seen: &mut HashSet<String>,
+    on_item: &mut F,
+) where
+    F: FnMut(&Path),
+{
+    let (size_bytes, _, cancelled) = directory_physical_size(dir_path, cancel_token);
+    if cancelled || size_bytes < min_large_file_bytes {
+        return;
+    }
+
+    let mut input = ClassifyInput::dir(dir_path);
+    input.active_process_paths = active_process_paths;
+    let mut classified = classify_item(&input, env, app_index);
+
+    if lock_if_contains_exe && classified.safety_level != SafetyLevel::Locked {
+        let has_binary = dir_contains_binary_extensions(dir_path, &["exe", "sys", "com"], 5);
+        let has_running = active_process_paths
+            .iter()
+            .any(|proc_path| is_path_under_root(proc_path, dir_path));
+        if has_binary || has_running {
+            classified = ClassificationResult {
+                safety_level: SafetyLevel::Locked,
+                explanation: SafetyExplanation {
+                    headline: "Folder program aktif di dalam AppData\\Local\\Programs."
+                        .to_string(),
+                    detail: "Folder ini berisi berkas program (.exe, .sys, atau .com) atau proses aplikasi per-pengguna yang sedang berjalan. Penghapusan manual dikunci demi mencegah program penting rusak.".to_string(),
+                    owning_app_name: None,
+                    owning_publisher: None,
+                    rule_code: "SR-APP-EXE-PF".to_string(),
+                    is_cloud_synced: false,
+                    requires_admin_to_clean: false,
+                    can_open_uninstaller: true,
+                },
+                associated_process: None,
+                default_checked: false,
+            };
+        }
+    }
+
+    let key = normalize_path_key(dir_path);
+    if seen.insert(key) {
+        on_item(dir_path);
+        out.push(build_large_or_app_item(
+            dir_path,
+            true,
+            size_bytes,
+            system_time_to_u64(meta.modified()),
+            classified,
+        ));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn collect_walk_findings<F>(
     root: &Path,
     env: &ClassificationEnv,
@@ -665,7 +963,7 @@ fn collect_walk_findings<F>(
     }
 
     // Exclude OS-locked, already-handled, and volatile internal roots unless explicitly targeted.
-    let candidate_excluded_roots = [
+    let mut candidate_excluded_roots = vec![
         env.windows_dir.clone(),
         env.program_files.clone(),
         env.program_files_x86.clone(),
@@ -674,10 +972,13 @@ fn collect_walk_findings<F>(
         env.local_app_data.join("Microsoft").join("Windows"),
         env.local_app_data.join("Packages"),
         env.temp_dir.clone(),
+        env.local_app_data.join("CrashDumps"),
         root.join("$Recycle.Bin"),
         root.join("System Volume Information"),
         root.join("Recovery"),
     ];
+    candidate_excluded_roots.extend(shader_cache_roots(env));
+    candidate_excluded_roots.extend(dev_cache_roots(env));
     let excluded_roots: Vec<PathBuf> = candidate_excluded_roots
         .into_iter()
         .filter(|excluded| !is_path_under_root(root, excluded))
@@ -804,11 +1105,16 @@ fn collect_walk_findings<F>(
 
 fn quick_scan_user_roots(env: &ClassificationEnv) -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    if env.downloads_dir.is_dir() {
+    if env.downloads_dir.is_dir() && !is_reparse_point(&env.downloads_dir) {
         roots.push(env.downloads_dir.clone());
     }
-    if let Some(profile_dir) = env.downloads_dir.parent() {
-        for sub in ["Documents", "Desktop", "Pictures", "Videos"] {
+    let profile_dir = if env.user_profile.is_dir() {
+        Some(env.user_profile.as_path())
+    } else {
+        env.downloads_dir.parent()
+    };
+    if let Some(profile_dir) = profile_dir {
+        for sub in ["Documents", "Desktop", "Pictures", "Videos", "Music"] {
             let candidate = profile_dir.join(sub);
             if candidate.is_dir() && !is_reparse_point(&candidate) {
                 roots.push(candidate);

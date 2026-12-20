@@ -212,12 +212,19 @@ fn is_msix_teams_webview_cache_segments(rel: &[String]) -> bool {
             .all(|(actual, expected)| actual == expected)
 }
 
-fn shader_cache_roots(env: &ClassificationEnv) -> [PathBuf; 3] {
+pub fn shader_cache_roots(env: &ClassificationEnv) -> [PathBuf; 3] {
     [
         env.local_app_data.join("D3DSCache"),
         env.local_app_data.join("NVIDIA").join("DXCache"),
         env.local_app_data.join("AMD").join("DxCache"),
     ]
+}
+
+pub fn dev_cache_roots(env: &ClassificationEnv) -> Vec<PathBuf> {
+    dev_cache_specs(env)
+        .into_iter()
+        .map(|(root, _, _)| root)
+        .collect()
 }
 
 fn dev_cache_specs(env: &ClassificationEnv) -> [(PathBuf, &'static str, &'static str); 11] {
