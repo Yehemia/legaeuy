@@ -236,7 +236,7 @@ impl ScanSessionCache {
     pub fn begin_scan(&mut self) -> Result<(String, Arc<AtomicBool>), String> {
         if let Some(ref running) = self.active {
             return Err(format!(
-                "Pemindaian lain ({}) masih berjalan. Batalkan terlebih dahulu sebelum memulai scan baru.",
+                "Another scan ({}) is still running. Cancel it before starting a new scan.",
                 running.scan_id
             ));
         }
@@ -256,7 +256,7 @@ impl ScanSessionCache {
                 return Ok(());
             }
         }
-        Err("Tidak ada pemindaian aktif dengan ID tersebut.".to_string())
+        Err("No active scan was found with that ID.".to_string())
     }
 
     pub fn finish_scan(&mut self, scan_id: &str, payload: ScanResultPayload) {
@@ -646,11 +646,11 @@ where
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .ok_or_else(|| "Jalur folder atau drive target wajib dipilih.".to_string())?;
+                .ok_or_else(|| "Target folder or drive path is required.".to_string())?;
             let target = PathBuf::from(target_str);
             if !target.is_dir() {
                 return Err(format!(
-                    "Lokasi target '{}' tidak ditemukan atau tidak dapat diakses.",
+                    "Target location '{}' was not found or cannot be accessed.",
                     target_str
                 ));
             }

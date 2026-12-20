@@ -85,7 +85,7 @@ pub fn start_scan(
         let mut cache = state
             .scan_cache
             .lock()
-            .map_err(|_| "Gagal mengunci status pemindaian.".to_string())?;
+            .map_err(|_| "Failed to lock scan state.".to_string())?;
         cache.begin_scan()?
     };
 
@@ -237,15 +237,14 @@ pub fn get_folder_children(
     let cache = state
         .scan_cache
         .lock()
-        .map_err(|_| "Gagal membaca cache hasil pemindaian.".to_string())?;
+        .map_err(|_| "Failed to read cached scan results.".to_string())?;
     let session = cache
         .get_session(&request.scan_id)
         .ok_or_else(|| {
-            "Hasil pemindaian tidak ditemukan atau sudah kedaluwarsa. Jalankan scan ulang."
-                .to_string()
+            "Scan results were not found or have expired. Please run a new scan.".to_string()
         })?;
     let tree = session.folder_tree.as_ref().ok_or_else(|| {
-        "Peta folder belum tersedia untuk sesi pemindaian ini.".to_string()
+        "Folder map is not available for this scan session.".to_string()
     })?;
 
     let env_fallback;
@@ -286,7 +285,7 @@ pub fn cancel_scan(scan_id: String, state: State<'_, AppState>) -> Result<(), St
     let mut cache = state
         .scan_cache
         .lock()
-        .map_err(|_| "Gagal mengunci status pemindaian.".to_string())?;
+        .map_err(|_| "Failed to lock scan state.".to_string())?;
     cache.cancel_scan(&scan_id)
 }
 
@@ -302,13 +301,12 @@ pub async fn execute_cleanup(
         let cache = state
             .scan_cache
             .lock()
-            .map_err(|_| "Gagal membaca cache hasil pemindaian.".to_string())?;
+            .map_err(|_| "Failed to read cached scan results.".to_string())?;
         cache
             .get_session(&request.scan_id)
             .cloned()
             .ok_or_else(|| {
-                "Hasil pemindaian tidak ditemukan atau sudah kedaluwarsa. Jalankan scan ulang."
-                    .to_string()
+                "Scan results were not found or have expired. Please run a new scan.".to_string()
             })?
     };
 
@@ -346,7 +344,7 @@ pub async fn execute_cleanup(
         .map(|out| (request.scan_id, out))
     })
     .await
-    .map_err(|e| format!("Gagal menjalankan proses pembersihan: {e}"))??;
+    .map_err(|e| format!("Failed to run cleanup task: {e}"))??;
 
     let (scan_id, outcome) = outcome;
 
@@ -424,7 +422,7 @@ fn open_in_explorer_shell(normalized_path: &str) -> Result<(), String> {
 
     // SAFETY: Dedicated STA thread created solely for this Shell call.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok() }
-        .map_err(|e| format!("Gagal menginisialisasi COM STA: {e}"))?;
+        .map_err(|e| format!("Failed to initialize COM STA: {e}"))?;
     let _com = ComGuard;
 
     let to_wide = |p: &Path| -> Vec<u16> {
@@ -440,7 +438,7 @@ fn open_in_explorer_shell(normalized_path: &str) -> Result<(), String> {
     // SAFETY: `wide_target` is null-terminated UTF-16 alive for `ILCreateFromPathW`.
     let item_pidl = PidlGuard(unsafe { ILCreateFromPathW(PCWSTR(wide_target.as_ptr())) });
     if item_pidl.0.is_null() {
-        return Err("Gagal membentuk PIDL target untuk File Explorer.".to_string());
+        return Err("Failed to build target PIDL for File Explorer.".to_string());
     }
 
     if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
@@ -461,7 +459,7 @@ fn open_in_explorer_shell(normalized_path: &str) -> Result<(), String> {
                         0,
                     )
                 }
-                .map_err(|e| format!("SHOpenFolderAndSelectItems gagal: {e}"));
+                .map_err(|e| format!("SHOpenFolderAndSelectItems failed: {e}"));
             }
         }
     }
@@ -469,7 +467,7 @@ fn open_in_explorer_shell(normalized_path: &str) -> Result<(), String> {
     // Drive root or path without parent: open folder directly.
     // SAFETY: `item_pidl.0` is a valid ITEMIDLIST and `cidl` is None (0).
     unsafe { SHOpenFolderAndSelectItems(item_pidl.0.cast_const(), None, 0) }
-        .map_err(|e| format!("SHOpenFolderAndSelectItems gagal: {e}"))
+        .map_err(|e| format!("SHOpenFolderAndSelectItems failed: {e}"))
 }
 
 /// 5. Opens Windows File Explorer highlighting the selected file or folder.
@@ -477,13 +475,13 @@ fn open_in_explorer_shell(normalized_path: &str) -> Result<(), String> {
 pub fn open_in_explorer(path: String) -> Result<(), String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
-        return Err("Jalur berkas kosong.".to_string());
+        return Err("File path is empty.".to_string());
     }
 
     let normalized = normalize_windows_explorer_path(trimmed);
     let target = Path::new(&normalized);
     if !target.exists() {
-        return Err("Berkas atau folder sudah tidak ditemukan di disk.".to_string());
+        return Err("File or folder no longer exists on disk.".to_string());
     }
 
     #[cfg(windows)]
@@ -493,7 +491,7 @@ pub fn open_in_explorer(path: String) -> Result<(), String> {
         let path_owned = normalized.clone();
         let shell_result = std::thread::spawn(move || open_in_explorer_shell(&path_owned))
             .join()
-            .map_err(|_| "Thread pembuka File Explorer berhenti tidak terduga.".to_string())?;
+            .map_err(|_| "File Explorer thread stopped unexpectedly.".to_string())?;
 
         if shell_result.is_ok() {
             return Ok(());
@@ -502,12 +500,12 @@ pub fn open_in_explorer(path: String) -> Result<(), String> {
         Command::new("explorer.exe")
             .raw_arg(build_explorer_select_raw_arg(&normalized))
             .spawn()
-            .map_err(|e| format!("Gagal membuka File Explorer: {e}"))?;
+            .map_err(|e| format!("Failed to open File Explorer: {e}"))?;
         Ok(())
     }
     #[cfg(not(windows))]
     {
-        Err("Perintah buka di Explorer hanya tersedia di Windows.".to_string())
+        Err("Open in Explorer is only available on Windows.".to_string())
     }
 }
 
@@ -520,12 +518,12 @@ pub fn open_windows_uninstall(app_name: Option<String>) -> Result<(), String> {
         Command::new("cmd")
             .args(["/C", "start", "", "ms-settings:appsfeatures"])
             .spawn()
-            .map_err(|e| format!("Gagal membuka Pengaturan Aplikasi Windows: {e}"))?;
+            .map_err(|e| format!("Failed to open Windows Apps settings: {e}"))?;
         Ok(())
     }
     #[cfg(not(windows))]
     {
-        Err("Pengaturan Uninstall Windows hanya tersedia di Windows.".to_string())
+        Err("Windows Uninstall settings are only available on Windows.".to_string())
     }
 }
 
@@ -549,7 +547,7 @@ pub fn sanitize_excluded_paths(raw: &[String]) -> Result<Vec<String>, String> {
                 && bytes[2] == b'\\');
         if is_bare_drive {
             return Err(format!(
-                "Root drive '{}' tidak dapat dikecualikan. Pilih folder atau berkas spesifik di dalamnya.",
+                "Drive root '{}' cannot be excluded. Pick a specific folder or file inside it.",
                 normalized
             ));
         }

@@ -224,12 +224,11 @@ where
     F: FnMut(CleanupProgressEvent),
 {
     if request.scan_id != session.scan_id {
-        return Err("Sesi pemindaian tidak cocok atau sudah kedaluwarsa. Jalankan scan ulang."
-            .to_string());
+        return Err("Scan session does not match or has expired. Please run a new scan.".to_string());
     }
 
     if request.selected_item_ids.is_empty() {
-        return Err("Belum ada item yang dipilih untuk dibersihkan.".to_string());
+        return Err("No items are selected for cleanup.".to_string());
     }
 
     // Deduplicate requested IDs while preserving order.
@@ -266,7 +265,7 @@ where
             continue;
         }
         return Err(format!(
-            "Item dengan ID '{}' tidak ditemukan pada hasil scan aktif. Permintaan ditolak demi keamanan.",
+            "Item ID '{}' was not found in the active scan results. Request rejected for safety.",
             id
         ));
     }
@@ -280,26 +279,26 @@ where
         let item = &target.item;
         if target.is_synthetic_summary {
             return Err(format!(
-                "Ubin ringkasan sistem '{}' tidak dapat dihapus oleh LegaEuy.",
+                "System summary tile '{}' cannot be deleted by LegaEuy.",
                 item.display_name
             ));
         }
         if target.contains_locked_descendant {
             return Err(format!(
-                "Folder '{}' memuat file sistem atau aplikasi aktif di dalamnya sehingga penghapusan utuh ditolak.",
+                "Folder '{}' contains system files or active apps, so deleting the entire folder was blocked.",
                 item.display_name
             ));
         }
         if item.safety_level == SafetyLevel::Locked {
             return Err(format!(
-                "Item '{}' berstatus Dikunci ({}) dan tidak boleh dihapus oleh LegaEuy.",
+                "Item '{}' is Locked ({}) and cannot be deleted by LegaEuy.",
                 item.display_name, item.explanation.rule_code
             ));
         }
         let item_path = Path::new(&item.path);
         if let Some(sys_rule) = match_system_lock(item_path, env) {
             return Err(format!(
-                "Jalur '{}' termasuk area sistem terkunci ({}) dan ditolak oleh validator backend.",
+                "Path '{}' belongs to a locked system area ({}) and was rejected by the backend validator.",
                 item.path, sys_rule
             ));
         }
@@ -309,13 +308,13 @@ where
                 .any(|protected| is_path_under_root(protected, item_path))
             {
                 return Err(format!(
-                    "Folder '{}' merupakan folder induk dari area sistem atau paket Windows yang dilindungi dan ditolak oleh validator backend.",
+                    "Folder '{}' is a parent of a protected Windows system or package area and was rejected.",
                     item.path
                 ));
             }
             if let Some(app) = app_index.find_app_under_dir(item_path) {
                 return Err(format!(
-                    "Folder '{}' memuat instalasi aplikasi aktif '{}' dan tidak boleh dihapus utuh. Gunakan Pengaturan Aplikasi Windows untuk uninstall.",
+                    "Folder '{}' contains active installed app '{}' and cannot be deleted directly. Use Windows Installed Apps settings to uninstall.",
                     item.path, app.display_name
                 ));
             }
@@ -339,9 +338,9 @@ where
                     .any(|excluded| is_path_under_root(excluded, item_path));
             if is_excluded_self_or_descendant || contains_excluded_child {
                 let user_message = if contains_excluded_child && !is_excluded_self_or_descendant {
-                    "Folder ini memuat item dari Daftar Pengecualian kamu sehingga dilewati dan tidak dihapus.".to_string()
+                    "This folder contains an item in your Exclusion List, so it was skipped.".to_string()
                 } else {
-                    "Item ini ada di Daftar Pengecualian kamu sehingga dilewati dan tidak dihapus.".to_string()
+                    "This item is in your Exclusion List, so it was skipped.".to_string()
                 };
                 skipped_items.push(SkippedCleanupItem {
                     path: target.item.path,
@@ -401,7 +400,7 @@ where
         });
         if all_members_hit {
             return Err(
-                "Penghapusan ditolak: minimal satu salinan asli pada setiap grup duplikat wajib dipertahankan, kecuali kamu secara khusus membuka kunci hapus penuh untuk grup tersebut."
+                "Deletion blocked: at least one original copy in each duplicate group must remain, unless you explicitly unlock full deletion for that group."
                     .to_string(),
             );
         }
@@ -442,7 +441,7 @@ where
                 size_bytes: item.size_bytes,
                 reason_code: SkipReasonCode::BrowserRunning,
                 user_message: format!(
-                    "Aplikasi {} masih terbuka. Tutup terlebih dahulu agar folder cache dapat dibersihkan dengan aman.",
+                    "{} is still running. Close it first so its cache folder can be cleaned safely.",
                     proc_name
                 ),
             });
