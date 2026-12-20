@@ -44,8 +44,11 @@ pub struct WalkOptions {
     pub max_depth: Option<usize>,
     pub cloud_roots: Vec<PathBuf>,
     pub excluded_roots: Vec<PathBuf>,
-    /// Case-insensitive exact directory names to skip when descending (e.g. `.git`, `node_modules`).
+    /// Case-insensitive exact directory names to skip when descending completely.
     pub excluded_dir_names: Vec<String>,
+    /// Case-insensitive exact directory names summarized as a single directory entry
+    /// via [`directory_physical_size`] without emitting inner files (e.g. `node_modules`, `target`).
+    pub dev_artifact_dir_names: Vec<String>,
     pub compute_physical_size: bool,
     pub emit_dirs: bool,
 }
@@ -57,6 +60,7 @@ impl Default for WalkOptions {
             cloud_roots: detect_cloud_roots(),
             excluded_roots: Vec::new(),
             excluded_dir_names: Vec::new(),
+            dev_artifact_dir_names: Vec::new(),
             compute_physical_size: true,
             emit_dirs: false,
         }
@@ -73,6 +77,8 @@ pub struct WalkEntry {
     pub modified_unix_sec: i64,
     pub created_unix_sec: i64,
     pub is_cloud_synced: bool,
+    pub is_dev_artifact: bool,
+    pub dev_artifact_item_count: u64,
 }
 
 /// Summary counters returned when [`walk_safe`] or [`walk_safe_parallel`] finishes or is cancelled.
@@ -452,12 +458,37 @@ where
 
         let path = entry.path();
         if walkdir_is_dir {
-            if entry.depth() > 0
-                && (is_excluded_dir_name(path, &options.excluded_dir_names)
-                    || excluded_roots.contains_path(path))
-            {
-                iter.skip_current_dir();
-                continue;
+            if entry.depth() > 0 {
+                if is_excluded_dir_name(path, &options.excluded_dir_names)
+                    || excluded_roots.contains_path(path)
+                {
+                    iter.skip_current_dir();
+                    continue;
+                }
+                if is_excluded_dir_name(path, &options.dev_artifact_dir_names) {
+                    let (phys_bytes, file_count, cancelled) =
+                        directory_physical_size(path, cancel_token);
+                    if cancelled {
+                        stats.cancelled = true;
+                        iter.skip_current_dir();
+                        break;
+                    }
+                    stats.visited_dirs += 1;
+                    stats.visited_files = stats.visited_files.saturating_add(file_count);
+                    on_entry(WalkEntry {
+                        path: path.to_path_buf(),
+                        is_dir: true,
+                        logical_size: phys_bytes,
+                        physical_size: phys_bytes,
+                        modified_unix_sec: system_time_to_unix_sec(meta.modified()),
+                        created_unix_sec: system_time_to_unix_sec(meta.created()),
+                        is_cloud_synced: cloud_roots.contains_path(path),
+                        is_dev_artifact: true,
+                        dev_artifact_item_count: file_count,
+                    });
+                    iter.skip_current_dir();
+                    continue;
+                }
             }
             stats.visited_dirs += 1;
             if options.emit_dirs {
@@ -469,6 +500,8 @@ where
                     modified_unix_sec: system_time_to_unix_sec(meta.modified()),
                     created_unix_sec: system_time_to_unix_sec(meta.created()),
                     is_cloud_synced: cloud_roots.contains_path(path),
+                    is_dev_artifact: false,
+                    dev_artifact_item_count: 0,
                 });
             }
             continue;
@@ -494,6 +527,8 @@ where
             modified_unix_sec: system_time_to_unix_sec(meta.modified()),
             created_unix_sec: system_time_to_unix_sec(meta.created()),
             is_cloud_synced: cloud_roots.contains_path(path),
+            is_dev_artifact: false,
+            dev_artifact_item_count: 0,
         });
     }
 
@@ -562,6 +597,8 @@ where
             modified_unix_sec: system_time_to_unix_sec(root_meta.modified()),
             created_unix_sec: system_time_to_unix_sec(root_meta.created()),
             is_cloud_synced: root_in_cloud,
+            is_dev_artifact: false,
+            dev_artifact_item_count: 0,
         }]);
     }
 
@@ -666,6 +703,36 @@ where
                                     }
                                     let child_in_cloud =
                                         dir_in_cloud || cloud_roots.contains_path(&path);
+                                    if is_excluded_dir_name(&path, &options.dev_artifact_dir_names) {
+                                        let (phys_bytes, file_count, cancelled) =
+                                            directory_physical_size(&path, cancel_token);
+                                        if cancelled {
+                                            local_stats.cancelled = true;
+                                            break;
+                                        }
+                                        local_stats.visited_dirs += 1;
+                                        local_stats.visited_files =
+                                            local_stats.visited_files.saturating_add(file_count);
+                                        local_batch.push(WalkEntry {
+                                            path,
+                                            is_dir: true,
+                                            logical_size: phys_bytes,
+                                            physical_size: phys_bytes,
+                                            modified_unix_sec: system_time_to_unix_sec(
+                                                meta.modified(),
+                                            ),
+                                            created_unix_sec: system_time_to_unix_sec(
+                                                meta.created(),
+                                            ),
+                                            is_cloud_synced: child_in_cloud,
+                                            is_dev_artifact: true,
+                                            dev_artifact_item_count: file_count,
+                                        });
+                                        if local_batch.len() >= PARALLEL_BATCH_FLUSH_SIZE {
+                                            on_batch(std::mem::take(&mut local_batch));
+                                        }
+                                        continue;
+                                    }
                                     local_stats.visited_dirs += 1;
 
                                     if options.emit_dirs {
@@ -681,6 +748,8 @@ where
                                                 meta.created(),
                                             ),
                                             is_cloud_synced: child_in_cloud,
+                                            is_dev_artifact: false,
+                                            dev_artifact_item_count: 0,
                                         });
                                         if local_batch.len() >= PARALLEL_BATCH_FLUSH_SIZE {
                                             on_batch(std::mem::take(&mut local_batch));
@@ -708,6 +777,8 @@ where
                                         ),
                                         created_unix_sec: system_time_to_unix_sec(meta.created()),
                                         is_cloud_synced: dir_in_cloud,
+                                        is_dev_artifact: false,
+                                        dev_artifact_item_count: 0,
                                     });
                                     if local_batch.len() >= PARALLEL_BATCH_FLUSH_SIZE {
                                         on_batch(std::mem::take(&mut local_batch));

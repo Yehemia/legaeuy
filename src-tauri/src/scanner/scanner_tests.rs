@@ -754,3 +754,77 @@ fn quick_scan_includes_music_folder() {
         "expected large file in Music folder to be discovered in Quick Scan"
     );
 }
+
+#[test]
+fn dev_folder_size_counted_in_tree_but_skipped_from_duplicates() {
+    let temp = TempDir::new().expect("temp");
+    let env = mock_env(temp.path());
+    let apps = AppIndex::default();
+
+    let project = temp.path().join("Projects").join("WebApp");
+    let nm_a = project.join("node_modules").join("dep-a");
+    let nm_b = project.join("node_modules").join("dep-b");
+    fs::create_dir_all(&nm_a).expect("nm_a");
+    fs::create_dir_all(&nm_b).expect("nm_b");
+
+    let identical = vec![0x77u8; 16_384];
+    fs::write(nm_a.join("bundle.js"), &identical).expect("bundle a");
+    fs::write(nm_b.join("bundle.js"), &identical).expect("bundle b");
+    fs::write(project.join("app.js"), vec![0x33u8; 512]).expect("app.js");
+
+    let request = StartScanRequest {
+        mode: ScanMode::CustomFolder,
+        target_path: Some(project.to_string_lossy().into_owned()),
+        min_large_file_bytes: 10_000,
+        min_duplicate_bytes: 8_192,
+    };
+
+    let cancel = AtomicBool::new(false);
+    let outcome = super::execute_scan_with_tree(
+        "scan-dev-tree",
+        &request,
+        &env,
+        &apps,
+        &[],
+        JunkScanOptions::default(),
+        None,
+        &cancel,
+        |_| {},
+    )
+    .expect("scan ok")
+    .expect("not cancelled");
+
+    assert!(
+        outcome.payload.duplicate_groups.is_empty(),
+        "identical files inside node_modules must not produce duplicate groups"
+    );
+    assert!(
+        !outcome
+            .payload
+            .large_and_app_items
+            .iter()
+            .any(|i| i.path.contains("node_modules")),
+        "dev artifact summary must not leak into flat large_and_app_items"
+    );
+
+    let root_summary = outcome
+        .payload
+        .folder_map_root
+        .as_ref()
+        .expect("folder_map_root present");
+    assert_eq!(root_summary.total_bytes, 32_768 + 512);
+    assert_eq!(root_summary.total_items, 3);
+
+    let tree = outcome.folder_tree.as_ref().expect("folder_tree present");
+    let children = tree
+        .get_children(&root_summary.root_node_id, 0, 50, &env, &apps, &[])
+        .expect("get root children");
+    let nm_entry = children
+        .children
+        .iter()
+        .find(|c| c.item.display_name == "node_modules")
+        .expect("node_modules entry in tree");
+    assert!(nm_entry.is_dev_artifact);
+    assert_eq!(nm_entry.item.size_bytes, 32_768);
+    assert_eq!(nm_entry.item_count, 2);
+}

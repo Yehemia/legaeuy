@@ -14,8 +14,8 @@ use downloads_inspect::{
 };
 use rules::{
     is_direct_program_files_subfolder, is_inside_appdata, is_inside_downloads,
-    is_inside_program_files, is_msix_allowlisted_cache, match_junk_allowlist, match_system_lock,
-    ClassificationEnv,
+    is_inside_per_user_programs, is_inside_program_files, is_msix_allowlisted_cache,
+    match_junk_allowlist, match_system_lock, ClassificationEnv,
 };
 
 /// Role of an item inside a confirmed BLAKE3 duplicate group.
@@ -134,26 +134,52 @@ pub fn classify_item(
         }
     }
 
-    // SR-APP-EXE-PF: unregistered folder inside Program Files that still holds .exe / .sys / .com
-    if input.is_directory
-        && is_inside_program_files(path, env)
-        && dir_contains_binary_extensions(path, &["exe", "sys", "com"], 5)
-    {
-        return ClassificationResult {
-            safety_level: SafetyLevel::Locked,
-            explanation: SafetyExplanation {
-                headline: "Folder program aktif di dalam Program Files.".to_string(),
-                detail: "Folder ini tidak tercatat jelas di daftar Uninstall Windows, tetapi masih berisi berkas program (.exe, .sys, atau .com). Penghapusan dikunci demi mencegah program penting rusak.".to_string(),
-                owning_app_name: None,
-                owning_publisher: None,
-                rule_code: "SR-APP-EXE-PF".to_string(),
-                is_cloud_synced: false,
-                requires_admin_to_clean: false,
-                can_open_uninstaller: true,
-            },
-            associated_process: None,
-            default_checked: false,
-        };
+    // SR-APP-EXE-PF: unregistered folder inside Program Files or %LocalAppData%\Programs
+    // that still holds .exe / .sys / .com (or has a running process inside it).
+    if input.is_directory {
+        let in_pf = is_inside_program_files(path, env);
+        let in_per_user_programs = !in_pf && is_inside_per_user_programs(path, env);
+        if in_pf && dir_contains_binary_extensions(path, &["exe", "sys", "com"], 5) {
+            return ClassificationResult {
+                safety_level: SafetyLevel::Locked,
+                explanation: SafetyExplanation {
+                    headline: "Folder program aktif di dalam Program Files.".to_string(),
+                    detail: "Folder ini tidak tercatat jelas di daftar Uninstall Windows, tetapi masih berisi berkas program (.exe, .sys, atau .com). Penghapusan dikunci demi mencegah program penting rusak.".to_string(),
+                    owning_app_name: None,
+                    owning_publisher: None,
+                    rule_code: "SR-APP-EXE-PF".to_string(),
+                    is_cloud_synced: false,
+                    requires_admin_to_clean: false,
+                    can_open_uninstaller: true,
+                },
+                associated_process: None,
+                default_checked: false,
+            };
+        }
+        if in_per_user_programs {
+            let has_running = input
+                .active_process_paths
+                .iter()
+                .any(|proc_path| is_path_under_root(proc_path, path));
+            if has_running || dir_contains_binary_extensions(path, &["exe", "sys", "com"], 5) {
+                return ClassificationResult {
+                    safety_level: SafetyLevel::Locked,
+                    explanation: SafetyExplanation {
+                        headline: "Folder program aktif di dalam AppData\\Local\\Programs."
+                            .to_string(),
+                        detail: "Folder ini berisi berkas program (.exe, .sys, atau .com) atau proses aplikasi per-pengguna yang sedang berjalan. Penghapusan manual dikunci demi mencegah program penting rusak.".to_string(),
+                        owning_app_name: None,
+                        owning_publisher: None,
+                        rule_code: "SR-APP-EXE-PF".to_string(),
+                        is_cloud_synced: false,
+                        requires_admin_to_clean: false,
+                        can_open_uninstaller: true,
+                    },
+                    associated_process: None,
+                    default_checked: false,
+                };
+            }
+        }
     }
 
     // -------------------------------------------------------------------------

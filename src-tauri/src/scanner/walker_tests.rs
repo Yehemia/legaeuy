@@ -286,3 +286,64 @@ fn walk_safe_parallel_skips_real_windows_junction_without_infinite_loop() {
     assert_eq!(dir_files, 2);
     assert_eq!(dir_bytes, 25);
 }
+
+#[test]
+fn walker_summarizes_dev_artifact_dir_without_emitting_inner_files() {
+    let temp = TempDir::new().expect("tempdir");
+    let project = temp.path().join("project");
+    let node_modules = project.join("node_modules");
+    fs::create_dir_all(node_modules.join("pkg-a")).expect("pkg-a");
+    fs::create_dir_all(node_modules.join("pkg-b")).expect("pkg-b");
+
+    fs::write(project.join("index.js"), vec![1u8; 128]).expect("index.js");
+    let mut expected_dev_bytes = 0u64;
+    for i in 0..50 {
+        let dir = if i < 25 {
+            node_modules.join("pkg-a")
+        } else {
+            node_modules.join("pkg-b")
+        };
+        let len = 64 + i as u64;
+        fs::write(dir.join(format!("mod_{i:02}.js")), vec![2u8; len as usize]).expect("mod file");
+        expected_dev_bytes += len;
+    }
+
+    let cancel = AtomicBool::new(false);
+    let options = WalkOptions {
+        cloud_roots: Vec::new(),
+        dev_artifact_dir_names: vec!["node_modules".to_string()],
+        emit_dirs: false,
+        ..WalkOptions::default()
+    };
+
+    // Test walk_safe
+    let mut seq_entries = Vec::new();
+    let seq_stats = walk_safe(&project, &options, &cancel, |e| seq_entries.push(e));
+    assert!(!seq_stats.cancelled);
+    assert_eq!(seq_entries.len(), 2, "expected only index.js and node_modules summary");
+    let seq_dev = seq_entries
+        .iter()
+        .find(|e| e.is_dev_artifact)
+        .expect("dev artifact summary in walk_safe");
+    assert!(seq_dev.is_dir);
+    assert_eq!(seq_dev.physical_size, expected_dev_bytes);
+    assert_eq!(seq_dev.dev_artifact_item_count, 50);
+    assert!(!seq_entries.iter().any(|e| e.path.to_string_lossy().contains("mod_")));
+
+    // Test walk_safe_parallel
+    let par_collected = Mutex::new(Vec::new());
+    let par_stats = walk_safe_parallel(&project, &options, 4, &cancel, |batch| {
+        par_collected.lock().expect("lock").extend(batch);
+    });
+    let par_entries = par_collected.into_inner().expect("par entries");
+    assert!(!par_stats.cancelled);
+    assert_eq!(par_entries.len(), 2, "expected only index.js and node_modules summary");
+    let par_dev = par_entries
+        .iter()
+        .find(|e| e.is_dev_artifact)
+        .expect("dev artifact summary in walk_safe_parallel");
+    assert!(par_dev.is_dir);
+    assert_eq!(par_dev.physical_size, expected_dev_bytes);
+    assert_eq!(par_dev.dev_artifact_item_count, 50);
+    assert!(!par_entries.iter().any(|e| e.path.to_string_lossy().contains("mod_")));
+}

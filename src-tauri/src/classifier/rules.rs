@@ -570,6 +570,13 @@ pub fn is_inside_program_files(path: &Path, env: &ClassificationEnv) -> bool {
         || is_path_under_root(path, &env.program_files_x86)
 }
 
+/// Returns true if `path` lies strictly inside `%LocalAppData%\Programs`.
+pub fn is_inside_per_user_programs(path: &Path, env: &ClassificationEnv) -> bool {
+    relative_segments_under(path, &env.local_app_data.join("Programs"))
+        .map(|rel| !rel.is_empty())
+        .unwrap_or(false)
+}
+
 /// Returns true if `path` lies strictly inside `Downloads`.
 pub fn is_inside_downloads(path: &Path, env: &ClassificationEnv) -> bool {
     relative_segments_under(path, &env.downloads_dir)

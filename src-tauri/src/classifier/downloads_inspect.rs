@@ -125,6 +125,7 @@ pub fn dir_contains_binary_extensions(dir: &Path, extensions: &[&str], max_depth
         cloud_roots: Vec::new(),
         excluded_roots: Vec::new(),
         excluded_dir_names: Vec::new(),
+        dev_artifact_dir_names: Vec::new(),
         compute_physical_size: false,
         emit_dirs: false,
     };

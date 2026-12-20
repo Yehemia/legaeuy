@@ -221,6 +221,7 @@ fn build_sample_session(env: &ClassificationEnv) -> CachedScanSession {
         }],
         large_and_app_items: vec![locked_app, forged_sys, orphan_pf],
         total_safe_reclaimable_bytes: 170_000,
+        folder_map_root: None,
     };
 
     CachedScanSession::from_payload(payload)

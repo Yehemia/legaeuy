@@ -32,6 +32,7 @@ pub enum FindingCategory {
     Junk,
     Duplicate,
     LargeAndApps,
+    FolderMap,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +117,69 @@ pub struct DuplicateGroup {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FolderTreeRootSummary {
+    pub root_node_id: String,
+    pub root_label: String,
+    pub root_path: String,
+    pub total_bytes: u64,
+    pub total_items: u64,
+    pub is_virtual_quick_root: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderNodeSummary {
+    pub node_id: String,
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub item_count: u64,
+    pub is_virtual_root: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderBreadcrumb {
+    pub node_id: String,
+    pub label: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderMapEntry {
+    pub item: ScanItem,
+    pub node_id: String,
+    pub has_children: bool,
+    pub item_count: u64,
+    pub share_percent: f64,
+    pub contains_locked_descendant: bool,
+    pub is_dev_artifact: bool,
+    pub is_synthetic_summary: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetFolderChildrenRequest {
+    pub scan_id: String,
+    pub node_id: String,
+    #[serde(default)]
+    pub offset: Option<usize>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderChildrenPayload {
+    pub current_node: FolderNodeSummary,
+    pub breadcrumbs: Vec<FolderBreadcrumb>,
+    pub children: Vec<FolderMapEntry>,
+    pub total_children_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScanResultPayload {
     pub scan_id: String,
     pub mode: ScanMode,
@@ -124,6 +188,8 @@ pub struct ScanResultPayload {
     pub duplicate_groups: Vec<DuplicateGroup>,
     pub large_and_app_items: Vec<ScanItem>,
     pub total_safe_reclaimable_bytes: u64,
+    #[serde(default)]
+    pub folder_map_root: Option<FolderTreeRootSummary>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
