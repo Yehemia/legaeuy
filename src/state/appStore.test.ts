@@ -617,4 +617,150 @@ describe("appStore reducer and safety invariants", () => {
     });
     expect(nextScan.folderMapItemsById).toEqual({});
   });
+
+  it("keeps nested children when their parent directory is skipped during cleanup", () => {
+    const parentDir = makeItem({
+      id: "fm-parent",
+      path: "C:\\Users\\Demo\\Projects\\MyApp",
+      displayName: "MyApp",
+      parentDir: "C:\\Users\\Demo\\Projects",
+      isDirectory: true,
+      sizeBytes: 500_000_000,
+      category: "folderMap",
+      safetyLevel: "checkFirst",
+    });
+    const childDist = makeItem({
+      id: "fm-child-dist",
+      path: "C:\\Users\\Demo\\Projects\\MyApp\\dist",
+      displayName: "dist",
+      parentDir: "C:\\Users\\Demo\\Projects\\MyApp",
+      isDirectory: true,
+      sizeBytes: 120_000_000,
+      category: "folderMap",
+      safetyLevel: "checkFirst",
+    });
+    const childFile = makeItem({
+      id: "junk-child-file",
+      path: "C:\\Users\\Demo\\Projects\\MyApp\\dist\\temp.log",
+      displayName: "temp.log",
+      parentDir: "C:\\Users\\Demo\\Projects\\MyApp\\dist",
+      isDirectory: false,
+      sizeBytes: 2_000_000,
+      category: "junk",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+    });
+    const siblingTemp = makeItem({
+      id: "junk-sibling",
+      path: "C:\\Users\\Demo\\AppData\\Local\\Temp\\done.tmp",
+      displayName: "done.tmp",
+      parentDir: "C:\\Users\\Demo\\AppData\\Local\\Temp",
+      isDirectory: false,
+      sizeBytes: 5_000_000,
+      category: "junk",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+    });
+
+    const base = makeSampleScanResult();
+    let state = appReducer(INITIAL_APP_STATE, {
+      type: "SCAN_COMPLETED",
+      payload: {
+        ...base,
+        junkItems: [...base.junkItems, childFile, siblingTemp],
+      },
+    });
+    state = appReducer(state, {
+      type: "CLEAR_CATEGORY_SELECTION",
+      category: "junk",
+    });
+    state = appReducer(state, {
+      type: "REGISTER_FOLDER_MAP_ITEMS",
+      items: [parentDir, childDist],
+    });
+    state = appReducer(state, { type: "TOGGLE_SELECT", itemId: "fm-parent" });
+    state = appReducer(state, {
+      type: "TOGGLE_SELECT",
+      itemId: "fm-child-dist",
+    });
+    state = appReducer(state, {
+      type: "TOGGLE_SELECT",
+      itemId: "junk-child-file",
+    });
+    state = appReducer(state, {
+      type: "TOGGLE_SELECT",
+      itemId: "junk-sibling",
+    });
+
+    // Partial failure: parent skipped (fileInUse), sibling succeeded
+    const partial = appReducer(state, {
+      type: "CLEANUP_COMPLETED",
+      attemptedIds: [
+        "fm-parent",
+        "fm-child-dist",
+        "junk-child-file",
+        "junk-sibling",
+      ],
+      result: {
+        mode: "recycleBin",
+        succeededCount: 1,
+        reclaimedBytes: 5_000_000,
+        timestampUnixSec: 1_700_000_800,
+        skippedItems: [
+          {
+            path: parentDir.path,
+            displayName: parentDir.displayName,
+            sizeBytes: parentDir.sizeBytes,
+            reasonCode: "fileInUse",
+            userMessage: "Folder sedang dipakai aplikasi lain.",
+          },
+        ],
+      },
+    });
+
+    expect(partial.folderMapItemsById["fm-parent"]).toBeDefined();
+    expect(partial.folderMapItemsById["fm-child-dist"]).toBeDefined();
+    expect(
+      partial.scanResult?.junkItems.some((i) => i.id === "junk-child-file"),
+    ).toBe(true);
+    expect(
+      partial.scanResult?.junkItems.some((i) => i.id === "junk-sibling"),
+    ).toBe(false);
+    expect(partial.selectedIds).toContain("fm-parent");
+    expect(partial.selectedIds).toContain("fm-child-dist");
+    expect(partial.selectedIds).toContain("junk-child-file");
+    expect(partial.selectedIds).not.toContain("junk-sibling");
+    expect(partial.folderMapRevision).toBe(1);
+
+    // Total failure (succeededCount === 0): nothing pruned, revision unchanged
+    const zeroResult = appReducer(state, {
+      type: "CLEANUP_COMPLETED",
+      attemptedIds: ["fm-parent", "fm-child-dist", "junk-child-file"],
+      result: {
+        mode: "recycleBin",
+        succeededCount: 0,
+        reclaimedBytes: 0,
+        timestampUnixSec: 1_700_000_900,
+        skippedItems: [
+          {
+            path: parentDir.path,
+            displayName: parentDir.displayName,
+            sizeBytes: parentDir.sizeBytes,
+            reasonCode: "uacCancelled",
+            userMessage: "Dibatalkan pengguna.",
+          },
+        ],
+      },
+    });
+
+    expect(zeroResult.folderMapItemsById["fm-parent"]).toBeDefined();
+    expect(zeroResult.folderMapItemsById["fm-child-dist"]).toBeDefined();
+    expect(
+      zeroResult.scanResult?.junkItems.some((i) => i.id === "junk-child-file"),
+    ).toBe(true);
+    expect(zeroResult.selectedIds).toContain("fm-parent");
+    expect(zeroResult.selectedIds).toContain("fm-child-dist");
+    expect(zeroResult.selectedIds).toContain("junk-child-file");
+    expect(zeroResult.folderMapRevision).toBe(0);
+  });
 });

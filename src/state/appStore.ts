@@ -831,13 +831,30 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const deletedFileKeys = new Set<string>();
       const deletedDirPaths: string[] = [];
 
-      for (const id of action.attemptedIds) {
-        const item = itemsById.get(id);
-        if (!item) {
-          continue;
+      if (action.result.succeededCount > 0) {
+        const skippedDirPaths: string[] = [];
+        for (const id of action.attemptedIds) {
+          const item = itemsById.get(id);
+          if (!item || !item.isDirectory) {
+            continue;
+          }
+          if (skippedPathKeys.has(normalizeWindowsPathKey(item.path))) {
+            skippedDirPaths.push(item.path);
+          }
         }
-        const key = normalizeWindowsPathKey(item.path);
-        if (!skippedPathKeys.has(key)) {
+
+        for (const id of action.attemptedIds) {
+          const item = itemsById.get(id);
+          if (!item) {
+            continue;
+          }
+          const key = normalizeWindowsPathKey(item.path);
+          const isCoveredBySkippedParent = skippedDirPaths.some((dirPath) =>
+            isPathSameOrUnderWindowsDir(item.path, dirPath),
+          );
+          if (skippedPathKeys.has(key) || isCoveredBySkippedParent) {
+            continue;
+          }
           deletedIds.add(id);
           if (item.isDirectory) {
             deletedDirPaths.push(item.path);
