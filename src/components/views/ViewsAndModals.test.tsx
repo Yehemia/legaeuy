@@ -871,10 +871,105 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
       screen.getByText(/Cache developer tidak dicentang otomatis/i),
     ).toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: "Pilih Aman di Filter" }),
+      screen.getByRole("button", { name: "Pilih Aman di Filter (1)" }),
     );
     expect(
       screen.getByRole("checkbox", { name: "Pilih _cacache" }),
+    ).toBeChecked();
+  });
+
+  it("excludes dev caches from Pilih Aman di Filter outside the Cache Developer tab", async () => {
+    const ipc = createMockIpc();
+    const scanResult: ScanResultPayload = {
+      ...RICH_SCAN_RESULT,
+      junkItems: [
+        {
+          id: "junk-chrome-cache",
+          path: "C:\\Users\\Demo\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache\\Cache_Data",
+          displayName: "Chrome Cache",
+          parentDir:
+            "C:\\Users\\Demo\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache",
+          isDirectory: true,
+          sizeBytes: 120_000_000,
+          modifiedUnixSec: 1_700_000_000,
+          category: "junk",
+          safetyLevel: "safeToDelete",
+          defaultChecked: true,
+          associatedProcess: "chrome.exe",
+          explanation: {
+            headline: "Cache Chrome aman dibersihkan",
+            detail: "Cookie dan sesi login tidak disentuh.",
+            ruleCode: "SR-JNK-CHROME",
+            isCloudSynced: false,
+            requiresAdminToClean: false,
+            canOpenUninstaller: false,
+          },
+        },
+        {
+          id: "junk-npm-cache",
+          path: "C:\\Users\\Demo\\AppData\\Local\\npm-cache\\_cacache",
+          displayName: "npm-cache",
+          parentDir: "C:\\Users\\Demo\\AppData\\Local\\npm-cache",
+          isDirectory: true,
+          sizeBytes: 350_000_000,
+          modifiedUnixSec: 1_700_000_000,
+          category: "junk",
+          safetyLevel: "safeToDelete",
+          defaultChecked: false,
+          explanation: {
+            headline: "Cache paket npm",
+            detail: "Paket akan diunduh ulang saat dibutuhkan.",
+            ruleCode: "SR-JNK-DEV-NPM",
+            isCloudSynced: false,
+            requiresAdminToClean: false,
+            canOpenUninstaller: false,
+          },
+        },
+      ],
+    };
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "junk",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult,
+            selectedIds: [],
+            focusedItemId: null,
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    const searchInput = screen.getByRole("searchbox");
+    fireEvent.change(searchInput, { target: { value: "cache" } });
+
+    // On Semua tab, only the defaultChecked Chrome cache counts and gets selected.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pilih Aman di Filter (1)" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Pilih Chrome Cache" }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Pilih npm-cache" }),
+    ).not.toBeChecked();
+
+    // On Cache Developer tab, npm-cache counts and gets selected on explicit click.
+    fireEvent.click(screen.getByRole("tab", { name: /Cache Developer/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pilih Aman di Filter (1)" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Pilih npm-cache" }),
     ).toBeChecked();
   });
 

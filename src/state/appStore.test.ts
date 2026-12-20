@@ -763,4 +763,194 @@ describe("appStore reducer and safety invariants", () => {
     expect(zeroResult.selectedIds).toContain("junk-child-file");
     expect(zeroResult.folderMapRevision).toBe(0);
   });
+
+  it("prunes unselected cross-tab descendants and recomputes totalSafeReclaimableBytes when deleting a folderMap directory", () => {
+    const parentDir = makeItem({
+      id: "fm-old-project",
+      path: "C:\\Users\\Demo\\OldProject",
+      displayName: "OldProject",
+      parentDir: "C:\\Users\\Demo",
+      isDirectory: true,
+      sizeBytes: 300_000_000,
+      category: "folderMap",
+      safetyLevel: "checkFirst",
+    });
+    const descendantJunk = makeItem({
+      id: "junk-in-old",
+      path: "C:\\Users\\Demo\\OldProject\\cache\\temp.tmp",
+      displayName: "temp.tmp",
+      parentDir: "C:\\Users\\Demo\\OldProject\\cache",
+      isDirectory: false,
+      sizeBytes: 15_000_000,
+      category: "junk",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+    });
+    const survivingJunk = makeItem({
+      id: "junk-survive",
+      path: "C:\\Users\\Demo\\AppData\\Local\\Temp\\keep.tmp",
+      displayName: "keep.tmp",
+      parentDir: "C:\\Users\\Demo\\AppData\\Local\\Temp",
+      isDirectory: false,
+      sizeBytes: 5_000_000,
+      category: "junk",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+    });
+    const descendantLarge = makeItem({
+      id: "large-in-old",
+      path: "C:\\Users\\Demo\\OldProject\\build\\archive.zip",
+      displayName: "archive.zip",
+      parentDir: "C:\\Users\\Demo\\OldProject\\build",
+      isDirectory: false,
+      sizeBytes: 120_000_000,
+      category: "largeAndApps",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+    });
+    const survivingLarge = makeItem({
+      id: "large-survive",
+      path: "C:\\Users\\Demo\\Videos\\clip.mp4",
+      displayName: "clip.mp4",
+      parentDir: "C:\\Users\\Demo\\Videos",
+      isDirectory: false,
+      sizeBytes: 40_000_000,
+      category: "largeAndApps",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+    });
+    const dupInOld = makeItem({
+      id: "dup-in-old",
+      path: "C:\\Users\\Demo\\OldProject\\assets\\logo.png",
+      displayName: "logo.png",
+      parentDir: "C:\\Users\\Demo\\OldProject\\assets",
+      isDirectory: false,
+      sizeBytes: 10_000_000,
+      category: "duplicate",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+    });
+    const dupOutside = makeItem({
+      id: "dup-outside",
+      path: "C:\\Users\\Demo\\Pictures\\logo.png",
+      displayName: "logo.png",
+      parentDir: "C:\\Users\\Demo\\Pictures",
+      isDirectory: false,
+      sizeBytes: 10_000_000,
+      category: "duplicate",
+      safetyLevel: "checkFirst",
+      defaultChecked: false,
+    });
+    // Group with 3 members where 1 copy is inside OldProject and 2 survive outside.
+    const dup3InOld = makeItem({
+      id: "dup3-in-old",
+      path: "C:\\Users\\Demo\\OldProject\\docs\\spec.pdf",
+      displayName: "spec.pdf",
+      parentDir: "C:\\Users\\Demo\\OldProject\\docs",
+      isDirectory: false,
+      sizeBytes: 8_000_000,
+      category: "duplicate",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+    });
+    const dup3Orig = makeItem({
+      id: "dup3-orig",
+      path: "C:\\Users\\Demo\\Documents\\spec.pdf",
+      displayName: "spec.pdf",
+      parentDir: "C:\\Users\\Demo\\Documents",
+      isDirectory: false,
+      sizeBytes: 8_000_000,
+      category: "duplicate",
+      safetyLevel: "checkFirst",
+      defaultChecked: false,
+    });
+    const dup3Extra = makeItem({
+      id: "dup3-extra",
+      path: "C:\\Users\\Demo\\Downloads\\spec (1).pdf",
+      displayName: "spec (1).pdf",
+      parentDir: "C:\\Users\\Demo\\Downloads",
+      isDirectory: false,
+      sizeBytes: 8_000_000,
+      category: "duplicate",
+      safetyLevel: "safeToDelete",
+      defaultChecked: false,
+    });
+
+    const scanResult: ScanResultPayload = {
+      scanId: "scan-ghost-prune",
+      mode: "customFolder",
+      durationMs: 100,
+      junkItems: [descendantJunk, survivingJunk],
+      largeAndAppItems: [descendantLarge, survivingLarge],
+      duplicateGroups: [
+        {
+          groupId: "grp-2",
+          contentHash: "hash-2",
+          fileSizeBytes: 10_000_000,
+          reclaimableBytes: 10_000_000,
+          keptItemId: "dup-outside",
+          members: [dupOutside, dupInOld],
+        },
+        {
+          groupId: "grp-3",
+          contentHash: "hash-3",
+          fileSizeBytes: 8_000_000,
+          reclaimableBytes: 16_000_000,
+          keptItemId: "dup3-orig",
+          members: [dup3Orig, dup3InOld, dup3Extra],
+        },
+      ],
+      totalSafeReclaimableBytes: 206_000_000,
+    };
+
+    let state = appReducer(INITIAL_APP_STATE, {
+      type: "SCAN_COMPLETED",
+      payload: scanResult,
+    });
+    state = appReducer(state, {
+      type: "REGISTER_FOLDER_MAP_ITEMS",
+      items: [parentDir],
+    });
+    state = appReducer(state, {
+      type: "TOGGLE_SELECT",
+      itemId: "fm-old-project",
+    });
+    state = appReducer(state, {
+      type: "FOCUS_ITEM",
+      itemId: "junk-in-old",
+    });
+
+    const cleaned = appReducer(state, {
+      type: "CLEANUP_COMPLETED",
+      attemptedIds: ["fm-old-project"],
+      result: {
+        mode: "recycleBin",
+        succeededCount: 1,
+        reclaimedBytes: 300_000_000,
+        timestampUnixSec: 1_700_001_000,
+        skippedItems: [],
+      },
+    });
+
+    // All unselected descendants under OldProject are pruned across tabs.
+    expect(cleaned.scanResult?.junkItems.map((i) => i.id)).toEqual([
+      "junk-survive",
+    ]);
+    expect(cleaned.scanResult?.largeAndAppItems.map((i) => i.id)).toEqual([
+      "large-survive",
+    ]);
+    expect(cleaned.scanResult?.duplicateGroups.map((g) => g.groupId)).toEqual([
+      "grp-3",
+    ]);
+    expect(
+      cleaned.scanResult?.duplicateGroups[0]?.members.map((m) => m.id),
+    ).toEqual(["dup3-orig", "dup3-extra"]);
+    expect(cleaned.scanResult?.duplicateGroups[0]?.reclaimableBytes).toBe(
+      8_000_000,
+    );
+    // Focus pointing at pruned descendant is cleared cleanly.
+    expect(cleaned.focusedItemId).toBeNull();
+    // Safe reclaimable = survivingJunk (5M) + survivingLarge (40M) + dup3Extra (8M) = 53M.
+    expect(cleaned.scanResult?.totalSafeReclaimableBytes).toBe(53_000_000);
+  });
 });

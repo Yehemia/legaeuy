@@ -116,6 +116,18 @@ export function JunkView() {
     return [...filtered].sort((a, b) => b.sizeBytes - a.sizeBytes);
   }, [categoryFilter, searchMatched, sortMode]);
 
+  const filteredSelectableSafeIds = useMemo(
+    () =>
+      filteredItems
+        .filter(
+          (i) =>
+            i.safetyLevel === "safeToDelete" &&
+            (categoryFilter === "dev" || i.defaultChecked),
+        )
+        .map((i) => i.id),
+    [categoryFilter, filteredItems],
+  );
+
   if (!state.scanResult) {
     if (state.scanStatus === "scanning") {
       return (
@@ -167,10 +179,7 @@ export function JunkView() {
   ];
 
   const handleSelectFilteredSafe = () => {
-    const safeIds = filteredItems
-      .filter((i) => i.safetyLevel === "safeToDelete")
-      .map((i) => i.id);
-    selectItemsByIds(safeIds);
+    selectItemsByIds(filteredSelectableSafeIds);
   };
 
   return (
@@ -233,10 +242,11 @@ export function JunkView() {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              disabled={filteredItems.length === 0}
+              disabled={filteredSelectableSafeIds.length === 0}
               onClick={handleSelectFilteredSafe}
             >
-              Pilih Aman di Filter
+              Pilih Aman di Filter (
+              {filteredSelectableSafeIds.length.toLocaleString("id-ID")})
             </button>
           ) : null}
           <button

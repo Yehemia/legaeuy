@@ -68,6 +68,21 @@ struct ResolvedTarget {
 struct ExecutionTarget {
     item: ScanItem,
     covered_ids: Vec<String>,
+    associated_processes: Vec<String>,
+}
+
+fn push_associated_process(processes: &mut Vec<String>, candidate: Option<&str>) {
+    let Some(raw) = candidate.map(str::trim).filter(|name| !name.is_empty()) else {
+        return;
+    };
+    let candidate_lower = raw.to_ascii_lowercase();
+    if processes
+        .iter()
+        .any(|existing| existing.to_ascii_lowercase() == candidate_lower)
+    {
+        return;
+    }
+    processes.push(raw.to_string());
 }
 
 fn protected_ancestor_roots(env: &ClassificationEnv) -> [PathBuf; 8] {
@@ -111,6 +126,10 @@ fn deduplicate_nested_targets(resolved_targets: Vec<ResolvedTarget>) -> Vec<Exec
     for (_, key, is_dir, item) in keyed {
         if let Some(&existing_idx) = exact_key_to_kept_idx.get(&key) {
             kept[existing_idx].covered_ids.push(item.id);
+            push_associated_process(
+                &mut kept[existing_idx].associated_processes,
+                item.associated_process.as_deref(),
+            );
             continue;
         }
 
@@ -120,6 +139,10 @@ fn deduplicate_nested_targets(resolved_targets: Vec<ResolvedTarget>) -> Vec<Exec
             .find(|(_, kept_dir)| is_path_under_root(item_path, kept_dir))
         {
             kept[*parent_idx].covered_ids.push(item.id);
+            push_associated_process(
+                &mut kept[*parent_idx].associated_processes,
+                item.associated_process.as_deref(),
+            );
             continue;
         }
 
@@ -128,10 +151,19 @@ fn deduplicate_nested_targets(resolved_targets: Vec<ResolvedTarget>) -> Vec<Exec
             kept_dir_paths.push((idx, PathBuf::from(&item.path)));
         }
         exact_key_to_kept_idx.insert(key, idx);
+        let mut associated_processes = Vec::new();
+        push_associated_process(&mut associated_processes, item.associated_process.as_deref());
         kept.push(ExecutionTarget {
             covered_ids: vec![item.id.clone()],
+            associated_processes,
             item,
         });
+    }
+
+    for target in &mut kept {
+        target
+            .associated_processes
+            .sort_by_key(|name| name.to_ascii_lowercase());
     }
 
     kept
@@ -335,20 +367,22 @@ where
             current_item_name: item.display_name.clone(),
         });
 
-        if let Some(ref proc_name) = item.associated_process {
-            if running_processes.contains(&proc_name.to_ascii_lowercase()) {
-                skipped_items.push(SkippedCleanupItem {
-                    path: item.path.clone(),
-                    display_name: item.display_name.clone(),
-                    size_bytes: item.size_bytes,
-                    reason_code: SkipReasonCode::BrowserRunning,
-                    user_message: format!(
-                        "Aplikasi {} masih terbuka. Tutup terlebih dahulu agar folder cache dapat dibersihkan dengan aman.",
-                        proc_name
-                    ),
-                });
-                continue;
-            }
+        if let Some(proc_name) = target
+            .associated_processes
+            .iter()
+            .find(|name| running_processes.contains(&name.to_ascii_lowercase()))
+        {
+            skipped_items.push(SkippedCleanupItem {
+                path: item.path.clone(),
+                display_name: item.display_name.clone(),
+                size_bytes: item.size_bytes,
+                reason_code: SkipReasonCode::BrowserRunning,
+                user_message: format!(
+                    "Aplikasi {} masih terbuka. Tutup terlebih dahulu agar folder cache dapat dibersihkan dengan aman.",
+                    proc_name
+                ),
+            });
+            continue;
         }
 
         match request.mode {
@@ -374,6 +408,7 @@ where
                     elevated_permanent_queue.push(ExecutionTarget {
                         item,
                         covered_ids: target.covered_ids,
+                        associated_processes: target.associated_processes,
                     });
                 } else {
                     match backend.delete_permanent_standard(&item) {

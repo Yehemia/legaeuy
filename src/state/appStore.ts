@@ -411,21 +411,41 @@ export function computeSelectionSummary(state: AppState): SelectionSummary {
   };
 }
 
-function pruneDeletedFromScanResult(
+function pruneScanResultAfterCleanup(
   result: ScanResultPayload | null,
   deletedIds: Set<string>,
+  deletedFileKeys: Set<string>,
+  deletedDirPaths: string[],
 ): ScanResultPayload | null {
-  if (!result || deletedIds.size === 0) {
+  if (
+    !result ||
+    (deletedIds.size === 0 &&
+      deletedFileKeys.size === 0 &&
+      deletedDirPaths.length === 0)
+  ) {
     return result;
   }
 
-  const junkItems = result.junkItems.filter((item) => !deletedIds.has(item.id));
+  const isDeletedItem = (item: ScanItem): boolean => {
+    if (deletedIds.has(item.id)) {
+      return true;
+    }
+    const key = normalizeWindowsPathKey(item.path);
+    if (deletedFileKeys.has(key)) {
+      return true;
+    }
+    return deletedDirPaths.some((dirPath) =>
+      isPathSameOrUnderWindowsDir(item.path, dirPath),
+    );
+  };
+
+  const junkItems = result.junkItems.filter((item) => !isDeletedItem(item));
   const largeAndAppItems = result.largeAndAppItems.filter(
-    (item) => !deletedIds.has(item.id),
+    (item) => !isDeletedItem(item),
   );
   const duplicateGroups = result.duplicateGroups
     .map((group) => {
-      const members = group.members.filter((m) => !deletedIds.has(m.id));
+      const members = group.members.filter((m) => !isDeletedItem(m));
       const keptItemId = members.some((m) => m.id === group.keptItemId)
         ? group.keptItemId
         : (members[0]?.id ?? "");
@@ -446,7 +466,16 @@ function pruneDeletedFromScanResult(
     largeAndAppItems
       .filter((i) => i.safetyLevel === "safeToDelete")
       .reduce((acc, i) => acc + i.sizeBytes, 0) +
-    duplicateGroups.reduce((acc, g) => acc + g.reclaimableBytes, 0);
+    duplicateGroups.reduce(
+      (acc, g) =>
+        acc +
+        g.members
+          .filter(
+            (m) => m.id !== g.keptItemId && m.safetyLevel === "safeToDelete",
+          )
+          .reduce((sum, m) => sum + m.sizeBytes, 0),
+      0,
+    );
 
   return {
     ...result,
@@ -866,9 +895,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         }
       }
 
-      const nextScanResult = pruneDeletedFromScanResult(
+      const nextScanResult = pruneScanResultAfterCleanup(
         state.scanResult,
         deletedIds,
+        deletedFileKeys,
+        deletedDirPaths,
       );
       const nextFolderMapItemsById: Record<string, ScanItem> = {};
       for (const [id, item] of Object.entries(state.folderMapItemsById)) {

@@ -998,6 +998,84 @@ fn deduplicates_nested_parent_and_child_selections() {
 }
 
 #[test]
+fn gate4_preserves_child_associated_process_after_nested_dedup() {
+    let temp = TempDir::new().expect("temp");
+    let env = mock_env(temp.path());
+    let app_index = AppIndex::default();
+
+    let cache_parent = env
+        .local_app_data
+        .join("Google")
+        .join("Chrome")
+        .join("User Data")
+        .join("Default")
+        .join("Cache");
+    let cache_child = cache_parent.join("Cache_Data");
+
+    let parent_item = make_dir_item(
+        "fm-chrome-cache-parent",
+        &cache_parent.to_string_lossy(),
+        FindingCategory::FolderMap,
+        SafetyLevel::CheckFirst,
+        "SR-FM-FOLDER",
+        80_000_000,
+    );
+    let child_item = make_item(
+        "junk-chrome-cache-data",
+        &cache_child.to_string_lossy(),
+        FindingCategory::Junk,
+        SafetyLevel::SafeToDelete,
+        "SR-JNK-CHROME",
+        75_000_000,
+        Some("chrome.exe"),
+        false,
+    );
+
+    let session = CachedScanSession::from_payload(ScanResultPayload {
+        scan_id: "scan-nested-proc".to_string(),
+        mode: ScanMode::CustomFolder,
+        duration_ms: 5,
+        junk_items: vec![child_item],
+        duplicate_groups: Vec::new(),
+        large_and_app_items: vec![parent_item],
+        total_safe_reclaimable_bytes: 75_000_000,
+        folder_map_root: None,
+    });
+
+    let backend = MockDeleteBackend::default();
+    let mut running = HashSet::new();
+    running.insert("chrome.exe".to_string());
+
+    // Pass child before parent to confirm depth sorting keeps parent while preserving child's process guard.
+    let req = DeleteRequest {
+        scan_id: "scan-nested-proc".to_string(),
+        mode: DeleteMode::RecycleBin,
+        selected_item_ids: vec![
+            "junk-chrome-cache-data".to_string(),
+            "fm-chrome-cache-parent".to_string(),
+        ],
+        duplicate_keep_overrides: None,
+        allow_delete_all_duplicate_group_ids: Vec::new(),
+    };
+
+    let outcome =
+        execute_guarded_cleanup(&req, &session, &env, &app_index, &running, &backend, |_| {})
+            .expect("cleanup returns skip report instead of hard error");
+
+    assert_eq!(outcome.batch_result.succeeded_count, 0);
+    assert_eq!(outcome.batch_result.reclaimed_bytes, 0);
+    assert_eq!(outcome.batch_result.skipped_items.len(), 1);
+    assert_eq!(
+        outcome.batch_result.skipped_items[0].reason_code,
+        SkipReasonCode::BrowserRunning
+    );
+    assert!(outcome.batch_result.skipped_items[0]
+        .user_message
+        .contains("chrome.exe"));
+    assert!(backend.recycled.lock().expect("lock").is_empty());
+}
+
+#[test]
 fn post_cleanup_prunes_tree_and_descendant_items_across_tabs() {
     let temp = TempDir::new().expect("temp");
     let env = mock_env(temp.path());
