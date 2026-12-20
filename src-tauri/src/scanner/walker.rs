@@ -44,10 +44,27 @@ const PHYSICAL_SIZE_QUERY_MASK: u32 = FILE_ATTRIBUTE_SPARSE_FILE | FILE_ATTRIBUT
 
 const PARALLEL_BATCH_FLUSH_SIZE: usize = 2048;
 const PARALLEL_WAIT_SLICE: Duration = Duration::from_millis(25);
+const HDD_MAX_WORKERS: usize = 1;
+
+/// Physical storage media classification used to throttle I/O concurrency on rotational drives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StorageMediaKind {
+    Hdd,
+    Ssd,
+    Unknown,
+}
 
 #[inline]
 fn compute_recommended_workers(available: usize) -> usize {
     available.saturating_sub(1).clamp(1, 8)
+}
+
+#[inline]
+fn compute_recommended_workers_for_media(available: usize, media: StorageMediaKind) -> usize {
+    match media {
+        StorageMediaKind::Hdd => HDD_MAX_WORKERS,
+        StorageMediaKind::Ssd | StorageMediaKind::Unknown => compute_recommended_workers(available),
+    }
 }
 
 /// Returns a balanced worker thread count that leaves at least one logical thread free
@@ -60,6 +77,85 @@ pub fn recommended_scan_workers() -> usize {
         .map(|n| n.get())
         .unwrap_or(2);
     compute_recommended_workers(available)
+}
+
+/// Per-scan snapshot mapping mounted drive roots to their detected storage media kind
+/// (`HDD`, `SSD`, or `Unknown`), avoiding repeated OS queries inside tight walk loops.
+#[derive(Debug, Default, Clone)]
+pub struct DriveMediaMap {
+    /// Sorted longest mount prefix first so nested mount points match accurately.
+    entries: Vec<(String, StorageMediaKind)>,
+}
+
+impl DriveMediaMap {
+    /// Queries mounted disks once via `sysinfo` (which uses `StorageDeviceSeekPenaltyProperty`
+    /// on Windows to distinguish rotational HDDs from SSD/NVMe drives).
+    pub fn from_system() -> Self {
+        use sysinfo::{DiskKind, Disks};
+
+        let disks = Disks::new_with_refreshed_list();
+        let entries = disks
+            .list()
+            .iter()
+            .map(|disk| {
+                let kind = match disk.kind() {
+                    DiskKind::HDD => StorageMediaKind::Hdd,
+                    DiskKind::SSD => StorageMediaKind::Ssd,
+                    DiskKind::Unknown(_) => StorageMediaKind::Unknown,
+                };
+                (disk.mount_point().to_path_buf(), kind)
+            })
+            .collect();
+        Self::from_entries(entries)
+    }
+
+    /// Builds a media map from explicit `(mount_point, kind)` pairs (useful for deterministic tests).
+    pub fn from_entries(entries: Vec<(PathBuf, StorageMediaKind)>) -> Self {
+        let mut normalized: Vec<(String, StorageMediaKind)> = entries
+            .into_iter()
+            .map(|(path, kind)| (normalize_path_key(&path), kind))
+            .filter(|(key, _)| !key.is_empty())
+            .collect();
+        normalized.sort_by_key(|(key, _)| std::cmp::Reverse(key.len()));
+        Self {
+            entries: normalized,
+        }
+    }
+
+    /// Returns the detected storage media for the drive containing `path`.
+    pub fn media_for_path(&self, path: &Path) -> StorageMediaKind {
+        let path_key = normalize_path_key(path);
+        if path_key.is_empty() {
+            return StorageMediaKind::Unknown;
+        }
+        self.entries
+            .iter()
+            .find(|(mount_key, _)| is_normalized_key_under_root(&path_key, mount_key))
+            .map(|(_, kind)| *kind)
+            .unwrap_or(StorageMediaKind::Unknown)
+    }
+
+    /// Returns the recommended worker thread count for scanning `path` based on its media kind.
+    pub fn workers_for_path(&self, path: &Path) -> usize {
+        let available = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2);
+        compute_recommended_workers_for_media(available, self.media_for_path(path))
+    }
+
+    /// Returns the safest (minimum) worker count across a collection of paths.
+    /// If any path resides on a rotational HDD, concurrency is throttled to `HDD_MAX_WORKERS`.
+    pub fn workers_for_paths<'a>(&self, paths: impl IntoIterator<Item = &'a Path>) -> usize {
+        let available = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2);
+        let default_workers = compute_recommended_workers(available);
+        paths
+            .into_iter()
+            .map(|p| compute_recommended_workers_for_media(available, self.media_for_path(p)))
+            .min()
+            .unwrap_or(default_workers)
+    }
 }
 
 /// Configuration for [`walk_safe`] and [`walk_safe_parallel`].
@@ -1183,9 +1279,18 @@ pub fn directory_physical_size_single_thread(
 }
 
 /// Computes the total physical size and file count of a directory safely without
-/// following junctions or recalling cloud-only files, using adaptive parallel traversal
-/// and avoiding `WalkEntry` path allocations for ordinary files.
-pub fn directory_physical_size(root: &Path, cancel_token: &AtomicBool) -> (u64, u64, bool) {
+/// following junctions or recalling cloud-only files, using an explicit worker cap.
+/// Falls back to direct single-thread traversal when `worker_count <= 1`.
+pub fn directory_physical_size_with_workers(
+    root: &Path,
+    worker_count: usize,
+    cancel_token: &AtomicBool,
+) -> (u64, u64, bool) {
+    let effective_workers = worker_count.max(1);
+    if effective_workers == 1 {
+        return directory_physical_size_single_thread(root, cancel_token);
+    }
+
     if cancel_token.load(Ordering::Acquire) {
         return (0, 0, true);
     }
@@ -1198,7 +1303,6 @@ pub fn directory_physical_size(root: &Path, cancel_token: &AtomicBool) -> (u64, 
         return (0, 0, false);
     }
 
-    let worker_count = recommended_scan_workers();
     let queue = Mutex::new(ParallelWalkQueue {
         pending: vec![WalkJob {
             dir_path: root.to_path_buf(),
@@ -1213,7 +1317,7 @@ pub fn directory_physical_size(root: &Path, cancel_token: &AtomicBool) -> (u64, 
     let total_files = AtomicU64::new(0);
 
     std::thread::scope(|scope| {
-        for _ in 0..worker_count {
+        for _ in 0..effective_workers {
             scope.spawn(|| {
                 let mut local_bytes = 0u64;
                 let mut local_files = 0u64;
@@ -1297,6 +1401,13 @@ pub fn directory_physical_size(root: &Path, cancel_token: &AtomicBool) -> (u64, 
         total_files.load(Ordering::Relaxed),
         cancel_token.load(Ordering::Acquire),
     )
+}
+
+/// Computes the total physical size and file count of a directory safely without
+/// following junctions or recalling cloud-only files, using adaptive parallel traversal
+/// and avoiding `WalkEntry` path allocations for ordinary files.
+pub fn directory_physical_size(root: &Path, cancel_token: &AtomicBool) -> (u64, u64, bool) {
+    directory_physical_size_with_workers(root, recommended_scan_workers(), cancel_token)
 }
 
 #[cfg(test)]

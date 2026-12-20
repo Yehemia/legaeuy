@@ -27,11 +27,11 @@ use crate::models::{
 
 use duplicates::{find_duplicates, DuplicateCandidate};
 use folder_tree::{FolderTreeSection, FolderTreeStore, ShallowDirSummary};
-use junk::{scan_junk_with_exclusions, JunkScanOptions};
+use junk::{scan_junk_with_exclusions_and_workers, JunkScanOptions};
 use walker::{
-    directory_physical_size, is_path_under_root, is_reparse_or_cloud_placeholder,
-    is_reparse_point, normalize_path_key, physical_file_size_from_meta, recommended_scan_workers,
-    walk_safe_parallel, NormalizedRoots, WalkEntry, WalkOptions,
+    directory_physical_size_with_workers, is_path_under_root, is_reparse_or_cloud_placeholder,
+    is_reparse_point, normalize_path_key, physical_file_size_from_meta, walk_safe_parallel,
+    DriveMediaMap, NormalizedRoots, WalkEntry, WalkOptions,
 };
 
 /// Returns directory names summarized as single dev-artifact entries in `FolderTreeStore`
@@ -462,15 +462,19 @@ where
     let mut dup_candidates: Vec<DuplicateCandidate> = Vec::new();
     let mut seen_dup_paths: HashSet<String> = HashSet::new();
     let mut pf_summaries: Vec<ShallowDirSummary> = Vec::new();
+    let media_map = DriveMediaMap::from_system();
+    let mut duplicate_scan_roots: Vec<PathBuf> = Vec::new();
 
     let folder_tree: Option<FolderTreeStore> = match request.mode {
         ScanMode::Quick => {
             // Phase 1: Junk Allowlist
-            junk_items = scan_junk_with_exclusions(
+            let appdata_workers = media_map.workers_for_path(&env.local_app_data);
+            junk_items = scan_junk_with_exclusions_and_workers(
                 env,
                 app_index,
                 junk_options,
                 user_excluded_roots,
+                appdata_workers,
                 cancel_token,
                 |p, files, bytes| {
                     scanned_files_count = files;
@@ -489,6 +493,7 @@ where
                 active_process_paths,
                 request.min_large_file_bytes,
                 &user_excluded,
+                media_map.workers_for_path(&env.downloads_dir),
                 cancel_token,
                 &mut large_and_app_items,
                 &mut seen_large_paths,
@@ -514,6 +519,7 @@ where
                 active_process_paths,
                 request.min_large_file_bytes,
                 &user_excluded,
+                &media_map,
                 cancel_token,
                 &mut large_and_app_items,
                 &mut seen_large_paths,
@@ -543,6 +549,8 @@ where
                 if user_excluded.contains_path(&root) {
                     continue;
                 }
+                duplicate_scan_roots.push(root.clone());
+                let root_workers = media_map.workers_for_path(&root);
                 let mut tree_entries = Vec::new();
                 collect_walk_findings(
                     &root,
@@ -552,6 +560,7 @@ where
                     request.min_large_file_bytes,
                     request.min_duplicate_bytes,
                     user_excluded_roots,
+                    root_workers,
                     cancel_token,
                     &mut large_and_app_items,
                     &mut seen_large_paths,
@@ -591,6 +600,7 @@ where
                     env,
                     &junk_items,
                     user_excluded_roots,
+                    appdata_workers,
                     cancel_token,
                     &mut |p, files, bytes| {
                         scanned_files_count = scanned_files_count.saturating_add(files);
@@ -644,16 +654,19 @@ where
                     target_str
                 ));
             }
+            let target_workers = media_map.workers_for_path(&target);
+            duplicate_scan_roots.push(target.clone());
 
             if request.mode == ScanMode::DeepDrive
                 && (is_path_under_root(&env.local_app_data, &target)
                     || is_path_under_root(&env.windows_dir, &target))
             {
-                junk_items = scan_junk_with_exclusions(
+                junk_items = scan_junk_with_exclusions_and_workers(
                     env,
                     app_index,
                     junk_options,
                     user_excluded_roots,
+                    target_workers,
                     cancel_token,
                     |p, files, bytes| {
                         scanned_files_count = files;
@@ -670,6 +683,7 @@ where
                     active_process_paths,
                     request.min_large_file_bytes,
                     &user_excluded,
+                    &media_map,
                     cancel_token,
                     &mut large_and_app_items,
                     &mut seen_large_paths,
@@ -701,6 +715,7 @@ where
                     request.min_large_file_bytes,
                     Some(&target),
                     &user_excluded,
+                    &media_map,
                     cancel_token,
                     &mut large_and_app_items,
                     &mut seen_large_paths,
@@ -729,6 +744,7 @@ where
                 request.min_large_file_bytes,
                 request.min_duplicate_bytes,
                 user_excluded_roots,
+                target_workers,
                 cancel_token,
                 &mut large_and_app_items,
                 &mut seen_large_paths,
@@ -754,10 +770,16 @@ where
             } else {
                 None
             };
+            let mut target_summaries = pf_summaries;
+            if request.mode == ScanMode::DeepDrive && !junk_items.is_empty() {
+                let (pure_junk_summaries, _) =
+                    build_junk_shallow_summaries(env, &junk_items, false);
+                target_summaries.extend(pure_junk_summaries);
+            }
             Some(FolderTreeStore::build_for_target(
                 &target,
                 target_entries,
-                pf_summaries,
+                target_summaries,
                 effective_used_bytes,
                 env,
                 app_index,
@@ -771,7 +793,7 @@ where
     }
 
     // Phase 3: 3-stage BLAKE3 duplicate pipeline
-    let workers = recommended_scan_workers();
+    let workers = media_map.workers_for_paths(duplicate_scan_roots.iter().map(PathBuf::as_path));
     let duplicate_groups = find_duplicates(
         dup_candidates,
         request.min_duplicate_bytes,
@@ -823,6 +845,7 @@ fn inspect_downloads_dir<F>(
     active_process_paths: &[PathBuf],
     min_large_file_bytes: u64,
     user_excluded: &NormalizedRoots,
+    workers: usize,
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
@@ -853,7 +876,8 @@ fn inspect_downloads_dir<F>(
         };
         let is_dir = meta.is_dir();
         let size_bytes = if is_dir {
-            let (sz, _, cancelled) = directory_physical_size(&path, cancel_token);
+            let (sz, _, cancelled) =
+                directory_physical_size_with_workers(&path, workers, cancel_token);
             if cancelled {
                 break;
             }
@@ -906,6 +930,7 @@ fn inspect_program_files_dirs<F>(
     active_process_paths: &[PathBuf],
     min_large_file_bytes: u64,
     user_excluded: &NormalizedRoots,
+    media_map: &DriveMediaMap,
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
@@ -921,6 +946,7 @@ fn inspect_program_files_dirs<F>(
         {
             continue;
         }
+        let pf_workers = media_map.workers_for_path(pf_root);
         let Ok(entries) = fs::read_dir(pf_root) else {
             continue;
         };
@@ -944,7 +970,8 @@ fn inspect_program_files_dirs<F>(
             let classified = classify_item(&input, env, app_index);
             let is_orphan = classified.explanation.rule_code == "SR-ORP-PROGFILES";
 
-            let (size_bytes, item_count, cancelled) = directory_physical_size(&path, cancel_token);
+            let (size_bytes, item_count, cancelled) =
+                directory_physical_size_with_workers(&path, pf_workers, cancel_token);
             if cancelled {
                 break;
             }
@@ -992,6 +1019,7 @@ fn inspect_appdata_dirs<F>(
     min_large_file_bytes: u64,
     target_filter: Option<&Path>,
     user_excluded: &NormalizedRoots,
+    media_map: &DriveMediaMap,
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
@@ -1017,6 +1045,7 @@ fn inspect_appdata_dirs<F>(
         {
             continue;
         }
+        let appdata_workers = media_map.workers_for_path(appdata_root);
         let Ok(entries) = fs::read_dir(appdata_root) else {
             continue;
         };
@@ -1060,6 +1089,7 @@ fn inspect_appdata_dirs<F>(
                     active_process_paths,
                     min_large_file_bytes,
                     user_excluded,
+                    appdata_workers,
                     cancel_token,
                     out,
                     seen,
@@ -1077,6 +1107,7 @@ fn inspect_appdata_dirs<F>(
                     active_process_paths,
                     min_large_file_bytes,
                     user_excluded,
+                    appdata_workers,
                     cancel_token,
                     out,
                     seen,
@@ -1092,6 +1123,7 @@ fn inspect_appdata_dirs<F>(
                 app_index,
                 active_process_paths,
                 min_large_file_bytes,
+                appdata_workers,
                 cancel_token,
                 out,
                 seen,
@@ -1110,6 +1142,7 @@ fn inspect_appdata_container<F>(
     active_process_paths: &[PathBuf],
     min_large_file_bytes: u64,
     user_excluded: &NormalizedRoots,
+    workers: usize,
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
@@ -1156,6 +1189,7 @@ fn inspect_appdata_container<F>(
             app_index,
             active_process_paths,
             min_large_file_bytes,
+            workers,
             cancel_token,
             out,
             seen,
@@ -1172,6 +1206,7 @@ fn classify_and_push_appdata_dir<F>(
     app_index: &AppIndex,
     active_process_paths: &[PathBuf],
     min_large_file_bytes: u64,
+    workers: usize,
     cancel_token: &AtomicBool,
     out: &mut Vec<ScanItem>,
     seen: &mut HashSet<String>,
@@ -1179,7 +1214,8 @@ fn classify_and_push_appdata_dir<F>(
 ) where
     F: FnMut(&Path),
 {
-    let (size_bytes, _, cancelled) = directory_physical_size(dir_path, cancel_token);
+    let (size_bytes, _, cancelled) =
+        directory_physical_size_with_workers(dir_path, workers, cancel_token);
     if cancelled || size_bytes < min_large_file_bytes {
         return;
     }
@@ -1289,50 +1325,34 @@ fn collect_appdata_large_items_from_sections(
     }
 }
 
-#[cfg(test)]
-fn collect_quick_appdata_tree_sections<F>(
+/// Aggregates already-measured Phase 1 `junk_items` into lightweight [`ShallowDirSummary`]
+/// entries so neither Quick Scan nor DeepDrive re-walks disposable cache roots or loses
+/// their cleanable byte totals into the synthetic Windows tile.
+fn build_junk_shallow_summaries(
     env: &ClassificationEnv,
     junk_items: &[ScanItem],
-    cancel_token: &AtomicBool,
-    on_progress: &mut F,
-) -> (Vec<FolderTreeSection>, Vec<ShallowDirSummary>)
-where
-    F: FnMut(&Path, u64, u64) + Send,
-{
-    collect_quick_appdata_tree_sections_with_exclusions(
-        env,
-        junk_items,
-        &[],
-        cancel_token,
-        on_progress,
-    )
-}
-
-fn collect_quick_appdata_tree_sections_with_exclusions<F>(
-    env: &ClassificationEnv,
-    junk_items: &[ScanItem],
-    user_excluded_roots: &[PathBuf],
-    cancel_token: &AtomicBool,
-    on_progress: &mut F,
-) -> (Vec<FolderTreeSection>, Vec<ShallowDirSummary>)
-where
-    F: FnMut(&Path, u64, u64) + Send,
-{
-    let user_excluded = NormalizedRoots::from_paths(user_excluded_roots);
-    let mut sections = Vec::new();
-    let mut summaries = Vec::new();
+    include_non_pure_dir_items: bool,
+) -> (Vec<ShallowDirSummary>, Vec<PathBuf>) {
     let ms_win = env.local_app_data.join("Microsoft").join("Windows");
     let packages = env.local_app_data.join("Packages");
 
-    // Aggregate already-measured pure junk roots inside AppData so we skip walking
-    // tens of thousands of disposable cache/temp files a second time.
-    let mut pure_junk_roots: Vec<PathBuf> = vec![
-        env.temp_dir.clone(),
-        env.local_app_data.join("Temp"),
-        env.local_app_data.join("CrashDumps"),
-    ];
-    pure_junk_roots.extend(shader_cache_roots(env));
-    pure_junk_roots.extend(dev_cache_roots(env));
+    let mut pure_junk_roots: Vec<PathBuf> = Vec::new();
+    let mut seen_roots: HashSet<String> = HashSet::new();
+    let mut push_pure_root = |p: PathBuf| {
+        let key = normalize_path_key(&p);
+        if !key.is_empty() && seen_roots.insert(key) {
+            pure_junk_roots.push(p);
+        }
+    };
+    push_pure_root(env.temp_dir.clone());
+    push_pure_root(env.local_app_data.join("Temp"));
+    push_pure_root(env.local_app_data.join("CrashDumps"));
+    for root in shader_cache_roots(env) {
+        push_pure_root(root);
+    }
+    for root in dev_cache_roots(env) {
+        push_pure_root(root);
+    }
 
     let mut excluded_junk_dirs: Vec<PathBuf> = Vec::new();
     let mut seen_excluded: HashSet<String> = HashSet::new();
@@ -1346,19 +1366,19 @@ where
         push_excluded(root);
     }
 
-    // Reuse sizes from Phase 1 `scan_junk` without any extra disk reads.
+    let mut summaries = Vec::new();
     let mut root_totals: HashMap<String, (PathBuf, u64, u64, u64)> = HashMap::new();
     for item in junk_items {
         let item_path = Path::new(&item.path);
-        if is_path_under_root(item_path, &packages)
-            || is_path_under_root(item_path, &ms_win)
-        {
+        if is_path_under_root(item_path, &packages) || is_path_under_root(item_path, &ms_win) {
             continue;
         }
-        let under_appdata = is_path_under_root(item_path, &env.local_app_data)
-            || is_path_under_root(item_path, &env.roaming_app_data);
-        if !under_appdata {
-            continue;
+        if include_non_pure_dir_items {
+            let under_appdata = is_path_under_root(item_path, &env.local_app_data)
+                || is_path_under_root(item_path, &env.roaming_app_data);
+            if !under_appdata {
+                continue;
+            }
         }
 
         if let Some(root) = pure_junk_roots
@@ -1372,7 +1392,7 @@ where
             slot.1 = slot.1.saturating_add(item.size_bytes);
             slot.2 = slot.2.saturating_add(1);
             slot.3 = slot.3.max(item.modified_unix_sec);
-        } else if item.is_directory {
+        } else if include_non_pure_dir_items && item.is_directory {
             push_excluded(item_path);
             summaries.push(ShallowDirSummary {
                 path: item_path.to_path_buf(),
@@ -1386,6 +1406,7 @@ where
             });
         }
     }
+
     for (_, (path, size_bytes, item_count, modified_unix_sec)) in root_totals {
         if size_bytes == 0 {
             continue;
@@ -1401,6 +1422,49 @@ where
             self_locked_rule: None,
         });
     }
+
+    (summaries, excluded_junk_dirs)
+}
+
+#[cfg(test)]
+fn collect_quick_appdata_tree_sections<F>(
+    env: &ClassificationEnv,
+    junk_items: &[ScanItem],
+    cancel_token: &AtomicBool,
+    on_progress: &mut F,
+) -> (Vec<FolderTreeSection>, Vec<ShallowDirSummary>)
+where
+    F: FnMut(&Path, u64, u64) + Send,
+{
+    collect_quick_appdata_tree_sections_with_exclusions(
+        env,
+        junk_items,
+        &[],
+        walker::recommended_scan_workers(),
+        cancel_token,
+        on_progress,
+    )
+}
+
+fn collect_quick_appdata_tree_sections_with_exclusions<F>(
+    env: &ClassificationEnv,
+    junk_items: &[ScanItem],
+    user_excluded_roots: &[PathBuf],
+    workers: usize,
+    cancel_token: &AtomicBool,
+    on_progress: &mut F,
+) -> (Vec<FolderTreeSection>, Vec<ShallowDirSummary>)
+where
+    F: FnMut(&Path, u64, u64) + Send,
+{
+    let user_excluded = NormalizedRoots::from_paths(user_excluded_roots);
+    let mut sections = Vec::new();
+    let ms_win = env.local_app_data.join("Microsoft").join("Windows");
+    let packages = env.local_app_data.join("Packages");
+
+    // Reuse sizes from Phase 1 `scan_junk` without any extra disk reads.
+    let (mut summaries, excluded_junk_dirs) =
+        build_junk_shallow_summaries(env, junk_items, true);
 
     let mut local_excluded = vec![ms_win.clone(), packages.clone()];
     let mut roaming_excluded = Vec::new();
@@ -1431,7 +1495,6 @@ where
         roots.push(("AppData\\Roaming", &env.roaming_app_data, roaming_excluded));
     }
 
-    let workers = recommended_scan_workers();
     let dev_names = default_dev_artifact_dir_names();
 
     struct AppDataCollector<'a, F> {
@@ -1554,6 +1617,7 @@ fn collect_walk_findings<F>(
     min_large_file_bytes: u64,
     min_duplicate_bytes: u64,
     user_excluded_roots: &[PathBuf],
+    workers: usize,
     cancel_token: &AtomicBool,
     large_out: &mut Vec<ScanItem>,
     seen_large: &mut HashSet<String>,
@@ -1579,6 +1643,7 @@ fn collect_walk_findings<F>(
         env.local_app_data.join("Microsoft").join("Windows"),
         env.local_app_data.join("Packages"),
         env.temp_dir.clone(),
+        env.local_app_data.join("Temp"),
         env.local_app_data.join("CrashDumps"),
         root.join("$Recycle.Bin"),
         root.join("System Volume Information"),
@@ -1603,7 +1668,6 @@ fn collect_walk_findings<F>(
         emit_dirs: true,
     };
 
-    let workers = recommended_scan_workers();
     let min_interesting_bytes = min_duplicate_bytes.min(min_large_file_bytes);
 
     struct WalkCollector<'a, F> {

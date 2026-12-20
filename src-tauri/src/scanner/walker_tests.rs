@@ -502,3 +502,56 @@ fn find_pattern_and_filetime_helpers_behave_accurately() {
     };
     assert_eq!(filetime_to_unix_sec(ft), 1_704_067_200);
 }
+
+#[test]
+fn recommended_workers_throttles_hdd_to_single_thread() {
+    assert_eq!(
+        compute_recommended_workers_for_media(12, StorageMediaKind::Hdd),
+        1
+    );
+    assert_eq!(
+        compute_recommended_workers_for_media(4, StorageMediaKind::Hdd),
+        1
+    );
+    assert_eq!(
+        compute_recommended_workers_for_media(12, StorageMediaKind::Ssd),
+        8
+    );
+    assert_eq!(
+        compute_recommended_workers_for_media(8, StorageMediaKind::Unknown),
+        7
+    );
+}
+
+#[test]
+fn drive_media_map_matches_longest_prefix_case_insensitively() {
+    let map = DriveMediaMap::from_entries(vec![
+        (PathBuf::from(r"C:\"), StorageMediaKind::Ssd),
+        (PathBuf::from(r"D:\"), StorageMediaKind::Hdd),
+        (PathBuf::from(r"D:\FastCache"), StorageMediaKind::Ssd),
+    ]);
+
+    assert_eq!(
+        map.media_for_path(Path::new(r"c:\users\student\downloads")),
+        StorageMediaKind::Ssd
+    );
+    assert_eq!(
+        map.media_for_path(Path::new(r"d:\archive\videos")),
+        StorageMediaKind::Hdd
+    );
+    assert_eq!(
+        map.media_for_path(Path::new(r"D:\fastcache\temp")),
+        StorageMediaKind::Ssd
+    );
+    assert_eq!(
+        map.media_for_path(Path::new(r"E:\usb")),
+        StorageMediaKind::Unknown
+    );
+    assert_eq!(
+        map.workers_for_paths([
+            Path::new(r"C:\Users\student\Downloads"),
+            Path::new(r"D:\Videos"),
+        ]),
+        1
+    );
+}
