@@ -1,7 +1,7 @@
 # Technical Design Document (TDD): LegaEuy
 
-Versi Dokumen: 1.0
-Tanggal: 2026-12-03
+Versi Dokumen: 1.1
+Tanggal: 2026-12-20
 Teknologi Utama: Tauri v2, Rust (Edition 2021+), TypeScript 5+, React 18+, Vite
 Target OS: Windows 10 (1809+ dengan WebView2) & Windows 11 (x64)
 
@@ -12,7 +12,7 @@ LegaEuy memisahkan seluruh pemrosesan sistem file dan integrasi sistem operasi W
 ```mermaid
 flowchart TD
     subgraph UI["Frontend (WebView2: React + TypeScript)"]
-        Views["Layar Utama, Sampah, Duplikat, File Besar, Riwayat"]
+        Views["Layar Utama, Sampah, Duplikat, File Besar, Peta Folder, Riwayat"]
         Inspector["Panel Penjelasan Keamanan (Liquid Glass)"]
         ConfirmModal["Modal Konfirmasi Lintas Kategori"]
     end
@@ -25,6 +25,7 @@ flowchart TD
     subgraph Core["Backend Mesin Inti (Rust)"]
         Orchestrator["Scan Orchestrator & Cancellation Token"]
         Walker["Win32 Safe Walker (Skip Junction & Cloud Placeholder)"]
+        FolderTree["Arena FolderTreeStore & Lazy Drill-Down"]
         AppIndex["Installed Apps Indexer (Registry + MSIX + PE Info)"]
         DupEngine["3-Stage BLAKE3 Duplicate Pipeline"]
         Classifier["Deterministic Safety Classifier"]
@@ -48,10 +49,12 @@ flowchart TD
     Evts --> Views
 
     Orchestrator --> Walker
+    Orchestrator --> FolderTree
     Orchestrator --> AppIndex
     Orchestrator --> DupEngine
     Orchestrator --> Classifier
     Orchestrator --> Evts
+    Cmds --> FolderTree
 
     Walker --> FS
     AppIndex --> Reg
@@ -71,33 +74,37 @@ CleanerProject/
 │   ├── TDD.md                       # Arsitektur teknis dan kontrak sistem (dokumen ini)
 │   ├── SAFETY-RULES.md              # Matriks deterministik klasifikasi keamanan file
 │   └── superpowers/specs/           # Catatan hasil sesi perancangan awal
-├── src/                             # Frontend React + TypeScript (saat tahap implementasi)
+├── src/                             # Frontend React + TypeScript
 │   ├── components/
 │   │   ├── layout/                  # AppShell, IconRail, TopSearchHeader, SafetyPanel
-│   │   ├── overview/                # StorageDistributionCard, DriveRingCard
-│   │   ├── findings/                # VirtualFileList, DuplicateGroupCard, SafetyBadge
+│   │   ├── views/                   # OverviewView, JunkView, DuplicatesView, LargeAppsView, FolderMapView, TreemapPanel, HistoryView, SettingsView
+│   │   ├── shared/                  # VirtualFileList, SafetyBadge, ScanActivityPanel
 │   │   └── modals/                  # CleanupConfirmModal, ScanTargetDialog
 │   ├── state/                       # Store seleksi lintas kategori & status scan
+│   ├── utils/                       # format.ts, treemap.ts (squarified treemap layout)
 │   ├── ipc/                         # Pembungkus bertipe untuk Tauri invoke & listen
 │   └── styles/                      # Token CSS Dark Liquid Glass & Clean Airy Light
-└── src-tauri/                       # Backend Rust Tauri v2 (saat tahap implementasi)
+└── src-tauri/                       # Backend Rust Tauri v2
     ├── Cargo.toml
     ├── tauri.conf.json
     └── src/
         ├── main.rs                  # Titik masuk utama + mode sub-proses elevasi terbatas
+        ├── lib.rs                   # Registrasi plugin, state, & handler Tauri Commands
         ├── commands.rs              # Handler Tauri Commands
         ├── models.rs                # Struktur data serialisasi Serde
         ├── scanner/
-        │   ├── mod.rs               # Orkestrasi Scan Cepat & Scan Mendalam
-        │   ├── walker.rs            # Penjelajah direktori aman (filter symlink/cloud)
-        │   ├── junk.rs              # Pemindai allowlist Temp & cache aplikasi/browser
+        │   ├── mod.rs               # Orkestrasi Scan Cepat, DeepDrive, CustomFolder, & inspeksi AppData
+        │   ├── walker.rs            # Penjelajah direktori aman (filter symlink/cloud & ringkasan artefak dev)
+        │   ├── junk.rs              # Pemindai allowlist Temp, browser, app harian, shader, & cache dev
+        │   ├── folder_tree.rs       # Arena FolderTreeStore, pagination anak, propagasi kunci, & prune
         │   └── duplicates.rs        # Pipa 3-tahap ukuran + partial BLAKE3 + full BLAKE3
         ├── classifier/
         │   ├── mod.rs               # Mesin pengambil keputusan 3 tingkat keamanan
+        │   ├── rules.rs             # Aturan deterministik SR-SYS-*, SR-APP-*, dan allowlist SR-JNK-*
         │   ├── app_registry.rs      # Pembaca Win32 Registry & paket MSIX/Store
         │   └── downloads_inspect.rs # Pemeriksa metadata PE .exe/.msi, arsip, & portable
         ├── cleaner/
-        │   ├── mod.rs               # Validasi akhir server-side & orkestrasi hapus
+        │   ├── mod.rs               # Validasi 4 gerbang server-side, deduplikasi target, & orkestrasi hapus
         │   ├── shell_delete.rs      # COM IFileOperation (Recycle Bin & UAC prompt)
         │   └── elevated_worker.rs   # Eksekutor hapus permanen terproteksi via runas
         └── storage/
@@ -113,7 +120,7 @@ export type ScanMode = "quick" | "deepDrive" | "customFolder";
 
 export type SafetyLevel = "safeToDelete" | "checkFirst" | "locked";
 
-export type FindingCategory = "junk" | "duplicate" | "largeAndApps";
+export type FindingCategory = "junk" | "duplicate" | "largeAndApps" | "folderMap";
 
 export type DeleteMode = "recycleBin" | "permanent";
 
@@ -149,8 +156,8 @@ export interface ScanItem {
   category: FindingCategory;
   safetyLevel: SafetyLevel;
   explanation: SafetyExplanation;
-  defaultChecked: boolean;  // Hanya true untuk kategori "junk"
-  associatedProcess?: string; // Contoh: "chrome.exe" untuk pengecekan browser aktif
+  defaultChecked: boolean;  // True hanya untuk junk non-developer
+  associatedProcess?: string; // Contoh: "chrome.exe" untuk pengecekan proses aktif
 }
 
 export interface DuplicateGroup {
@@ -162,6 +169,55 @@ export interface DuplicateGroup {
   members: ScanItem[];
 }
 
+export interface FolderTreeRootSummary {
+  rootNodeId: string;
+  rootLabel: string;
+  rootPath: string;
+  totalBytes: number;
+  totalItems: number;
+  isVirtualQuickRoot: boolean;
+}
+
+export interface FolderNodeSummary {
+  nodeId: string;
+  name: string;
+  path: string;
+  sizeBytes: number;
+  itemCount: number;
+  isVirtualRoot: boolean;
+}
+
+export interface FolderBreadcrumb {
+  nodeId: string;
+  label: string;
+  path: string;
+}
+
+export interface FolderMapEntry {
+  item: ScanItem;
+  nodeId: string;
+  hasChildren: boolean;
+  itemCount: number;
+  sharePercent: number;
+  containsLockedDescendant: boolean;
+  isDevArtifact: boolean;
+  isSyntheticSummary: boolean;
+}
+
+export interface GetFolderChildrenRequest {
+  scanId: string;
+  nodeId: string;
+  offset?: number;
+  limit?: number;
+}
+
+export interface FolderChildrenPayload {
+  currentNode: FolderNodeSummary;
+  breadcrumbs: FolderBreadcrumb[];
+  children: FolderMapEntry[];
+  totalChildrenCount: number;
+}
+
 export interface ScanResultPayload {
   scanId: string;
   mode: ScanMode;
@@ -170,6 +226,7 @@ export interface ScanResultPayload {
   duplicateGroups: DuplicateGroup[];
   largeAndAppItems: ScanItem[];
   totalSafeReclaimableBytes: number;
+  folderMapRoot?: FolderTreeRootSummary | null;
 }
 
 export interface DeleteRequest {
@@ -177,6 +234,7 @@ export interface DeleteRequest {
   mode: DeleteMode;
   selectedItemIds: string[];
   duplicateKeepOverrides?: Record<string, string>; // groupId -> keptItemId pilihan user
+  allowDeleteAllDuplicateGroupIds?: string[]; // Opt-in eksplisit jika user mengonfirmasi hapus seluruh salinan
 }
 
 export interface SkippedCleanupItem {
@@ -203,8 +261,9 @@ export interface DeleteBatchResult {
 | Nama Command | Argumen | Nilai Balik | Keterangan |
 |---|---|---|---|
 | `get_drives_overview` | Tidak ada | `Vec<DriveInfo>` | Membaca kapasitas drive lokal yang terpasang menggunakan `sysinfo` / `GetDiskFreeSpaceExW`. |
-| `start_scan` | `{ mode: ScanMode, targetPath?: string, minLargeFileBytes: u64, minDuplicateBytes: u64 }` | `{ scanId: String }` | Memulai pemindaian asinkron di thread pool pekerja; menolak bila ada scan aktif yang belum dibatalkan. |
+| `start_scan` | `{ request: { mode: ScanMode, targetPath?: string, minLargeFileBytes: u64, minDuplicateBytes: u64 } }` | `{ scanId: String }` | Memulai pemindaian asinkron di thread pool pekerja; menolak bila ada scan aktif yang belum dibatalkan. |
 | `cancel_scan` | `{ scanId: String }` | `()` | Mengaktifkan `Arc<AtomicBool>` pembatalan pada sesi scan aktif. |
+| `get_folder_children` | `{ request: GetFolderChildrenRequest }` (`{ scanId, nodeId, offset?, limit? }`) | `FolderChildrenPayload` | Mengambil anak langsung terpaginasi (default `limit = 200`, maks `1000`) dari `FolderTreeStore` aktif untuk navigasi drill-down Peta Folder. |
 | `execute_cleanup` | `DeleteRequest` | `DeleteBatchResult` | Memvalidasi ulang seluruh aturan keamanan di sisi Rust sebelum menjalankan penghapusan. |
 | `open_in_explorer` | `{ path: String }` | `()` | Membuka Windows File Explorer dan menyorot item terkait (`explorer.exe /select,<path>`). |
 | `open_windows_uninstall` | `{ appName?: String }` | `()` | Membuka pengaturan aplikasi Windows (`ms-settings:appsfeatures`) agar pengguna melakukan uninstall resmi. |
@@ -259,12 +318,12 @@ Agar pemindaian tidak membaca seluruh byte disk secara sia-sia:
    - Waktu pembuatan/modifikasi paling awal menjadi penentu akhir (*tie-breaker*).
 
 ### 5.4 Validasi Ganda & Eksekusi Penghapusan (`cleaner/`)
-Backend Rust **tidak pernah mempercayai daftar ID mentah dari frontend begitu saja**. Sebelum satu file pun dihapus, `cleaner/mod.rs` menjalankan 4 gerbang validasi paksa:
+Backend Rust **tidak pernah mempercayai daftar ID mentah dari frontend begitu saja**. Sebelum satu file pun dihapus, `cleaner/mod.rs` menjalankan 4 gerbang validasi paksa (`execute_guarded_cleanup`), deduplikasi target bersarang (`deduplicate_nested_targets`), dan pemangkasan state (`CachedScanSession::remove_deleted_items`):
 
-1. Memastikan setiap `selectedItemId` berasal dari cache hasil `scanId` aktif di memori Rust (mencegah penghapusan path sembarang).
-2. Menolak keras eksekusi apabila ada satu pun item berstatus `SafetyLevel::Locked` atau berada di dalam daftar hitam absolut sistem (`C:\Windows`, dll.).
-3. Untuk item dari `duplicateGroups`, memastikan minimal satu anggota dari grup yang sama **tidak** ada di dalam daftar hapus.
-4. Memeriksa daftar proses yang sedang berjalan (`sysinfo::System::refresh_processes`). Jika item memiliki `associatedProcess` aktif (misal `chrome.exe`, `msedge.exe`, `brave.exe`, `firefox.exe`), item folder cache tersebut dipindahkan ke daftar `skippedItems` dengan `reasonCode: "browserRunning"` sebelum menyentuh sistem file.
+1. Memastikan setiap `selectedItemId` berasal dari cache `items_by_id` sesi `scanId` aktif di memori Rust atau melalui resolusi `FolderTreeStore::resolve_item_by_id` (mencegah penghapusan path sembarang serta menolak node `root` / virtual root).
+2. Menolak keras eksekusi apabila ada satu pun item berstatus `SafetyLevel::Locked`, ubin sintetis (`is_synthetic_summary`), folder dengan turunan terkunci (`contains_locked_descendant`), item yang berada di dalam daftar kunci sistem (`match_system_lock`), folder induk dari area sistem/MSIX (`protected_ancestor_roots`), atau folder yang memuat aplikasi aktif (`app_index.find_app_under_dir`).
+3. Untuk item dari `duplicateGroups`, memastikan minimal satu anggota dari grup yang sama **tidak** tersentuh oleh daftar hapus (baik via ID langsung, path file yang dinormalisasi, maupun folder induk yang mencakup path anggota duplikat), kecuali grup tersebut secara eksplisit dibuka lewat `allow_delete_all_duplicate_group_ids`. Setelah gerbang 1-3 lolos, `deduplicate_nested_targets` menggabungkan pilihan parent + child bersarang menjadi satu eksekusi folder induk sambil melacak seluruh `covered_ids`.
+4. Memeriksa daftar proses yang sedang berjalan (`sysinfo::System::refresh_processes`). Jika item memiliki `associatedProcess` aktif (misal `chrome.exe`, `msedge.exe`, `brave.exe`, `opera.exe`, `vivaldi.exe`, `firefox.exe`, `Discord.exe`, `Spotify.exe`, `Code.exe`, `steam.exe`, `ms-teams.exe`, `Teams.exe`), item folder cache tersebut dipindahkan ke daftar `skippedItems` dengan `reasonCode: "browserRunning"` sebelum menyentuh sistem file. Setelah eksekusi selesai, `CachedScanSession::remove_deleted_items` memangkas seluruh daftar hasil scan dan memperbarui `FolderTreeStore::prune_deleted_paths` secara in-place.
 
 **Eksekusi Sistem Operasi:**
 - **Mode `RecycleBin`:** Menggunakan antarmuka COM Windows `IFileOperation` (`CoCreateInstance` pada thread STA khusus) dengan `DeleteItems` dan bendera `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOFX_SHOWELEVATIONPROMPT`.
@@ -272,6 +331,18 @@ Backend Rust **tidak pernah mempercayai daftar ID mentah dari frontend begitu sa
 - **Mode `Permanent`:**
   - Untuk path di ruang pengguna standar (`Downloads`, `%TEMP%`, folder pengguna): menghapus menggunakan `std::fs::remove_file` / `std::fs::remove_dir_all` setelah memastikan target bukan reparse point/junction.
   - Untuk folder sisa terverifikasi di `Program Files`: menulis manifes sementara bertanda tangan sesi di `%LocalAppData%\LegaEuy\pending_elevated.json`, lalu memanggil `ShellExecuteExW` dengan `lpVerb = "runas"` pada `legaeuy.exe --elevated-permanent-delete <path_manifes>`. Sub-proses yang ter-elevasi memvalidasi ulang bahwa setiap path benar-benar subfolder sisa non-aktif dan bukan direktori inti sebelum menghapusnya, lalu langsung keluar.
+
+### 5.5 Peta Folder Berbasis Arena (`folder_tree.rs`) & Ringkasan Artefak Dev
+Agar navigasi Peta Folder tetap ringan pada ratusan ribu file dan aman saat pengguna menghapus folder induk:
+
+1. **Arena Tree (`Vec<FolderNode>` + indeks `usize`):**
+   `FolderTreeStore` menyimpan seluruh node di satu `Vec<FolderNode>` disertai indeks lookup `id_to_index` dan `path_to_index`. Penghitungan total ukuran, jumlah item, dan propagasi kunci (`contains_locked_descendant` dengan kode `SR-TREE-CONTAINS-LOCKED`) dilakukan secara iteratif (*post-order* melalui `iterative_preorder().rev()`) tanpa rekursi.
+2. **Ringkasan Artefak Proyek Dev (`walker.rs`):**
+   Direktori yang masuk `default_dev_artifact_dir_names()` (`node_modules`, `.venv`, `target`, `.git`, `.cargo`, `.rustup`, `.gradle`, `.nuget`, `__pycache__`) tidak dipecah menjadi ribuan file di daftar duplikat atau daftar datar. Penjelajah menghitung total ukuran fisiknya lewat `directory_physical_size` dan memancarkan satu `WalkEntry` bertanda `is_dev_artifact = true`, yang kemudian diklasifikasikan di Peta Folder sebagai `SR-DEV-GIT` (`.git`) atau `SR-DEV-ARTIFACT` (`CheckFirst`).
+3. **Ubin Sintetis & Pembaruan In-Place:**
+   Pada mode `DeepDrive`, selisih antara kapasitas terpakai drive (`drive_used_bytes`) dan total byte yang terpindai (`scanned_bytes`) ditambahkan sebagai satu ubin sintetis terkunci `"Area Sistem Windows & Terproteksi"` (`is_synthetic_summary = true`, `SR-SYS-WIN`). Saat item dihapus lewat `execute_cleanup`, `prune_deleted_paths` melepaskan node terhapus dan mengurangi `size_bytes` serta `item_count` pada seluruh leluhurnya secara *in-place* tanpa scan ulang.
+4. **Pagination & Konteks Ter-cache:**
+   `CachedScanSession` menyimpan `ClassificationEnv`, `AppIndex`, dan `active_process_paths` hasil scan aktif agar `get_folder_children` mengembalikan anak langsung terpaginasi (default 200 item, urut ukuran terbesar) dengan cepat tanpa membaca ulang Windows Registry di setiap klik.
 
 ## 6. Penyimpanan Lokal Atomik (`local_store.rs`)
 
