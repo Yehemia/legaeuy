@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
+import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes, formatPercent } from "../../utils/format";
+import { formatPercent } from "../../utils/format";
 import { CloseIcon } from "../icons/LegaEuyIcons";
 import { useModalFocusTrap } from "./useModalFocusTrap";
 
@@ -17,6 +18,7 @@ export function ScanTargetDialog({
   onPickDirectory,
 }: ScanTargetDialogProps) {
   const { state, startScan } = useAppStore();
+  const { t, formatBytes } = useI18n();
   const [pickerMessage, setPickerMessage] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -54,7 +56,7 @@ export function ScanTargetDialog({
         const result = await open({
           directory: true,
           multiple: false,
-          title: "Pilih folder untuk dipindai LegaEuy",
+          title: t.modals.targetBrowseTitle,
         });
         picked = typeof result === "string" ? result : null;
       }
@@ -64,9 +66,7 @@ export function ScanTargetDialog({
         await startScan("customFolder", picked);
       }
     } catch {
-      setPickerMessage(
-        "Dialog pemilih folder hanya tersedia saat LegaEuy berjalan di aplikasi desktop Windows.",
-      );
+      setPickerMessage(t.common.desktopOnlyDialog);
     }
   };
 
@@ -89,13 +89,13 @@ export function ScanTargetDialog({
       >
         <div className="modal-header">
           <h2 id="scan-target-title" className="modal-title">
-            Pilih Drive atau Folder untuk Dipindai
+            {t.modals.targetTitle}
           </h2>
           <button
             ref={closeBtnRef}
             type="button"
             className="btn btn-ghost modal-close-btn"
-            aria-label="Tutup dialog pilih target pemindaian"
+            aria-label={t.modals.targetCloseAria}
             onClick={onClose}
           >
             <CloseIcon />
@@ -104,12 +104,9 @@ export function ScanTargetDialog({
 
         <div className="modal-body">
           <div className="settings-group">
-            <h3 className="section-heading">Scan Mendalam per Drive</h3>
+            <h3 className="section-heading">{t.modals.targetDrivesHeading}</h3>
             {state.drives.length === 0 ? (
-              <p className="view-toolbar__sub">
-                Belum ada daftar drive yang terbaca. Kamu tetap dapat memilih
-                folder spesifik atau menjalankan Scan Cepat.
-              </p>
+              <p className="view-toolbar__sub">{t.overview.drivesEmpty}</p>
             ) : (
               <div className="target-drive-list">
                 {state.drives.map((drive) => (
@@ -125,8 +122,10 @@ export function ScanTargetDialog({
                         : drive.mountPoint}
                     </span>
                     <span className="target-drive-btn__meta num-tabular">
-                      Terpakai {formatPercent(drive.usedBytes, drive.totalBytes)}{" "}
-                      | Sisa {formatBytes(drive.availableBytes)}
+                      {formatPercent(drive.usedBytes, drive.totalBytes)} |{" "}
+                      {t.overview.driveAvailable(
+                        formatBytes(drive.availableBytes),
+                      )}
                     </span>
                   </button>
                 ))}
@@ -135,17 +134,14 @@ export function ScanTargetDialog({
           </div>
 
           <div className="settings-group">
-            <h3 className="section-heading">Pilih Satu Folder Spesifik</h3>
-            <p className="view-toolbar__sub">
-              Cocok untuk memeriksa folder kerja, arsip video, atau direktori
-              unduhan tertentu secara cepat.
-            </p>
+            <h3 className="section-heading">{t.modals.targetCustomHeading}</h3>
+            <p className="view-toolbar__sub">{t.modals.targetSubtitle}</p>
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => void handlePickCustomFolder()}
             >
-              Pilih Folder Kustom...
+              {t.modals.targetBrowseBtn}
             </button>
           </div>
 
@@ -158,7 +154,7 @@ export function ScanTargetDialog({
 
         <div className="modal-footer">
           <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Tutup
+            {t.common.close}
           </button>
         </div>
       </div>

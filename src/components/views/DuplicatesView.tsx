@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 
+import { useI18n } from "../../i18n";
 import { getEffectiveKeptItemId, useAppStore } from "../../state/appStore";
-import { formatBytes, matchesSearchQuery } from "../../utils/format";
+import { matchesSearchQuery } from "../../utils/format";
 import { ScanActivityPanel } from "../shared/ScanActivityPanel";
 import { DuplicateGroupCard } from "./DuplicateGroupCard";
 
@@ -21,6 +22,9 @@ export function DuplicatesView() {
     selectItemsByIds,
     clearCategorySelection,
   } = useAppStore();
+  const { lang, t, formatBytes } = useI18n();
+  const isId = lang === "id";
+  const locale = isId ? "id-ID" : "en-US";
 
   const [filterMode, setFilterMode] = useState<DuplicateFilter>("all");
   const [sortMode, setSortMode] = useState<DuplicateSort>("reclaimDesc");
@@ -37,10 +41,10 @@ export function DuplicatesView() {
     }
     return allGroups.filter((group) =>
       group.members.some((member) =>
-        matchesSearchQuery(member, state.searchQuery),
+        matchesSearchQuery(member, state.searchQuery, lang),
       ),
     );
-  }, [allGroups, state.scanResult, state.searchQuery]);
+  }, [allGroups, lang, state.scanResult, state.searchQuery]);
 
   const filterCounts = useMemo(() => {
     let large10m = 0;
@@ -133,17 +137,14 @@ export function DuplicatesView() {
     }
     return (
       <section className="surface-card empty-state-card">
-        <h2 className="empty-state-card__title">Belum ada pemindaian aktif</h2>
-        <p className="empty-state-card__body">
-          Jalankan Scan Cepat atau pilih folder tertentu untuk menemukan file
-          duplikat identik 100% berbasis isi BLAKE3.
-        </p>
+        <h2 className="empty-state-card__title">{t.duplicates.title}</h2>
+        <p className="empty-state-card__body">{t.duplicates.emptyNotScanned}</p>
         <button
           type="button"
           className="btn btn-primary"
           onClick={() => void startScan("quick")}
         >
-          Jalankan Scan Cepat
+          {t.overview.runQuickScan}
         </button>
       </section>
     );
@@ -181,10 +182,14 @@ export function DuplicatesView() {
     label: string;
     count: number;
   }> = [
-    { id: "all", label: "Semua", count: filterCounts.all },
+    { id: "all", label: t.common.all, count: filterCounts.all },
     { id: "large10m", label: ">= 10 MB", count: filterCounts.large10m },
     { id: "medium1m", label: ">= 1 MB", count: filterCounts.medium1m },
-    { id: "safeOnly", label: "Aman Dihapus", count: filterCounts.safeOnly },
+    {
+      id: "safeOnly",
+      label: t.safety.labels.safeToDelete,
+      count: filterCounts.safeOnly,
+    },
   ];
 
   return (
@@ -192,17 +197,17 @@ export function DuplicatesView() {
       <section className="surface-card ledger-control-bar">
         <div>
           <p className="view-toolbar__title num-tabular">
-            {filteredAndSortedGroups.length.toLocaleString("id-ID")} grup file
-            duplikat (potensi hemat {formatBytes(totalReclaimable)})
+            {t.common.groups(filteredAndSortedGroups.length)} (
+            {t.duplicates.reclaimableLabel(formatBytes(totalReclaimable))})
           </p>
           <p className="view-toolbar__sub num-tabular">
-            Menampilkan {pageStartItem}-{pageEndItem} dari{" "}
-            {filteredAndSortedGroups.length.toLocaleString("id-ID")} grup.
-            Minimal 1 salinan asli per grup selalu dikunci. Terpilih:{" "}
-            {selectionSummary.byCategory.duplicate.count.toLocaleString(
-              "id-ID",
+            {t.duplicates.showingGroups(
+              pageEndItem - pageStartItem + (filteredAndSortedGroups.length === 0 ? 0 : 1),
+              filteredAndSortedGroups.length,
             )}{" "}
-            salinan ({formatBytes(selectionSummary.byCategory.duplicate.bytes)})
+            |{" "}
+            {t.common.copies(selectionSummary.byCategory.duplicate.count)} (
+            {formatBytes(selectionSummary.byCategory.duplicate.bytes)})
           </p>
         </div>
 
@@ -210,7 +215,7 @@ export function DuplicatesView() {
           <div
             className="filter-tab-bar"
             role="tablist"
-            aria-label="Filter grup file duplikat"
+            aria-label={t.duplicates.title}
           >
             {filterOptions.map((option) => {
               const isActive = filterMode === option.id;
@@ -225,7 +230,7 @@ export function DuplicatesView() {
                 >
                   <span>{option.label}</span>
                   <span className="filter-tab-btn__count num-tabular">
-                    {option.count.toLocaleString("id-ID")}
+                    {option.count.toLocaleString(locale)}
                   </span>
                 </button>
               );
@@ -233,16 +238,24 @@ export function DuplicatesView() {
           </div>
 
           <label className="sort-control" htmlFor="dup-sort-select">
-            <span className="sort-control__label">Urutkan</span>
+            <span className="sort-control__label">
+              {isId ? "Urutkan" : "Sort"}
+            </span>
             <select
               id="dup-sort-select"
               className="sort-select"
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as DuplicateSort)}
             >
-              <option value="reclaimDesc">Hemat Terbesar</option>
-              <option value="sizeDesc">Ukuran File</option>
-              <option value="copiesDesc">Salinan Terbanyak</option>
+              <option value="reclaimDesc">
+                {isId ? "Hemat Terbesar" : "Most Reclaimable"}
+              </option>
+              <option value="sizeDesc">
+                {isId ? "Ukuran File" : "File Size"}
+              </option>
+              <option value="copiesDesc">
+                {isId ? "Salinan Terbanyak" : "Most Copies"}
+              </option>
             </select>
           </label>
         </div>
@@ -254,7 +267,7 @@ export function DuplicatesView() {
             disabled={pagedGroups.length === 0}
             onClick={handleSelectPageExtras}
           >
-            Pilih Ekstra Halaman Ini
+            {isId ? "Pilih Ekstra Halaman Ini" : "Select Extras on Page"}
           </button>
           <button
             type="button"
@@ -262,7 +275,7 @@ export function DuplicatesView() {
             disabled={allGroups.length === 0}
             onClick={selectAllExtraDuplicates}
           >
-            Pilih Semua Duplikat Ekstra
+            {t.duplicates.selectAllExtras}
           </button>
           <button
             type="button"
@@ -270,7 +283,7 @@ export function DuplicatesView() {
             disabled={selectionSummary.byCategory.duplicate.count === 0}
             onClick={() => clearCategorySelection("duplicate")}
           >
-            Kosongkan Pilihan
+            {t.common.clearSelection}
           </button>
         </div>
       </section>
@@ -278,12 +291,14 @@ export function DuplicatesView() {
       {filteredAndSortedGroups.length === 0 ? (
         <section className="surface-card empty-state-card">
           <h2 className="empty-state-card__title">
-            Tidak ditemukan file duplikat yang cocok
+            {state.searchQuery || filterMode !== "all"
+              ? t.duplicates.emptyFilter
+              : t.duplicates.emptyClean}
           </h2>
           <p className="empty-state-card__body">
             {state.searchQuery || filterMode !== "all"
-              ? "Ubah filter ukuran atau hapus kata kunci pencarian untuk menampilkan grup duplikat lainnya."
-              : "Tidak ada file identik yang melebihi ambang ukuran duplikat pada lokasi yang dipindai."}
+              ? t.duplicates.emptyFilter
+              : t.duplicates.emptyClean}
           </p>
         </section>
       ) : (
@@ -295,7 +310,7 @@ export function DuplicatesView() {
           {totalPages > 1 ? (
             <nav
               className="surface-card pagination-bar"
-              aria-label="Navigasi halaman grup duplikat"
+              aria-label={t.duplicates.title}
             >
               <button
                 type="button"
@@ -303,11 +318,11 @@ export function DuplicatesView() {
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               >
-                Sebelumnya
+                {isId ? "Sebelumnya" : "Previous"}
               </button>
               <span className="pagination-bar__info num-tabular">
-                Halaman {safePage.toLocaleString("id-ID")} dari{" "}
-                {totalPages.toLocaleString("id-ID")} ({PAGE_SIZE} grup/halaman)
+                {safePage.toLocaleString(locale)} /{" "}
+                {totalPages.toLocaleString(locale)}
               </span>
               <button
                 type="button"
@@ -317,7 +332,7 @@ export function DuplicatesView() {
                   setCurrentPage((p) => Math.min(totalPages, p + 1))
                 }
               >
-                Berikutnya
+                {isId ? "Berikutnya" : "Next"}
               </button>
             </nav>
           ) : null}

@@ -19,6 +19,7 @@ import {
   type FindingCategory,
   type FolderChildrenPayload,
   type GetFolderChildrenRequest,
+  type LanguageMode,
   type ScanErrorEvent,
   type ScanItem,
   type ScanMode,
@@ -507,7 +508,12 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         isLoadingInitial: false,
         initialError: null,
         drives: action.drives,
-        settings: action.settings,
+        settings: {
+          ...DEFAULT_USER_SETTINGS,
+          ...action.settings,
+          language: action.settings.language === "id" ? "id" : "en",
+          excludedPaths: action.settings.excludedPaths ?? [],
+        },
         history: action.history,
       };
 
@@ -525,7 +531,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, history: action.history };
 
     case "SET_SETTINGS":
-      return { ...state, settings: action.settings };
+      return {
+        ...state,
+        settings: {
+          ...DEFAULT_USER_SETTINGS,
+          ...action.settings,
+          language: action.settings.language === "id" ? "id" : "en",
+          excludedPaths: action.settings.excludedPaths ?? [],
+        },
+      };
 
     case "SCAN_STARTED":
       return {
@@ -1066,6 +1080,7 @@ export interface AppStoreContextValue {
   openItemInExplorer: (path: string) => Promise<void>;
   openItemUninstaller: (appName?: string) => Promise<void>;
   updateTheme: (theme: ThemeMode) => Promise<void>;
+  updateLanguage: (language: LanguageMode) => Promise<void>;
   saveSettings: (nextSettings: UserSettings) => Promise<void>;
   addExcludedPath: (path: string) => Promise<void>;
   removeExcludedPath: (path: string) => Promise<void>;
@@ -1104,10 +1119,12 @@ export function AppStoreProvider({
     ...initialState,
   });
 
-  // Sync data-theme attribute to document root
+  // Sync data-theme and lang attributes to document root
   useEffect(() => {
     document.documentElement.dataset.theme = state.settings.theme;
-  }, [state.settings.theme]);
+    document.documentElement.lang =
+      state.settings.language === "id" ? "id" : "en";
+  }, [state.settings.language, state.settings.theme]);
 
   const refreshDrivesAndHistory = useCallback(async () => {
     if (!hasCustomIpc && !isTauriRuntimeAvailable()) {
@@ -1133,7 +1150,7 @@ export function AppStoreProvider({
         message:
           error instanceof Error
             ? error.message
-            : "Gagal memuat ringkasan penyimpanan awal.",
+            : "Failed to load initial storage summary.",
       });
     }
   }, [api, hasCustomIpc]);
@@ -1284,7 +1301,7 @@ export function AppStoreProvider({
             message:
               error instanceof Error
                 ? error.message
-                : "Gagal memulai pemindaian penyimpanan.",
+                : "Failed to start storage scan.",
           },
         });
       }
@@ -1359,7 +1376,7 @@ export function AppStoreProvider({
           message:
             error instanceof Error
               ? error.message
-              : "Gagal menjalankan pembersihan file terpilih.",
+              : "Failed to clean up selected files.",
         });
       }
     },
@@ -1411,6 +1428,13 @@ export function AppStoreProvider({
   const updateTheme = useCallback(
     async (theme: ThemeMode) => {
       await saveSettings({ ...state.settings, theme });
+    },
+    [saveSettings, state.settings],
+  );
+
+  const updateLanguage = useCallback(
+    async (language: LanguageMode) => {
+      await saveSettings({ ...state.settings, language });
     },
     [saveSettings, state.settings],
   );
@@ -1527,6 +1551,7 @@ export function AppStoreProvider({
       openItemInExplorer,
       openItemUninstaller,
       updateTheme,
+      updateLanguage,
       saveSettings,
       addExcludedPath,
       removeExcludedPath,
@@ -1562,6 +1587,7 @@ export function AppStoreProvider({
       openItemInExplorer,
       openItemUninstaller,
       updateTheme,
+      updateLanguage,
       saveSettings,
       addExcludedPath,
       removeExcludedPath,
@@ -1572,6 +1598,10 @@ export function AppStoreProvider({
   );
 
   return React.createElement(AppStoreContext.Provider, { value }, children);
+}
+
+export function useOptionalAppStore(): AppStoreContextValue | null {
+  return useContext(AppStoreContext);
 }
 
 export function useAppStore(): AppStoreContextValue {

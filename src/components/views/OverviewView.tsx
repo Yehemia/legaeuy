@@ -1,5 +1,5 @@
+import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes } from "../../utils/format";
 import { SafetyBadge } from "../shared/SafetyBadge";
 import { ScanActivityPanel } from "../shared/ScanActivityPanel";
 import { DriveRingCard } from "./DriveRingCard";
@@ -9,14 +9,16 @@ export interface OverviewViewProps {
   onOpenTargetPicker: () => void;
 }
 
-function formatDurationMs(durationMs: number): string {
+function formatDurationMs(durationMs: number, isId: boolean): string {
+  const msUnit = isId ? "mdtk" : "ms";
+  const secUnit = isId ? "dtk" : "s";
   if (!Number.isFinite(durationMs) || durationMs <= 0) {
-    return "< 1 mdtk";
+    return `< 1 ${msUnit}`;
   }
   if (durationMs < 1000) {
-    return `${Math.round(durationMs)} mdtk`;
+    return `${Math.round(durationMs)} ${msUnit}`;
   }
-  return `${(durationMs / 1000).toFixed(1)} dtk`;
+  return `${(durationMs / 1000).toFixed(1)} ${secUnit}`;
 }
 
 export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
@@ -27,6 +29,8 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
     startScan,
     refreshDrivesAndHistory,
   } = useAppStore();
+  const { lang, t, formatBytes } = useI18n();
+  const isId = lang === "id";
 
   const isScanning = state.scanStatus === "scanning";
   const hasDrives = state.drives.length > 0;
@@ -46,14 +50,20 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
       {state.isLoadingInitial ? (
         <section className="surface-card" role="status">
           <p style={{ margin: 0 }}>
-            Memuat informasi drive dan pengaturan lokal LegaEuy...
+            {isId
+              ? "Memuat informasi drive dan pengaturan lokal LegaEuy..."
+              : "Loading drive details and local LegaEuy settings..."}
           </p>
         </section>
       ) : null}
 
       {state.initialError ? (
         <section className="surface-card" role="alert">
-          <h2 className="section-heading">Gagal membaca info penyimpanan</h2>
+          <h2 className="section-heading">
+            {isId
+              ? "Gagal membaca info penyimpanan"
+              : "Failed to read storage info"}
+          </h2>
           <p className="hero-summary__subtext" style={{ marginTop: "6px" }}>
             {state.initialError}
           </p>
@@ -63,7 +73,7 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
               className="btn btn-secondary"
               onClick={() => void refreshDrivesAndHistory()}
             >
-              Muat Ulang
+              {isId ? "Muat Ulang" : "Reload"}
             </button>
           </div>
         </section>
@@ -82,7 +92,7 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
             >
               <div className="overview-hero-card__top">
                 <h2 className="hero-summary__title">
-                  Pemindaian terhenti karena galat akses
+                  {t.overview.quickErrorPrefix}
                 </h2>
                 <p className="hero-summary__subtext">
                   {state.scanError.message}
@@ -97,14 +107,14 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
                   className="btn btn-primary"
                   onClick={() => void startScan("quick")}
                 >
-                  Ulangi Scan Cepat
+                  {t.common.retry}
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   onClick={onOpenTargetPicker}
                 >
-                  Pilih Lokasi Lain
+                  {t.common.chooseOtherLocation}
                 </button>
               </div>
             </section>
@@ -113,41 +123,17 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
               <div className="overview-hero-card__top">
                 <div className="overview-hero-card__meta-row">
                   <span className="status-tag status-tag--accent">
-                    Potensi ruang aman untuk dilegakan
+                    {t.overview.totalSafeReclaimable}
                   </span>
                   <span className="status-tag num-tabular">
-                    Selesai dalam {formatDurationMs(state.scanResult.durationMs)}
+                    {formatDurationMs(state.scanResult.durationMs, isId)}
                   </span>
                 </div>
                 <p className="hero-summary__metric num-tabular">
                   {formatBytes(state.scanResult.totalSafeReclaimableBytes)}
                 </p>
                 <p className="hero-summary__subtext">
-                  Hanya File Sampah berstatus Aman Dihapus yang tercentang
-                  otomatis. File Duplikat serta File Besar & Aplikasi menunggu
-                  tinjauan kamu.
-                </p>
-              </div>
-              <div className="action-row">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={onOpenTargetPicker}
-                >
-                  Pindai Drive / Folder Lain
-                </button>
-              </div>
-            </section>
-          ) : (
-            <section className="surface-card surface-card--panel overview-hero-card">
-              <div className="overview-hero-card__top">
-                <h2 className="hero-summary__title">
-                  Belum ada pemindaian aktif
-                </h2>
-                <p className="hero-summary__subtext">
-                  {primaryDrive
-                    ? `Drive ${primaryDrive.mountPoint} menyisakan ${formatBytes(primaryDrive.availableBytes)} dari ${formatBytes(primaryDrive.totalBytes)}. Jalankan Scan Cepat untuk memeriksa Downloads, file sementara, cache browser aman, dan sisa aplikasi.`
-                    : "Jalankan Scan Cepat untuk memeriksa Downloads, file sementara, cache browser aman, dan sisa aplikasi."}
+                  {t.overview.totalSafeNote}
                 </p>
               </div>
               <div className="action-row">
@@ -156,14 +142,45 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
                   className="btn btn-primary"
                   onClick={() => void startScan("quick")}
                 >
-                  Jalankan Scan Cepat
+                  {t.overview.rescanQuick}
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   onClick={onOpenTargetPicker}
                 >
-                  Pilih Drive / Folder
+                  {t.overview.chooseDriveOrFolder}
+                </button>
+              </div>
+            </section>
+          ) : (
+            <section className="surface-card surface-card--panel overview-hero-card">
+              <div className="overview-hero-card__top">
+                <h2 className="hero-summary__title">
+                  {t.overview.heroTitleEmpty}
+                </h2>
+                <p className="hero-summary__subtext">
+                  {primaryDrive
+                    ? isId
+                      ? `Drive ${primaryDrive.mountPoint} menyisakan ${formatBytes(primaryDrive.availableBytes)} dari ${formatBytes(primaryDrive.totalBytes)}. ${t.overview.heroSubtitleEmpty}`
+                      : `Drive ${primaryDrive.mountPoint} has ${formatBytes(primaryDrive.availableBytes)} free of ${formatBytes(primaryDrive.totalBytes)}. ${t.overview.heroSubtitleEmpty}`
+                    : t.overview.heroSubtitleEmpty}
+                </p>
+              </div>
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void startScan("quick")}
+                >
+                  {t.overview.runQuickScan}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onOpenTargetPicker}
+                >
+                  {t.overview.chooseDriveOrFolder}
                 </button>
               </div>
             </section>
@@ -173,12 +190,12 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
         {hasDrives ? (
           <section
             className="drive-rack"
-            aria-label="Kondisi drive penyimpanan"
+            aria-label={t.overview.drivesHeading}
           >
             <div className="drive-rack__header">
-              <h2 className="section-heading">Kondisi Drive Saat Ini</h2>
+              <h2 className="section-heading">{t.overview.drivesHeading}</h2>
               <span className="view-toolbar__sub num-tabular">
-                {state.drives.length} partisi terdeteksi
+                {state.drives.length}
               </span>
             </div>
             <div className="drive-rack__list">
@@ -207,16 +224,18 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
           {topReviewItems.length > 0 ? (
             <section
               className="ledger-sheet ledger-sheet--auto"
-              aria-label="Temuan terbesar untuk ditinjau cepat"
+              aria-label={t.overview.reviewChecklistHeading}
             >
               <div className="ledger-sheet__header-bar">
-                <h2 className="section-heading">Temuan terbesar saat ini</h2>
+                <h2 className="section-heading">
+                  {t.overview.reviewChecklistHeading}
+                </h2>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => setActiveTab("largeAndApps")}
                 >
-                  Lihat Semua File Besar
+                  {isId ? "Lihat Semua" : "View All"}
                 </button>
               </div>
               <ul className="finding-list">

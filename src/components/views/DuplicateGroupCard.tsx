@@ -1,6 +1,6 @@
+import { useI18n } from "../../i18n";
 import type { DuplicateGroup } from "../../ipc/types";
 import { getEffectiveKeptItemId, useAppStore } from "../../state/appStore";
-import { formatBytes } from "../../utils/format";
 import { SafetyBadge } from "../shared/SafetyBadge";
 
 export interface DuplicateGroupCardProps {
@@ -18,6 +18,8 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
     toggleAllowDeleteAllDuplicates,
     selectAllInDuplicateGroup,
   } = useAppStore();
+  const { lang, t, formatBytes } = useI18n();
+  const isId = lang === "id";
 
   const keptId = getEffectiveKeptItemId(group, state.duplicateKeepOverrides);
   const shortHash = group.contentHash.slice(0, 12);
@@ -39,19 +41,19 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
   return (
     <section
       className="surface-card dup-group-card"
-      aria-label={`Grup duplikat ${group.members[0]?.displayName ?? group.groupId}`}
+      aria-label={`${t.duplicates.title} ${group.members[0]?.displayName ?? group.groupId}`}
     >
       <div className="dup-group-card__header">
         <div>
           <h2 className="section-heading">
-            {group.members.length} salinan identik (
+            {t.duplicates.copyCount(group.members.length)} (
             <span className="num-tabular">
               {formatBytes(group.fileSizeBytes)}
-            </span>{" "}
-            per file)
+            </span>
+            )
           </h2>
           <div className="dup-group-card__title-meta">
-            <span className="view-toolbar__sub">Sidik isi BLAKE3:</span>
+            <span className="view-toolbar__sub">BLAKE3:</span>
             <span className="well-box dup-hash-pill mono-path">
               {shortHash}
             </span>
@@ -59,7 +61,7 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
         </div>
         <div className="dup-group-card__header-actions">
           <span className="dup-group-card__reclaim num-tabular">
-            Hemat hingga {formatBytes(displayedReclaimBytes)}
+            {t.duplicates.reclaimableLabel(formatBytes(displayedReclaimBytes))}
           </span>
           <button
             type="button"
@@ -68,8 +70,12 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
             onClick={() => toggleAllowDeleteAllDuplicates(group.groupId)}
           >
             {allowDeleteAll
-              ? "Kunci lagi salinan asli"
-              : "Buka kunci salinan asli"}
+              ? isId
+                ? "Kunci lagi salinan asli"
+                : "Lock original copy"
+              : isId
+                ? "Buka kunci salinan asli"
+                : "Unlock original copy"}
           </button>
           {allowDeleteAll && !allMembersSelected ? (
             <button
@@ -77,7 +83,7 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
               className="btn btn-danger btn-sm"
               onClick={() => selectAllInDuplicateGroup(group.groupId)}
             >
-              Pilih semua salinan
+              {isId ? "Pilih semua salinan" : "Select all copies"}
             </button>
           ) : null}
         </div>
@@ -85,8 +91,7 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
 
       {allowDeleteAll ? (
         <div className="dup-group-card__warning" role="note">
-          Kunci salinan asli terbuka untuk grup ini. Kamu bisa ikut mencentang
-          file asli jika memang sudah tidak membutuhkannya lagi.
+          {t.duplicates.allCopiesSelectedWarning}
         </div>
       ) : null}
 
@@ -114,10 +119,8 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
                     className="sr-checkbox"
                     aria-label={
                       isKept && !allowDeleteAll
-                        ? `${member.displayName} dipertahankan sebagai salinan asli`
-                        : isKept
-                          ? `Pilih salinan asli ${member.displayName}`
-                          : `Pilih salinan ${member.displayName}`
+                        ? `${member.displayName} (${t.duplicates.keepOriginal})`
+                        : `${t.common.select} ${member.displayName}`
                     }
                     checked={isSelected}
                     disabled={checkboxDisabled}
@@ -147,8 +150,10 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
                       }
                     >
                       {allowDeleteAll
-                        ? "Salinan Asli (Bisa Dihapus)"
-                        : "Disimpan (Asli)"}
+                        ? isId
+                          ? "Salinan Asli (Terbuka)"
+                          : "Original (Unlocked)"
+                        : t.duplicates.keepOriginal}
                     </span>
                   </div>
                 ) : (
@@ -166,7 +171,7 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
                         setDuplicateKeptItem(group.groupId, member.id)
                       }
                     >
-                      Jadikan Asli
+                      {t.duplicates.setAsOriginal}
                     </button>
                   </div>
                 )}

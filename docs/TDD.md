@@ -349,7 +349,7 @@ Agar navigasi Peta Folder tetap ringan pada ratusan ribu file dan aman saat peng
 ## 6. Penyimpanan Lokal Atomik (`local_store.rs`)
 
 LegaEuy menyimpan dua file JSON kecil di `%LocalAppData%\LegaEuy\`:
-1. `settings.json`: menyimpan tema pilihan (`"darkLiquidGlass"` | `"cleanAiryLight"`), batas ukuran minimum *File Besar* (default `104_857_600` byte / 100 MB), batas ukuran minimum *Duplikat* (default `65_536` byte / 64 KB), serta daftar `excludedPaths` yang dikelola pengguna (dinormalisasi dan menolak bare drive root seperti `C:\`).
+1. `settings.json`: menyimpan tema pilihan (`"darkLiquidGlass"` | `"cleanAiryLight"`), bahasa tampilan (`"en"` default | `"id"`), batas ukuran minimum *File Besar* (default `104_857_600` byte / 100 MB), batas ukuran minimum *Duplikat* (default `65_536` byte / 64 KB), serta daftar `excludedPaths` yang dikelola pengguna (dinormalisasi dan menolak bare drive root seperti `C:\`).
 2. `history.json`: menyimpan maksimal 100 entri riwayat pembersihan terakhir (waktu, mode hapus, jumlah item berhasil, ukuran ruang yang dilegakan, jumlah item yang dilewati, serta `categoryBreakdown` ringkas per kategori tanpa daftar path penuh). Pengguna juga dapat mengosongkan seluruh riwayat melalui command `clear_cleanup_history`.
 
 Setiap penulisan ke disk menggunakan pola tulis ke `.tmp` di direktori yang sama diikuti `std::fs::rename` agar file konfigurasi tidak pernah rusak (*corrupt*) apabila laptop mati mendadak.

@@ -1,8 +1,17 @@
-import type { DeleteMode, SafetyLevel, ScanItem } from "../ipc/types";
+import type {
+  DeleteMode,
+  LanguageMode,
+  SafetyLevel,
+  ScanItem,
+} from "../ipc/types";
+import { localizeExplanation } from "../i18n/explanations";
 
 const UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
 
-export function formatBytes(bytes: number): string {
+export function formatBytes(
+  bytes: number,
+  lang: LanguageMode = "en",
+): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return "0 B";
   }
@@ -19,18 +28,23 @@ export function formatBytes(bytes: number): string {
   }
 
   const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return `${value.toLocaleString("id-ID", {
+  const locale = lang === "id" ? "id-ID" : "en-US";
+  return `${value.toLocaleString(locale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: digits,
   })} ${UNITS[unitIndex]}`;
 }
 
-export function formatUnixTimestamp(unixSec: number): string {
+export function formatUnixTimestamp(
+  unixSec: number,
+  lang: LanguageMode = "en",
+): string {
   if (!Number.isFinite(unixSec) || unixSec <= 0) {
     return "-";
   }
   const date = new Date(unixSec * 1000);
-  return date.toLocaleString("id-ID", {
+  const locale = lang === "id" ? "id-ID" : "en-US";
+  return date.toLocaleString(locale, {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -50,36 +64,50 @@ export function formatPercent(part: number, total: number): string {
 export function formatSafetyLabel(
   level: SafetyLevel,
   ruleCode?: string,
+  lang: LanguageMode = "en",
 ): string {
+  const isEn = lang !== "id";
   if (level === "safeToDelete") {
-    return "Aman Dihapus";
+    return isEn ? "Safe to Delete" : "Aman Dihapus";
   }
   if (level === "checkFirst") {
-    return "Cek Dulu";
+    return isEn ? "Check First" : "Cek Dulu";
   }
   if (ruleCode === "SR-TREE-CONTAINS-LOCKED") {
-    return "Berisi Terkunci";
+    return isEn ? "Contains Locked" : "Berisi Terkunci";
   }
   if (ruleCode?.startsWith("SR-SYS-")) {
-    return "Sistem Dikunci";
+    return isEn ? "System Locked" : "Sistem Dikunci";
   }
-  return "Aplikasi Aktif";
+  return isEn ? "Active App" : "Aplikasi Aktif";
 }
 
-export function formatDeleteModeLabel(mode: DeleteMode): string {
-  return mode === "recycleBin" ? "Recycle Bin" : "Hapus Permanen";
+export function formatDeleteModeLabel(
+  mode: DeleteMode,
+  lang: LanguageMode = "en",
+): string {
+  if (mode === "recycleBin") {
+    return "Recycle Bin";
+  }
+  return lang === "id" ? "Hapus Permanen" : "Permanent Delete";
 }
 
-export function matchesSearchQuery(item: ScanItem, rawQuery: string): boolean {
+export function matchesSearchQuery(
+  item: ScanItem,
+  rawQuery: string,
+  lang: LanguageMode = "en",
+): boolean {
   const query = rawQuery.trim().toLowerCase();
   if (!query) {
     return true;
   }
 
+  const localized = localizeExplanation(item, lang);
   return (
     item.displayName.toLowerCase().includes(query) ||
     item.path.toLowerCase().includes(query) ||
     (item.explanation.owningAppName?.toLowerCase().includes(query) ?? false) ||
-    item.explanation.headline.toLowerCase().includes(query)
+    item.explanation.headline.toLowerCase().includes(query) ||
+    localized.headline.toLowerCase().includes(query)
   );
 }

@@ -1,12 +1,14 @@
 import { useRef } from "react";
 
+import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes, formatDeleteModeLabel } from "../../utils/format";
 import { CloseIcon } from "../icons/LegaEuyIcons";
 import { useModalFocusTrap } from "./useModalFocusTrap";
 
 export function CleanupReportModal() {
   const { state, dismissCleanupReport } = useAppStore();
+  const { t, formatBytes, formatDeleteModeLabel, localizeSkippedReason } =
+    useI18n();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const report = state.lastCleanupReport;
@@ -41,12 +43,12 @@ export function CleanupReportModal() {
       >
         <div className="modal-header">
           <h2 id="cleanup-report-title" className="modal-title">
-            Laporan Pembersihan ({formatDeleteModeLabel(report.mode)})
+            {t.modals.reportTitle} ({formatDeleteModeLabel(report.mode)})
           </h2>
           <button
             type="button"
             className="btn btn-ghost modal-close-btn"
-            aria-label="Tutup laporan pembersihan"
+            aria-label={t.modals.reportCloseAria}
             onClick={dismissCleanupReport}
           >
             <CloseIcon />
@@ -56,24 +58,23 @@ export function CleanupReportModal() {
         <div className="modal-body">
           <div className="report-metric-box">
             <span className="view-toolbar__sub">
-              Ruang berhasil dilegakan
+              {t.modals.reportReclaimedLabel}
             </span>
             <p className="report-metric-box__value num-tabular">
               {formatBytes(report.reclaimedBytes)}
             </p>
             <p className="view-toolbar__sub num-tabular">
-              {report.succeededCount} item berhasil dibersihkan
+              {t.modals.reportSucceededLabel(report.succeededCount)}
               {report.skippedItems.length > 0
-                ? `, ${report.skippedItems.length} item dilewati`
-                : " tanpa hambatan"}
-              .
+                ? `, ${t.history.skippedCount(report.skippedItems.length)}`
+                : ""}
             </p>
           </div>
 
           {report.skippedItems.length > 0 ? (
             <div>
               <h3 className="section-heading" style={{ marginBottom: "8px" }}>
-                Item yang dilewati ({report.skippedItems.length})
+                {t.modals.reportSkippedHeading(report.skippedItems.length)}
               </h3>
               <ul className="finding-list report-skip-list">
                 {report.skippedItems.map((item) => (
@@ -84,7 +85,9 @@ export function CleanupReportModal() {
                         {formatBytes(item.sizeBytes)}
                       </span>
                     </div>
-                    <p className="view-toolbar__sub">{item.userMessage}</p>
+                    <p className="view-toolbar__sub">
+                      {localizeSkippedReason(item)}
+                    </p>
                     <p className="mono-path" style={{ margin: "4px 0 0" }}>
                       {item.path}
                     </p>
@@ -92,7 +95,9 @@ export function CleanupReportModal() {
                 ))}
               </ul>
             </div>
-          ) : null}
+          ) : (
+            <p className="view-toolbar__sub">{t.modals.reportNoSkipped}</p>
+          )}
         </div>
 
         <div className="modal-footer">
@@ -102,7 +107,7 @@ export function CleanupReportModal() {
             className="btn btn-primary"
             onClick={dismissCleanupReport}
           >
-            Selesai
+            {t.modals.reportDoneBtn}
           </button>
         </div>
       </div>

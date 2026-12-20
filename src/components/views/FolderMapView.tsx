@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 
+import { useI18n } from "../../i18n";
 import type {
   FolderBreadcrumb,
   FolderMapEntry,
@@ -16,7 +17,7 @@ import {
   isPathStrictlyUnderWindowsDir,
   useAppStore,
 } from "../../state/appStore";
-import { formatBytes, matchesSearchQuery } from "../../utils/format";
+import { matchesSearchQuery } from "../../utils/format";
 import {
   ArrowUpIcon,
   ChevronRightIcon,
@@ -81,6 +82,9 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
     registerFolderMapItems,
     getFolderChildren,
   } = useAppStore();
+  const { lang, t, formatBytes, localizeFolderNodeLabel } = useI18n();
+  const isId = lang === "id";
+  const locale = isId ? "id-ID" : "en-US";
 
   const scanId = state.scanResult?.scanId ?? null;
   const folderMapRoot = state.scanResult?.folderMapRoot ?? null;
@@ -331,7 +335,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
 
   const visibleEntries = useMemo(() => {
     const filtered = loadedChildren.filter((entry) =>
-      matchesSearchQuery(entry.item, state.searchQuery),
+      matchesSearchQuery(entry.item, state.searchQuery, lang),
     );
     if (sortMode === "nameAsc") {
       return [...filtered].sort((a, b) =>
@@ -473,25 +477,22 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
     }
     return (
       <section className="surface-card empty-state-card">
-        <h2 className="empty-state-card__title">Belum ada peta folder aktif</h2>
-        <p className="empty-state-card__body">
-          Jalankan Scan Cepat untuk memetakan folder pengguna atau pilih drive
-          penuh agar seluruh pemakaian ruang terlihat dalam satu peta visual.
-        </p>
+        <h2 className="empty-state-card__title">{t.folderMap.title}</h2>
+        <p className="empty-state-card__body">{t.folderMap.emptyNotScanned}</p>
         <div className="action-row">
           <button
             type="button"
             className="btn btn-primary"
             onClick={() => void startScan("quick")}
           >
-            Jalankan Scan Cepat
+            {t.overview.runQuickScan}
           </button>
           <button
             type="button"
             className="btn btn-secondary"
             onClick={() => onOpenTargetPicker?.()}
           >
-            Pilih Drive / Folder
+            {t.overview.chooseDriveOrFolder}
           </button>
         </div>
       </section>
@@ -501,27 +502,22 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
   if (!folderMapRoot) {
     return (
       <section className="surface-card empty-state-card">
-        <h2 className="empty-state-card__title">
-          Data peta folder tidak tersedia pada pemindaian ini
-        </h2>
-        <p className="empty-state-card__body">
-          Jalankan pemindaian ulang untuk membangun pohon ukuran folder dan
-          menjelajahi isi penyimpanan secara visual.
-        </p>
+        <h2 className="empty-state-card__title">{t.folderMap.title}</h2>
+        <p className="empty-state-card__body">{t.folderMap.emptyNotScanned}</p>
         <div className="action-row">
           <button
             type="button"
             className="btn btn-primary"
             onClick={() => void startScan("quick")}
           >
-            Jalankan Scan Cepat
+            {t.overview.runQuickScan}
           </button>
           <button
             type="button"
             className="btn btn-secondary"
             onClick={() => onOpenTargetPicker?.()}
           >
-            Pindai Drive Penuh
+            {t.overview.chooseDriveOrFolder}
           </button>
         </div>
       </section>
@@ -548,12 +544,12 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
             onClick={handleGoUp}
           >
             <ArrowUpIcon size={14} />
-            <span>Naik 1 Level</span>
+            <span>{t.folderMap.upButton}</span>
           </button>
 
           <nav
             className="well-box folder-map-breadcrumbs"
-            aria-label="Navigasi lokasi folder"
+            aria-label={t.folderMap.breadcrumbAriaLabel}
           >
             <ol className="folder-map-breadcrumbs__list">
               {breadcrumbs.length === 0 ? (
@@ -562,12 +558,20 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                     className="folder-map-breadcrumbs__current"
                     aria-current="page"
                   >
-                    {folderMapRoot.rootLabel}
+                    {localizeFolderNodeLabel(folderMapRoot.rootLabel, {
+                      isVirtualQuickRoot: folderMapRoot.isVirtualQuickRoot,
+                    })}
                   </span>
                 </li>
               ) : (
                 breadcrumbs.map((crumb, index) => {
                   const isCurrent = index === breadcrumbs.length - 1;
+                  const crumbLabel =
+                    index === 0
+                      ? localizeFolderNodeLabel(crumb.label, {
+                          isVirtualQuickRoot: folderMapRoot.isVirtualQuickRoot,
+                        })
+                      : crumb.label;
                   return (
                     <li
                       key={crumb.nodeId}
@@ -585,7 +589,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                           aria-current="page"
                           title={crumb.path}
                         >
-                          {crumb.label}
+                          {crumbLabel}
                         </span>
                       ) : (
                         <button
@@ -599,7 +603,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                             })
                           }
                         >
-                          {crumb.label}
+                          {crumbLabel}
                         </button>
                       )}
                     </li>
@@ -616,16 +620,18 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
               {formatBytes(totalSizeBytes)}
             </span>
             <span className="view-toolbar__sub num-tabular">
-              {totalChildrenCount.toLocaleString("id-ID")} entri di folder ini
+              {t.folderMap.itemCountLabel(totalChildrenCount.toLocaleString(locale))}
               {folderMapRoot.isVirtualQuickRoot
-                ? " (cakupan Scan Cepat)"
+                ? ` (${t.header.modeQuick})`
                 : ""}
             </span>
           </div>
 
           <div className="ledger-toolbar-controls">
             <label className="sort-control" htmlFor="folder-map-sort-select">
-              <span className="sort-control__label">Urutkan</span>
+              <span className="sort-control__label">
+                {isId ? "Urutkan" : "Sort"}
+              </span>
               <select
                 id="folder-map-sort-select"
                 className="sort-select"
@@ -634,8 +640,8 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                   setSortMode(event.target.value as FolderSortMode)
                 }
               >
-                <option value="sizeDesc">Terbesar</option>
-                <option value="nameAsc">Nama (A-Z)</option>
+                <option value="sizeDesc">{t.folderMap.sortSizeDesc}</option>
+                <option value="nameAsc">{t.folderMap.sortNameAsc}</option>
               </select>
             </label>
 
@@ -644,7 +650,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
               className="btn btn-secondary btn-sm"
               onClick={() => onOpenTargetPicker?.()}
             >
-              Pindai Drive Penuh
+              {t.overview.chooseDriveOrFolder}
             </button>
           </div>
         </div>
@@ -666,7 +672,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
               })
             }
           >
-            Muat Ulang
+            {isId ? "Muat Ulang" : "Reload"}
           </button>
         </div>
       ) : null}
@@ -683,39 +689,42 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
 
       <section
         className="ledger-sheet folder-map-ledger"
-        aria-label="Daftar isi folder"
+        aria-label={t.folderMap.title}
       >
         <div className="ledger-head folder-map-ledger__head" aria-hidden="true">
-          <span>Pilih</span>
-          <span>Nama & Jenis</span>
-          <span>Porsi</span>
-          <span>Keamanan</span>
-          <span className="ledger-head__size">Ukuran</span>
-          <span className="folder-map-ledger__nav-head">Buka</span>
+          <span>{t.common.select}</span>
+          <span>{t.common.name}</span>
+          <span>{t.common.share}</span>
+          <span>{t.common.safety}</span>
+          <span className="ledger-head__size">{t.common.size}</span>
+          <span className="folder-map-ledger__nav-head">{t.common.open}</span>
         </div>
 
         <div className="folder-map-ledger__scroll">
           {isLoading && loadedChildren.length === 0 ? (
             <div className="folder-map-ledger__state" role="status">
-              Memuat struktur folder...
+              {t.folderMap.loading}
             </div>
           ) : visibleEntries.length === 0 ? (
             <div className="folder-map-ledger__state">
               <p className="empty-state-card__title">
                 {state.searchQuery
-                  ? "Tidak ada item yang cocok dengan pencarian"
-                  : "Folder ini tidak memiliki item untuk ditampilkan"}
+                  ? t.folderMap.emptySearch
+                  : t.folderMap.emptyFolder}
               </p>
               <p className="empty-state-card__body">
                 {state.searchQuery
-                  ? "Hapus atau ubah kata kunci pencarian di bar atas untuk melihat isi folder lainnya."
-                  : "Coba kembali ke folder induk atau pilih drive lain untuk dipindai."}
+                  ? t.folderMap.emptySearch
+                  : t.folderMap.emptyFolder}
               </p>
             </div>
           ) : (
             <ul className="finding-list">
               {displayedEntries.map((entry) => {
                 const { item } = entry;
+                const displayName = localizeFolderNodeLabel(item.displayName, {
+                  isSyntheticSummary: entry.isSyntheticSummary,
+                });
                 const isFocused = state.focusedItemId === item.id;
                 const isChecked = selectedIdSet.has(item.id);
                 const isCoveredByParent =
@@ -746,20 +755,22 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                       className={`sr-checkbox-hit${isDisabled ? " sr-checkbox-hit--disabled" : ""}`}
                       title={
                         isCoveredByParent
-                          ? "Termasuk di folder terpilih"
+                          ? isId
+                            ? "Termasuk di folder terpilih"
+                            : "Included in selected parent folder"
                           : entry.containsLockedDescendant
-                            ? "Berisi item terkunci di dalamnya"
+                            ? t.folderMap.containsLockedHint
                             : isLockedItem
-                              ? "Item dikunci demi keamanan sistem"
+                              ? t.safety.labels.systemLocked
                               : entry.isSyntheticSummary
-                                ? "Ringkasan agregat hanya baca"
-                                : `Pilih ${item.displayName}`
+                                ? t.folderMap.syntheticHint
+                                : `${t.common.select} ${displayName}`
                       }
                     >
                       <input
                         type="checkbox"
                         className="sr-checkbox"
-                        aria-label={`Pilih ${item.displayName}`}
+                        aria-label={`${t.common.select} ${displayName}`}
                         checked={isChecked && !isCoveredByParent}
                         disabled={isDisabled}
                         onChange={() => {
@@ -791,28 +802,30 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                         ) : (
                           <FileEntryIcon className="folder-map-row__icon" />
                         )}
-                        <span className="finding-row__name">
-                          {item.displayName}
-                        </span>
+                        <span className="finding-row__name">{displayName}</span>
                         {entry.isDevArtifact ? (
                           <span className="folder-map-chip">
-                            Folder Proyek/Dev
+                            {t.folderMap.devArtifactHint}
                           </span>
                         ) : null}
                         {isCoveredByParent ? (
                           <span className="folder-map-chip folder-map-chip--covered">
-                            Termasuk di folder terpilih
+                            {isId
+                              ? "Termasuk di folder terpilih"
+                              : "Included in parent"}
                           </span>
                         ) : null}
                       </span>
                       <span className="finding-row__path num-tabular">
                         {showItemCount
-                          ? `${entry.itemCount.toLocaleString("id-ID")} item`
+                          ? t.folderMap.itemCountLabel(
+                              entry.itemCount.toLocaleString(locale),
+                            )
                           : entry.containsLockedDescendant
-                            ? "Mengandung item terkunci"
+                            ? t.folderMap.containsLockedHint
                             : item.parentDir}
                         {showItemCount && entry.containsLockedDescendant
-                          ? " | Mengandung item terkunci"
+                          ? ` | ${t.folderMap.containsLockedHint}`
                           : ""}
                       </span>
                     </button>
@@ -848,8 +861,8 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                         <button
                           type="button"
                           className="btn btn-ghost folder-map-enter-btn"
-                          aria-label={`Masuk ke folder ${item.displayName}`}
-                          title={`Masuk ke folder ${item.displayName}`}
+                          aria-label={t.folderMap.openFolderAria(displayName)}
+                          title={t.folderMap.openFolderAria(displayName)}
                           onClick={() => handleDrillDown(entry)}
                         >
                           <ChevronRightIcon size={16} />
@@ -866,11 +879,10 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
         {showPaginationBar ? (
           <div className="pagination-bar folder-map-pagination">
             <span className="pagination-bar__info num-tabular">
-              Menampilkan {displayedEntries.length.toLocaleString("id-ID")} dari{" "}
-              {Math.max(totalChildrenCount, visibleEntries.length).toLocaleString(
-                "id-ID",
-              )}{" "}
-              entri
+              {t.folderMap.showingRows(
+                displayedEntries.length,
+                Math.max(totalChildrenCount, visibleEntries.length),
+              )}
             </span>
             <div className="action-row">
               {canCollapseRows ? (
@@ -879,7 +891,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                   className="btn btn-ghost btn-sm"
                   onClick={() => setVisibleRowLimit(DISPLAY_ROW_STEP)}
                 >
-                  Ringkas ke {DISPLAY_ROW_STEP}
+                  {t.folderMap.collapseRows(DISPLAY_ROW_STEP)}
                 </button>
               ) : null}
               {hasHiddenLoadedRows ? (
@@ -890,7 +902,10 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                     setVisibleRowLimit((prev) => prev + DISPLAY_ROW_STEP)
                   }
                 >
-                  Tampilkan {DISPLAY_ROW_STEP} lagi
+                  {t.folderMap.showMoreRows(
+                    DISPLAY_ROW_STEP,
+                    visibleEntries.length - displayedEntries.length,
+                  )}
                 </button>
               ) : hasMorePages ? (
                 <button
@@ -899,7 +914,11 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                   disabled={isLoadingMore}
                   onClick={handleLoadMore}
                 >
-                  {isLoadingMore ? "Memuat..." : "Muat lebih banyak"}
+                  {isLoadingMore
+                    ? t.folderMap.loading
+                    : t.folderMap.loadMorePage(
+                        totalChildrenCount - loadedChildren.length,
+                      )}
                 </button>
               ) : null}
             </div>

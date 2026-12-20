@@ -1,21 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes } from "../../utils/format";
-
-const PHASE_LABELS: Record<string, string> = {
-  junk: "Memindai File Sampah",
-  large_and_apps: "Memeriksa Aplikasi & Unduhan",
-  scanning_files: "Membaca Berkas & Folder",
-  duplicates: "Mencocokkan File Duplikat (BLAKE3)",
-};
-
-function formatPhaseLabel(rawPhase?: string): string {
-  if (!rawPhase) {
-    return "Menyiapkan pemindai";
-  }
-  return PHASE_LABELS[rawPhase] ?? rawPhase;
-}
 
 function formatClockDuration(totalSeconds: number): string {
   const safeSec = Math.max(0, Math.floor(totalSeconds));
@@ -30,23 +16,31 @@ function formatClockDuration(totalSeconds: number): string {
   return `${pad(mins)}:${pad(secs)}`;
 }
 
-function formatRemainingEstimate(seconds: number): string {
+function formatRemainingEstimate(seconds: number, isId: boolean): string {
   const safeSec = Math.max(1, Math.ceil(seconds));
+  const secUnit = isId ? "dtk" : "s";
+  const minUnit = isId ? "mnt" : "m";
+  const hrUnit = isId ? "jam" : "h";
   if (safeSec < 60) {
-    return `~${safeSec} dtk`;
+    return `~${safeSec} ${secUnit}`;
   }
   const mins = Math.floor(safeSec / 60);
   const remSec = safeSec % 60;
   if (mins < 60) {
-    return remSec > 0 ? `~${mins} mnt ${remSec} dtk` : `~${mins} mnt`;
+    return remSec > 0
+      ? `~${mins} ${minUnit} ${remSec} ${secUnit}`
+      : `~${mins} ${minUnit}`;
   }
   const hours = Math.floor(mins / 60);
   const remMins = mins % 60;
-  return remMins > 0 ? `~${hours} jam ${remMins} mnt` : `~${hours} jam`;
+  return remMins > 0
+    ? `~${hours} ${hrUnit} ${remMins} ${minUnit}`
+    : `~${hours} ${hrUnit}`;
 }
 
 export function ScanActivityPanel() {
   const { state, cancelActiveScan } = useAppStore();
+  const { lang, t, formatBytes } = useI18n();
   const [fallbackStartMs] = useState(() => Date.now());
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -66,7 +60,18 @@ export function ScanActivityPanel() {
       : 0;
   const elapsedSec = Math.max(localElapsedSec, backendElapsedSec);
 
-  const phaseLabel = formatPhaseLabel(state.scanProgress?.phase);
+  const rawPhase = state.scanProgress?.phase;
+  const phaseLabel =
+    rawPhase === "junk"
+      ? t.scanActivity.phaseJunk
+      : rawPhase === "large_and_apps"
+        ? t.scanActivity.phaseLargeAndApps
+        : rawPhase === "scanning_files"
+          ? t.scanActivity.phaseScanningFiles
+          : rawPhase === "duplicates"
+            ? t.scanActivity.phaseDuplicates
+            : rawPhase || t.scanActivity.phasePreparing;
+
   const discoveredBytes = state.scanProgress?.discoveredBytes ?? 0;
   const scannedCount = state.scanProgress?.scannedFilesCount ?? 0;
   const currentPath = state.scanProgress?.currentPath ?? "";
@@ -82,6 +87,7 @@ export function ScanActivityPanel() {
   const clampedPercent = hasDeterminateProgress
     ? Math.max(2, Math.min(100, phaseProgressPercent))
     : 0;
+  const locale = lang === "id" ? "id-ID" : "en-US";
 
   return (
     <section
@@ -122,20 +128,22 @@ export function ScanActivityPanel() {
               {phaseLabel}
             </span>
             <span className="status-tag num-tabular">
-              Durasi {formatClockDuration(elapsedSec)}
+              {t.scanActivity.durationLabel(formatClockDuration(elapsedSec))}
             </span>
             {typeof estimatedRemainingSec === "number" ? (
               <span className="status-tag status-tag--accent num-tabular">
-                Estimasi sisa {formatRemainingEstimate(estimatedRemainingSec)}
+                {t.scanActivity.etaRemaining(
+                  formatRemainingEstimate(estimatedRemainingSec, lang === "id"),
+                )}
                 {hasDeterminateProgress ? ` (${phaseProgressPercent}%)` : ""}
               </span>
             ) : hasDeterminateProgress ? (
               <span className="status-tag num-tabular">
-                Progres tahap {phaseProgressPercent}%
+                {phaseProgressPercent}%
               </span>
             ) : (
               <span className="status-tag">
-                Estimasi sisa dihitung saat mencocokkan duplikat
+                {t.scanActivity.etaCalculating}
               </span>
             )}
           </div>
@@ -143,11 +151,14 @@ export function ScanActivityPanel() {
             {formatBytes(discoveredBytes)}
           </p>
           <p className="hero-summary__subtext num-tabular">
-            {scannedCount.toLocaleString("id-ID")} file telah diperiksa
             {filesPerSec !== null
-              ? ` (${filesPerSec.toLocaleString("id-ID")} file/dtk)`
-              : ""}
-            {state.activeScanTarget ? ` di ${state.activeScanTarget}` : ""}.
+              ? t.scanActivity.filesChecked(
+                  scannedCount.toLocaleString(locale),
+                  filesPerSec.toLocaleString(locale),
+                )
+              : `${scannedCount.toLocaleString(locale)} ${
+                  lang === "id" ? "file telah diperiksa" : "files inspected"
+                }.`}
           </p>
         </div>
       </div>
@@ -160,7 +171,7 @@ export function ScanActivityPanel() {
         aria-valuemin={hasDeterminateProgress ? 0 : undefined}
         aria-valuemax={hasDeterminateProgress ? 100 : undefined}
         aria-label={
-          hasDeterminateProgress ? "Progres tahap pencocokan duplikat" : undefined
+          hasDeterminateProgress ? t.scanActivity.phaseDuplicates : undefined
         }
       >
         <span
@@ -178,9 +189,11 @@ export function ScanActivityPanel() {
       </div>
 
       <div className="well-box scan-path-well scan-path-well--active mono-path">
-        <span className="scan-path-well__label">Membaca</span>
+        <span className="scan-path-well__label">
+          {t.scanActivity.readingPrefix}
+        </span>
         <span className="scan-path-well__text">
-          {currentPath || "Membuka direktori target..."}
+          {currentPath || t.scanActivity.startingLabel}
         </span>
       </div>
 
@@ -191,7 +204,7 @@ export function ScanActivityPanel() {
           disabled={state.isCancellingScan}
           onClick={() => void cancelActiveScan()}
         >
-          {state.isCancellingScan ? "Membatalkan Scan..." : "Batalkan Scan"}
+          {t.scanActivity.cancelScan}
         </button>
       </div>
     </section>

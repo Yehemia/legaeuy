@@ -126,10 +126,10 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
 
     // Header should not duplicate theme toggle or scan buttons
     expect(
-      screen.queryByRole("button", { name: /Ganti ke tema/i }),
+      screen.queryByRole("button", { name: /Switch theme/i }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 
     const themeBtn = screen.getByRole("button", {
       name: /Warm Paper Light/i,
@@ -142,6 +142,65 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
         ...DEFAULT_USER_SETTINGS,
         theme: "cleanAiryLight",
       });
+    });
+  });
+
+  it("switches UI language live between English default and Bahasa Indonesia", async () => {
+    let savedSettings = { ...DEFAULT_USER_SETTINGS };
+    const ipc = createMockIpc({
+      getSettings: vi.fn().mockImplementation(async () => savedSettings),
+      updateSettings: vi.fn().mockImplementation(async (next) => {
+        savedSettings = { ...next };
+        return savedSettings;
+      }),
+    });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-ui-1",
+            scanResult: SAMPLE_SCAN_RESULT,
+            focusedItemId: "junk-1",
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe("en");
+    });
+
+    expect(
+      screen.getByText("Windows temporary files is safe to clean."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /Bahasa Indonesia/i }));
+
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe("id");
+      expect(ipc.updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ language: "id" }),
+      );
+      expect(
+        screen.getByRole("heading", { name: "Pengaturan" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("File sementara Windows aman untuk dibersihkan."),
+      ).toBeInTheDocument();
+    });
+
+    // Switch back to English immediately without rescanning
+    fireEvent.click(screen.getByRole("button", { name: /English \(Default\)/i }));
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe("en");
+      expect(
+        screen.getByRole("heading", { name: "Settings" }),
+      ).toBeInTheDocument();
     });
   });
 
@@ -169,9 +228,9 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
 
     // Navigate to Large & Apps tab and inspect locked app
     fireEvent.click(
-      screen.getByRole("button", { name: "File Besar & Aplikasi" }),
+      screen.getByRole("button", { name: "Large Files & Apps" }),
     );
-    const appCheckbox = screen.getByRole("checkbox", { name: "Pilih Figma" });
+    const appCheckbox = screen.getByRole("checkbox", { name: "Select Figma" });
     expect(appCheckbox).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: /Figma/i }));
@@ -181,11 +240,11 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Buka Pengaturan Uninstall Windows" }),
+      screen.getByRole("button", { name: "Open Windows Uninstall Settings" }),
     );
     expect(ipc.openWindowsUninstall).toHaveBeenCalledWith("Figma");
 
-    fireEvent.click(screen.getByRole("button", { name: "Buka di Explorer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open in Explorer" }));
     expect(ipc.openInExplorer).toHaveBeenCalledWith("C:\\Program Files\\Figma");
   });
 
@@ -200,21 +259,21 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
     // Ctrl+F focuses search input
     fireEvent.keyDown(window, { key: "f", ctrlKey: true });
     expect(
-      screen.getByPlaceholderText("Cari file atau aplikasi"),
+      screen.getByPlaceholderText("Search files or apps"),
     ).toHaveFocus();
 
     // Expand and collapse sidebar rail toggle
     const expandBtn = screen.getByRole("button", {
-      name: "Lebarkan sidebar navigasi",
+      name: "Expand navigation sidebar",
     });
     expect(expandBtn).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(expandBtn);
     expect(
-      screen.getByRole("button", { name: "Ciutkan sidebar navigasi" }),
+      screen.getByRole("button", { name: "Collapse navigation sidebar" }),
     ).toHaveAttribute("aria-expanded", "true");
 
     // Open responsive SafetyPanel drawer and close with Escape
-    const toggleBtn = screen.getByRole("button", { name: "Panel Keamanan" });
+    const toggleBtn = screen.getByRole("button", { name: "Safety Panel" });
     fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
 
@@ -244,15 +303,22 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       expect(ipc.getDrivesOverview).toHaveBeenCalled();
     });
 
+    const footer = screen
+      .getByRole("complementary", { name: "Safety explanation panel" })
+      .querySelector("footer");
+    expect(footer).not.toBeNull();
     fireEvent.click(
-      screen.getByRole("button", { name: "Pindah ke Recycle Bin" }),
+      within(footer as HTMLElement).getByRole("button", {
+        name: "Move to Recycle Bin",
+      }),
     );
-    expect(
-      screen.getByRole("dialog", { name: "Konfirmasi Pindah ke Recycle Bin" }),
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", {
+      name: "Confirm Move to Recycle Bin",
+    });
+    expect(dialog).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Pindahkan ke Recycle Bin" }),
+      within(dialog).getByRole("button", { name: "Move to Recycle Bin" }),
     );
 
     await waitFor(() => {
@@ -287,11 +353,14 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       expect(ipc.getDrivesOverview).toHaveBeenCalled();
     });
 
+    const compactBar = screen.getByRole("region", {
+      name: "Selected cleanup summary",
+    });
     fireEvent.click(
-      screen.getByRole("button", { name: "Bersihkan ke Recycle Bin" }),
+      within(compactBar).getByRole("button", { name: "Move to Recycle Bin" }),
     );
     expect(
-      screen.getByRole("dialog", { name: "Konfirmasi Pindah ke Recycle Bin" }),
+      screen.getByRole("dialog", { name: "Confirm Move to Recycle Bin" }),
     ).toBeInTheDocument();
   });
 
@@ -431,7 +500,7 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       expect(ipc.getDrivesOverview).toHaveBeenCalled();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Peta Folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Folder Map" }));
 
     await waitFor(() => {
       expect(getFolderChildren).toHaveBeenCalledWith(
@@ -439,11 +508,13 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       );
     });
 
-    expect(screen.getByText("Peta Visual Folder")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Masuk ke folder Videos/i })).toBeInTheDocument();
+    expect(screen.getByText("Visual Folder Map")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Open folder Videos/i }),
+    ).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Masuk ke folder Videos/i }),
+      screen.getByRole("button", { name: /Open folder Videos/i }),
     );
 
     await waitFor(() => {
@@ -452,19 +523,21 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       );
     });
 
-    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    const ledger = screen.getByRole("region", { name: "Folder Map" });
     expect(within(ledger).getByText("clip.mp4")).toBeInTheDocument();
 
     // Backspace outside input drills back up to parent
     fireEvent.keyDown(window, { key: "Backspace" });
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Masuk ke folder Videos/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Open folder Videos/i }),
+      ).toBeInTheDocument();
     });
 
     // Drill down again, then click breadcrumb button to return directly to root
     fireEvent.click(
-      screen.getByRole("button", { name: /Masuk ke folder Videos/i }),
+      screen.getByRole("button", { name: /Open folder Videos/i }),
     );
     await waitFor(() => {
       expect(within(ledger).getByText("clip.mp4")).toBeInTheDocument();
@@ -472,7 +545,9 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Demo" }));
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Masuk ke folder Videos/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Open folder Videos/i }),
+      ).toBeInTheDocument();
     });
   });
 
@@ -497,7 +572,7 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
     );
 
     const excludeBtn = screen.getByRole("button", {
-      name: "Kecualikan dari Scan",
+      name: "Exclude from Scan",
     });
     fireEvent.click(excludeBtn);
 
@@ -508,7 +583,7 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
         }),
       );
       expect(
-        screen.getByText(/ditambahkan ke Daftar Pengecualian/i),
+        screen.getByText(/Added to Exclusion List/i),
       ).toBeInTheDocument();
     });
   });

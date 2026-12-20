@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useMemo } from "react";
 
-import type { FolderMapEntry } from "../../ipc/types";
+import { useI18n } from "../../i18n";
+import type { FolderMapEntry, LanguageMode } from "../../ipc/types";
 import { formatBytes, formatSafetyLabel } from "../../utils/format";
 import {
   computeSquarifiedTreemap,
@@ -48,16 +49,22 @@ function getTileDensity(tile: TreemapTileRect): TileDensity {
   return "compact";
 }
 
-function buildTileAriaLabel(tile: TreemapTileRect): string {
+function buildTileAriaLabel(
+  tile: TreemapTileRect,
+  lang: LanguageMode,
+  displayLabel: string,
+): string {
   if (tile.isOthersBucket || !tile.entry) {
-    return `Lainnya, ${tile.othersCount} item, ${formatBytes(tile.sizeBytes)}, ${formatTilePercent(tile.sharePercent)}`;
+    const othersWord = lang === "id" ? "Lainnya" : "Others";
+    return `${othersWord}, ${tile.othersCount} item, ${formatBytes(tile.sizeBytes, lang)}, ${formatTilePercent(tile.sharePercent)}`;
   }
 
   const safetyLabel = formatSafetyLabel(
     tile.entry.item.safetyLevel,
     tile.entry.item.explanation.ruleCode,
+    lang,
   );
-  return `${tile.label}, ${formatBytes(tile.sizeBytes)}, ${formatTilePercent(tile.sharePercent)}, ${safetyLabel}`;
+  return `${displayLabel}, ${formatBytes(tile.sizeBytes, lang)}, ${formatTilePercent(tile.sharePercent)}, ${safetyLabel}`;
 }
 
 export function TreemapPanel({
@@ -69,6 +76,8 @@ export function TreemapPanel({
   onDrillDown,
   onFocusOthers,
 }: TreemapPanelProps) {
+  const { lang, t, localizeFolderNodeLabel } = useI18n();
+  const isId = lang === "id";
   const tiles = useMemo(() => computeSquarifiedTreemap(entries), [entries]);
 
   const handleTileClick = (tile: TreemapTileRect) => {
@@ -98,17 +107,14 @@ export function TreemapPanel({
   return (
     <section
       className="surface-card treemap-panel"
-      aria-label="Peta Visual Folder"
+      aria-label={t.folderMap.treemapTitle}
     >
       <div className="treemap-panel__header">
         <div className="treemap-panel__heading-group">
           <h2 className="section-heading treemap-panel__title">
-            Peta Visual Folder
+            {t.folderMap.treemapTitle}
           </h2>
-          <p className="treemap-panel__hint">
-            Klik kotak untuk detail di panel kanan. Klik dua kali folder untuk
-            membuka isinya.
-          </p>
+          <p className="treemap-panel__hint">{t.folderMap.treemapHint}</p>
         </div>
         <button
           type="button"
@@ -116,21 +122,19 @@ export function TreemapPanel({
           aria-expanded={!isCollapsed}
           onClick={onToggleCollapse}
         >
-          {isCollapsed ? "Tampilkan Peta" : "Sembunyikan Peta"}
+          {isCollapsed ? t.folderMap.treemapShow : t.folderMap.treemapHide}
         </button>
       </div>
 
       {!isCollapsed ? (
         tiles.length === 0 ? (
-          <p className="treemap-panel__empty">
-            Belum ada item berukuran positif untuk ditampilkan di peta visual.
-          </p>
+          <p className="treemap-panel__empty">{t.folderMap.emptyFolder}</p>
         ) : (
           <>
             <div
               className="treemap-canvas"
               role="group"
-              aria-label="Proporsi ukuran folder dan berkas"
+              aria-label={t.folderMap.treemapTitle}
               style={{ position: "relative" }}
             >
               {tiles.map((tile) => {
@@ -139,7 +143,12 @@ export function TreemapPanel({
                   tile.entry !== null &&
                   tile.entry.item.id === focusedItemId;
                 const density = getTileDensity(tile);
-                const ariaLabel = buildTileAriaLabel(tile);
+                const displayLabel = tile.isOthersBucket
+                  ? t.folderMap.treemapOthersLabel(tile.othersCount)
+                  : localizeFolderNodeLabel(tile.label, {
+                      isSyntheticSummary: tile.entry?.isSyntheticSummary,
+                    });
+                const ariaLabel = buildTileAriaLabel(tile, lang, displayLabel);
                 const isContainsLockedOnly =
                   tile.entry?.item.explanation.ruleCode ===
                     "SR-TREE-CONTAINS-LOCKED" ||
@@ -164,6 +173,7 @@ export function TreemapPanel({
                   ? formatSafetyLabel(
                       tile.entry.item.safetyLevel,
                       tile.entry.item.explanation.ruleCode,
+                      lang,
                     )
                   : "";
 
@@ -223,7 +233,7 @@ export function TreemapPanel({
                                 )
                               ) : null}
                               <span className="treemap-tile__label">
-                                {tile.label}
+                                {displayLabel}
                               </span>
                             </span>
                             {tile.entry?.hasChildren ? (
@@ -236,7 +246,7 @@ export function TreemapPanel({
 
                           <div className="treemap-tile__hero-metric">
                             <span className="treemap-tile__size-hero num-tabular">
-                              {formatBytes(tile.sizeBytes)}
+                              {formatBytes(tile.sizeBytes, lang)}
                             </span>
                             <span className="treemap-tile__pct-pill num-tabular">
                               {formatTilePercent(tile.sharePercent)}
@@ -266,7 +276,7 @@ export function TreemapPanel({
                             ) : null}
                             {tile.entry?.hasChildren ? (
                               <span className="treemap-tile__drill-cue">
-                                Klik 2x buka
+                                {t.folderMap.treemapOpenHint}
                               </span>
                             ) : null}
                           </div>
@@ -289,7 +299,7 @@ export function TreemapPanel({
                                 )
                               ) : null}
                               <span className="treemap-tile__label">
-                                {tile.label}
+                                {displayLabel}
                               </span>
                             </span>
                             {tile.entry?.hasChildren ? (
@@ -300,7 +310,7 @@ export function TreemapPanel({
                             ) : null}
                           </div>
                           <span className="treemap-tile__meta num-tabular">
-                            {formatBytes(tile.sizeBytes)} ·{" "}
+                            {formatBytes(tile.sizeBytes, lang)} ·{" "}
                             {formatTilePercent(tile.sharePercent)}
                           </span>
                           {tile.entry ? (
@@ -328,7 +338,7 @@ export function TreemapPanel({
                         <>
                           <div className="treemap-tile__top">
                             <span className="treemap-tile__label">
-                              {tile.label}
+                              {displayLabel}
                             </span>
                             {tile.entry && tile.width >= 14 ? (
                               <span
@@ -344,8 +354,8 @@ export function TreemapPanel({
                           </div>
                           <span className="treemap-tile__meta num-tabular">
                             {tile.width >= 16
-                              ? `${formatBytes(tile.sizeBytes)} · ${formatTilePercent(tile.sharePercent)}`
-                              : formatBytes(tile.sizeBytes)}
+                              ? `${formatBytes(tile.sizeBytes, lang)} · ${formatTilePercent(tile.sharePercent)}`
+                              : formatBytes(tile.sizeBytes, lang)}
                           </span>
                         </>
                       ) : null}
@@ -355,27 +365,32 @@ export function TreemapPanel({
               })}
             </div>
 
-            <div className="treemap-legend" aria-label="Keterangan status peta">
+            <div className="treemap-legend" aria-label={t.folderMap.treemapTitle}>
               <span className="treemap-legend__item">
                 <span className="treemap-tile__status treemap-tile__status--safe treemap-legend__pill">
                   <SafetyStatusIcon level="safeToDelete" size={11} />
-                  <span>Aman Dihapus</span>
+                  <span>{t.folderMap.treemapLegendSafe}</span>
                 </span>
               </span>
               <span className="treemap-legend__item">
                 <span className="treemap-tile__status treemap-tile__status--check treemap-legend__pill">
                   <SafetyStatusIcon level="checkFirst" size={11} />
-                  <span>Cek Dulu</span>
+                  <span>{t.safety.labels.checkFirst}</span>
                 </span>
               </span>
               <span className="treemap-legend__item">
                 <span className="treemap-tile__status treemap-tile__status--contains-locked treemap-legend__pill">
                   <SafetyStatusIcon level="locked" size={11} />
-                  <span>Berisi Terkunci / Sistem</span>
+                  <span>
+                    {t.folderMap.treemapLegendContainsLocked} /{" "}
+                    {t.folderMap.treemapLegendLocked}
+                  </span>
                 </span>
               </span>
               <span className="treemap-legend__note">
-                Warna kotak membedakan tiap folder.
+                {isId
+                  ? "Warna kotak membedakan tiap folder."
+                  : "Tile colors distinguish folders."}
               </span>
             </div>
           </>

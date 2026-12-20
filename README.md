@@ -14,7 +14,7 @@ Berbeda dari pembersih penyimpanan biasa yang hanya menampilkan ukuran file atau
 - **Daftar Pengecualian & Riwayat Ringkas:** Memungkinkan pengguna mengecualikan folder atau file pribadi langsung dari scan maupun pembersihan (`excludedPaths`), serta menyimpan riwayat sesi ringkas per kategori (maksimal 100 sesi) lengkap dengan tombol *Hapus Semua Riwayat*.
 - **Aman terhadap NTFS Junction, OneDrive Cloud, & HDD Mekanis:** Penjelajah file (`FindFirstFileExW`) tidak mengikuti *reparse point / junction*, tidak membuka file *cloud-only* OneDrive, dan otomatis menurunkan jumlah worker ke 1 thread bila mendeteksi HDD mekanis agar head disk tidak terbebani.
 - **Penghapusan Aman ke Recycle Bin & UAC Sesuai Kebutuhan:** Pembersihan standar memakai COM `IFileOperation` agar file masuk ke Recycle Bin Windows. Hapus permanen dan elevasi UAC hanya berjalan saat diminta secara eksplisit.
-- **100% Offline & Dua Tema Teruji WCAG AA:** Tidak ada telemetri, tidak ada pemanggilan jaringan eksternal, serta mendukung tema **Focused Dark Matte Mineral** dan **Clean Airy Light** melalui halaman Pengaturan.
+- **100% Offline, Dua Bahasa, & Dua Tema Teruji WCAG AA:** Tidak ada telemetri, tidak ada pemanggilan jaringan eksternal, mendukung **English (default)** dan **Bahasa Indonesia** yang dapat diganti langsung di *Settings* tanpa rescan, serta tema **Mineral Studio Dark** dan **Warm Paper Light**.
 
 ## Mengunduh & Memasang (v1.0.0)
 

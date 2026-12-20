@@ -1,5 +1,6 @@
+import { useI18n } from "../../i18n";
 import type { DriveInfo } from "../../ipc/types";
-import { formatBytes, formatPercent } from "../../utils/format";
+import { formatPercent } from "../../utils/format";
 
 export interface DriveRingCardProps {
   drive: DriveInfo;
@@ -15,6 +16,7 @@ export function DriveRingCard({
   isScanning,
   onScanDrive,
 }: DriveRingCardProps) {
+  const { t, formatBytes } = useI18n();
   const ratio =
     drive.totalBytes > 0
       ? Math.min(1, Math.max(0, drive.usedBytes / drive.totalBytes))
@@ -65,7 +67,7 @@ export function DriveRingCard({
             <span className="drive-card__fs">{drive.fileSystem}</span>
           </div>
           <p className="drive-ring-card__detail num-tabular">
-            Sisa <strong>{formatBytes(drive.availableBytes)}</strong> dari{" "}
+            {t.overview.driveAvailable(formatBytes(drive.availableBytes))} /{" "}
             {formatBytes(drive.totalBytes)}
           </p>
         </div>
@@ -77,7 +79,7 @@ export function DriveRingCard({
         disabled={isScanning}
         onClick={() => onScanDrive(drive.mountPoint)}
       >
-        Pindai Drive {drive.mountPoint}
+        {t.overview.driveScanButton(drive.mountPoint)}
       </button>
     </article>
   );

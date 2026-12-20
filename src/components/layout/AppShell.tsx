@@ -1,7 +1,7 @@
 import React from "react";
 
+import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { formatBytes } from "../../utils/format";
 import { IconRail } from "./IconRail";
 import { SafetyPanel } from "./SafetyPanel";
 import { TopSearchHeader } from "./TopSearchHeader";
@@ -13,6 +13,7 @@ export interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const { state, selectionSummary, setInspectorOpen, openCleanupConfirm } =
     useAppStore();
+  const { t, formatBytes } = useI18n();
 
   const isLedgerView =
     state.activeTab === "junk" || state.activeTab === "largeAndApps";
@@ -35,11 +36,15 @@ export function AppShell({ children }: AppShellProps) {
           <div
             className="compact-cleanup-bar"
             role="region"
-            aria-label="Ringkasan aksi pembersihan cepat"
+            aria-label={t.header.compactCleanupAriaLabel}
           >
             <div className="compact-cleanup-bar__summary num-tabular">
-              <span>{selectionSummary.totalCount} item terpilih</span>
-              <strong>{formatBytes(selectionSummary.totalBytes)}</strong>
+              <span>
+                {t.header.selectedCountLabel(
+                  selectionSummary.totalCount,
+                  formatBytes(selectionSummary.totalBytes),
+                )}
+              </span>
             </div>
             <div className="compact-cleanup-bar__actions">
               <button
@@ -47,7 +52,7 @@ export function AppShell({ children }: AppShellProps) {
                 className="btn btn-secondary btn-sm"
                 onClick={() => setInspectorOpen(true)}
               >
-                Tinjau Panel
+                {t.header.openSafetyPanel}
               </button>
               <button
                 type="button"
@@ -55,7 +60,7 @@ export function AppShell({ children }: AppShellProps) {
                 disabled={state.isCleaning}
                 onClick={() => openCleanupConfirm("recycleBin")}
               >
-                Bersihkan ke Recycle Bin
+                {t.common.moveToRecycleBin}
               </button>
             </div>
           </div>
