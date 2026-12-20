@@ -850,20 +850,68 @@ fn quick_appdata_tree_collection_skips_heavy_locked_walks_and_emits_progress() {
 
     let cancel = AtomicBool::new(false);
     let mut events: Vec<(String, u64, u64)> = Vec::new();
-    let (sections, summaries) =
-        super::collect_quick_appdata_tree_sections(&env, &cancel, &mut |p, files, bytes| {
+    let temp_dir_junk = env.temp_dir.join("stale.tmp");
+    fs::create_dir_all(&env.temp_dir).expect("temp dir");
+    fs::write(&temp_dir_junk, vec![5u8; 700]).expect("stale tmp");
+    let junk_items = vec![crate::models::ScanItem {
+        id: "junk-temp-1".to_string(),
+        path: temp_dir_junk.to_string_lossy().into_owned(),
+        display_name: "stale.tmp".to_string(),
+        parent_dir: env.temp_dir.to_string_lossy().into_owned(),
+        is_directory: false,
+        size_bytes: 700,
+        modified_unix_sec: 1_700_000_000,
+        category: crate::models::FindingCategory::Junk,
+        safety_level: SafetyLevel::SafeToDelete,
+        explanation: crate::models::SafetyExplanation {
+            headline: "Temp aman.".to_string(),
+            detail: "Aman dihapus.".to_string(),
+            owning_app_name: None,
+            owning_publisher: None,
+            rule_code: "SR-JNK-TEMP".to_string(),
+            is_cloud_synced: false,
+            requires_admin_to_clean: false,
+            can_open_uninstaller: false,
+        },
+        default_checked: true,
+        associated_process: None,
+    }];
+
+    let (sections, summaries) = super::collect_quick_appdata_tree_sections(
+        &env,
+        &junk_items,
+        &cancel,
+        &mut |p, files, bytes| {
             events.push((p.to_string_lossy().into_owned(), files, bytes));
-        });
+        },
+    );
 
     assert_eq!(sections.len(), 2);
-    assert_eq!(summaries.len(), 2);
+    // 2 locked markers (Windows, Packages) + 1 reused Temp summary (if under AppData\Local).
+    let expected_summaries = if super::is_path_under_root(&env.temp_dir, &env.local_app_data)
+        || super::is_path_under_root(&env.temp_dir, &env.roaming_app_data)
+    {
+        3
+    } else {
+        2
+    };
+    assert_eq!(summaries.len(), expected_summaries);
 
     // Only AppData\Local (SomeTool) and AppData\Roaming (DemoRoaming) are walked;
-    // Microsoft\Windows and Packages must remain lightweight locked markers (0 bytes/items).
+    // Microsoft\Windows, Packages, and Temp are NOT walked file-by-file.
     let total_files: u64 = events.iter().map(|(_, f, _)| *f).sum();
     let total_bytes: u64 = events.iter().map(|(_, _, b)| *b).sum();
     assert_eq!(total_files, 2);
     assert_eq!(total_bytes, 500);
+
+    if expected_summaries == 3 {
+        let temp_summary = summaries
+            .iter()
+            .find(|s| s.path == env.temp_dir)
+            .expect("reused Temp summary");
+        assert_eq!(temp_summary.size_bytes, 700);
+        assert!(!temp_summary.is_self_locked);
+    }
 
     let ms_win_summary = summaries
         .iter()

@@ -35,7 +35,7 @@ const CLOUD_PLACEHOLDER_MASK: u32 =
 
 const PHYSICAL_SIZE_QUERY_MASK: u32 = FILE_ATTRIBUTE_SPARSE_FILE | FILE_ATTRIBUTE_COMPRESSED;
 
-const PARALLEL_BATCH_FLUSH_SIZE: usize = 256;
+const PARALLEL_BATCH_FLUSH_SIZE: usize = 2048;
 const PARALLEL_WAIT_SLICE: Duration = Duration::from_millis(25);
 
 /// Configuration for [`walk_safe`] and [`walk_safe_parallel`].
@@ -467,7 +467,7 @@ where
                 }
                 if is_excluded_dir_name(path, &options.dev_artifact_dir_names) {
                     let (phys_bytes, file_count, cancelled) =
-                        directory_physical_size(path, cancel_token);
+                        directory_physical_size_single_thread(path, cancel_token);
                     if cancelled {
                         stats.cancelled = true;
                         iter.skip_current_dir();
@@ -705,7 +705,10 @@ where
                                         dir_in_cloud || cloud_roots.contains_path(&path);
                                     if is_excluded_dir_name(&path, &options.dev_artifact_dir_names) {
                                         let (phys_bytes, file_count, cancelled) =
-                                            directory_physical_size(&path, cancel_token);
+                                            directory_physical_size_single_thread(
+                                                &path,
+                                                cancel_token,
+                                            );
                                         if cancelled {
                                             local_stats.cancelled = true;
                                             break;
@@ -817,6 +820,65 @@ where
     });
 
     merged_stats.into_inner().unwrap_or_default()
+}
+
+/// Computes the total physical size and file count of a directory on the calling thread
+/// using an explicit stack (no recursion and no nested thread spawning). Safe against
+/// junctions/reparse points and cloud-only placeholders.
+pub fn directory_physical_size_single_thread(
+    root: &Path,
+    cancel_token: &AtomicBool,
+) -> (u64, u64, bool) {
+    if cancel_token.load(Ordering::Acquire) {
+        return (0, 0, true);
+    }
+
+    let Ok(root_meta) = fs::symlink_metadata(root) else {
+        return (0, 0, false);
+    };
+    let (root_reparse, root_cloud_only, _) = metadata_flags(&root_meta, false);
+    if root_reparse || root_cloud_only || !root_meta.is_dir() {
+        return (0, 0, false);
+    }
+
+    let mut stack = vec![root.to_path_buf()];
+    let mut total_bytes = 0u64;
+    let mut total_files = 0u64;
+
+    while let Some(dir_path) = stack.pop() {
+        if cancel_token.load(Ordering::Acquire) {
+            return (total_bytes, total_files, true);
+        }
+        let Ok(entries) = fs::read_dir(&dir_path) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if cancel_token.load(Ordering::Acquire) {
+                return (total_bytes, total_files, true);
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            let (is_reparse, is_cloud_only, attrs) = metadata_flags(&meta, false);
+            if is_reparse || is_cloud_only {
+                continue;
+            }
+            if meta.is_dir() {
+                stack.push(entry.path());
+            } else if meta.is_file() {
+                let logical = meta.len();
+                let phys = if needs_compressed_size_query(attrs) {
+                    physical_file_size(&entry.path(), logical)
+                } else {
+                    logical
+                };
+                total_bytes = total_bytes.saturating_add(phys);
+                total_files = total_files.saturating_add(1);
+            }
+        }
+    }
+
+    (total_bytes, total_files, false)
 }
 
 /// Computes the total physical size and file count of a directory safely without

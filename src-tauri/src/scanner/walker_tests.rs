@@ -274,6 +274,8 @@ fn walk_safe_parallel_skips_real_windows_junction_without_infinite_loop() {
     });
 
     let (dir_bytes, dir_files, dir_cancelled) = directory_physical_size(&parent, &cancel);
+    let (st_bytes, st_files, st_cancelled) =
+        directory_physical_size_single_thread(&parent, &cancel);
     let _ = fs::remove_dir(&junction);
 
     let mut names = visited.into_inner().expect("visited");
@@ -285,6 +287,9 @@ fn walk_safe_parallel_skips_real_windows_junction_without_infinite_loop() {
     assert!(!dir_cancelled);
     assert_eq!(dir_files, 2);
     assert_eq!(dir_bytes, 25);
+    assert!(!st_cancelled);
+    assert_eq!(st_files, 2);
+    assert_eq!(st_bytes, 25);
 }
 
 #[test]
