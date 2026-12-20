@@ -32,6 +32,7 @@ fn mock_env(root: &Path) -> ClassificationEnv {
             .join("AppData")
             .join("Local")
             .join("Temp"),
+        user_profile: root.join("Users").join("Alice"),
         downloads_dir: root.join("Users").join("Alice").join("Downloads"),
         cloud_roots: vec![root.join("Users").join("Alice").join("OneDrive")],
     };
@@ -42,6 +43,7 @@ fn mock_env(root: &Path) -> ClassificationEnv {
     fs::create_dir_all(&env.local_app_data).expect("lad");
     fs::create_dir_all(&env.roaming_app_data).expect("rad");
     fs::create_dir_all(&env.temp_dir).expect("temp");
+    fs::create_dir_all(&env.user_profile).expect("profile");
     fs::create_dir_all(&env.downloads_dir).expect("dl");
     fs::create_dir_all(&env.cloud_roots[0]).expect("onedrive");
     env

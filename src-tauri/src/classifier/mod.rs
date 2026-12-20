@@ -75,6 +75,7 @@ pub struct ClassificationResult {
     pub safety_level: SafetyLevel,
     pub explanation: SafetyExplanation,
     pub associated_process: Option<String>,
+    pub default_checked: bool,
 }
 
 /// Evaluates `input` using the 7-level Strict Precedence safety matrix in `docs/SAFETY-RULES.md`.
@@ -128,6 +129,7 @@ pub fn classify_item(
                     can_open_uninstaller: true,
                 },
                 associated_process: None,
+                default_checked: false,
             };
         }
     }
@@ -150,6 +152,7 @@ pub fn classify_item(
                 can_open_uninstaller: true,
             },
             associated_process: None,
+            default_checked: false,
         };
     }
 
@@ -170,6 +173,7 @@ pub fn classify_item(
                 can_open_uninstaller: false,
             },
             associated_process: None,
+            default_checked: false,
         };
     }
 
@@ -188,6 +192,7 @@ pub fn classify_item(
                 can_open_uninstaller: false,
             },
             associated_process: None,
+            default_checked: false,
         };
     }
 
@@ -196,9 +201,21 @@ pub fn classify_item(
     // -------------------------------------------------------------------------
     if let Some(junk) = match_junk_allowlist(path, env) {
         let detail = if let Some(proc_name) = junk.associated_process {
+            if junk.rule_code.starts_with("SR-JNK-APP-") {
+                format!(
+                    "{}. Hanya menyentuh folder cache murni sehingga akun, sesi login, database lokal, dan pengaturan tetap aman. Tutup {} sebelum membersihkan jika sedang aktif.",
+                    junk.label, proc_name
+                )
+            } else {
+                format!(
+                    "{}. Hanya menyentuh folder cache murni sehingga login, cookie, dan bookmark tetap aman. Tutup {} sebelum membersihkan jika sedang aktif.",
+                    junk.label, proc_name
+                )
+            }
+        } else if junk.rule_code.starts_with("SR-JNK-DEV-") {
             format!(
-                "{}. Hanya menyentuh folder cache murni sehingga login, cookie, dan bookmark tetap aman. Tutup {} sebelum membersihkan jika sedang aktif.",
-                junk.label, proc_name
+                "{}. Aman dibersihkan untuk menghemat ruang, dan paket yang dibutuhkan akan diunduh ulang otomatis saat proses build atau instalasi berikutnya. Tidak dicentang otomatis agar tidak mengganggu pekerjaan proyekmu saat ini.",
+                junk.label
             )
         } else {
             format!(
@@ -219,6 +236,7 @@ pub fn classify_item(
                 can_open_uninstaller: false,
             },
             associated_process: junk.associated_process.map(str::to_string),
+            default_checked: junk.default_checked,
         };
     }
 
@@ -237,6 +255,7 @@ pub fn classify_item(
                 can_open_uninstaller: false,
             },
             associated_process: None,
+            default_checked: false,
         };
     }
 
@@ -263,6 +282,7 @@ pub fn classify_item(
                     can_open_uninstaller: false,
                 },
                 associated_process: None,
+                default_checked: false,
             };
         }
     }
@@ -289,6 +309,7 @@ pub fn classify_item(
                     can_open_uninstaller: false,
                 },
                 associated_process: None,
+                default_checked: false,
             };
         }
         DuplicateRole::Extra => {
@@ -306,6 +327,7 @@ pub fn classify_item(
                     can_open_uninstaller: false,
                 },
                 associated_process: None,
+                default_checked: false,
             };
         }
         DuplicateRole::None => {}
@@ -327,6 +349,7 @@ pub fn classify_item(
             can_open_uninstaller: false,
         },
         associated_process: None,
+        default_checked: false,
     }
 }
 
@@ -353,6 +376,7 @@ fn classify_downloads_and_portable(
                     can_open_uninstaller: false,
                 },
                 associated_process: None,
+                default_checked: false,
             });
         }
         return None;
@@ -398,6 +422,7 @@ fn classify_downloads_and_portable(
                         can_open_uninstaller: false,
                     },
                     associated_process: None,
+                    default_checked: false,
                 });
             }
         }
@@ -415,6 +440,7 @@ fn classify_downloads_and_portable(
                 can_open_uninstaller: false,
             },
             associated_process: None,
+            default_checked: false,
         });
     }
 
@@ -441,6 +467,7 @@ fn classify_downloads_and_portable(
                     can_open_uninstaller: false,
                 },
                 associated_process: None,
+                default_checked: false,
             });
         }
 
@@ -457,6 +484,7 @@ fn classify_downloads_and_portable(
                 can_open_uninstaller: false,
             },
             associated_process: None,
+            default_checked: false,
         });
     }
 
@@ -500,6 +528,7 @@ fn locked_system_result(rule_code: &'static str) -> ClassificationResult {
             can_open_uninstaller: false,
         },
         associated_process: None,
+        default_checked: false,
     }
 }
 
