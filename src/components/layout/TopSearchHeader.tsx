@@ -51,7 +51,8 @@ export function TopSearchHeader({ onOpenTargetPicker }: TopSearchHeaderProps) {
       (!state.scanResult &&
         (state.activeTab === "junk" ||
           state.activeTab === "duplicates" ||
-          state.activeTab === "largeAndApps")));
+          state.activeTab === "largeAndApps" ||
+          state.activeTab === "folderMap")));
   const showHeaderScanRail = isScanning && !isScanPanelVisible;
 
   const scopeLabel = isScanning

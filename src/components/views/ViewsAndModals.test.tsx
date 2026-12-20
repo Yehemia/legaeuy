@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import App from "../../App";
 import {
@@ -959,5 +959,477 @@ describe("Fase 6 views, virtualized list keyboard nav, and modals", () => {
         }),
       );
     });
+  });
+
+  it("syncs_treemap_and_ledger_focus_with_safety_panel_and_disables_locked_parent", async () => {
+    const scanWithRoot: ScanResultPayload = {
+      ...RICH_SCAN_RESULT,
+      folderMapRoot: {
+        rootNodeId: "root",
+        rootLabel: "C:\\",
+        rootPath: "C:\\",
+        totalBytes: 2_000_000_000,
+        totalItems: 20,
+        isVirtualQuickRoot: false,
+      },
+    };
+
+    const getFolderChildren = vi.fn().mockResolvedValue({
+      currentNode: {
+        nodeId: "root",
+        name: "C:\\",
+        path: "C:\\",
+        sizeBytes: 2_000_000_000,
+        itemCount: 20,
+        isVirtualRoot: false,
+      },
+      breadcrumbs: [{ nodeId: "root", label: "C:\\", path: "C:\\" }],
+      children: [
+        {
+          item: {
+            id: "fm-parent-locked",
+            path: "C:\\MixedFolder",
+            displayName: "MixedFolder",
+            parentDir: "C:\\",
+            isDirectory: true,
+            sizeBytes: 1_200_000_000,
+            modifiedUnixSec: 1_700_000_000,
+            category: "folderMap",
+            safetyLevel: "checkFirst",
+            defaultChecked: false,
+            explanation: {
+              headline: "Folder induk berisi item terkunci",
+              detail: "Tidak dapat dicentang langsung karena berisi file sistem atau aplikasi aktif.",
+              ruleCode: "SR-FM-LOCKED-PARENT",
+              isCloudSynced: false,
+              requiresAdminToClean: false,
+              canOpenUninstaller: false,
+            },
+          },
+          nodeId: "node-mixed",
+          hasChildren: true,
+          itemCount: 12,
+          sharePercent: 60,
+          containsLockedDescendant: true,
+          isDevArtifact: false,
+          isSyntheticSummary: false,
+        },
+        {
+          item: {
+            id: "fm-dev-modules",
+            path: "C:\\node_modules",
+            displayName: "node_modules",
+            parentDir: "C:\\",
+            isDirectory: true,
+            sizeBytes: 800_000_000,
+            modifiedUnixSec: 1_700_000_000,
+            category: "folderMap",
+            safetyLevel: "checkFirst",
+            defaultChecked: false,
+            explanation: {
+              headline: "Folder dependensi proyek Node.js",
+              detail: "Dapat dipasang ulang lewat npm install jika diperlukan.",
+              ruleCode: "SR-FM-DEV",
+              isCloudSynced: false,
+              requiresAdminToClean: false,
+              canOpenUninstaller: false,
+            },
+          },
+          nodeId: "node-modules",
+          hasChildren: true,
+          itemCount: 8,
+          sharePercent: 40,
+          containsLockedDescendant: false,
+          isDevArtifact: true,
+          isSyntheticSummary: false,
+        },
+      ],
+      totalChildrenCount: 2,
+    });
+
+    const ipc = createMockIpc({ getFolderChildren });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "folderMap",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: scanWithRoot,
+            selectedIds: [],
+            focusedItemId: null,
+          },
+        }}
+      />,
+    );
+
+    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    await waitFor(() => {
+      expect(within(ledger).getByText("MixedFolder")).toBeInTheDocument();
+    });
+
+    const lockedParentCheckbox = screen.getByRole("checkbox", {
+      name: "Pilih MixedFolder",
+    });
+    expect(lockedParentCheckbox).toBeDisabled();
+
+    const devCheckbox = screen.getByRole("checkbox", {
+      name: "Pilih node_modules",
+    });
+    expect(devCheckbox).not.toBeDisabled();
+    expect(screen.getByText("Folder Proyek/Dev")).toBeInTheDocument();
+
+    // Clicking treemap tile updates SafetyPanel
+    fireEvent.click(screen.getByRole("button", { name: /MixedFolder,/i }));
+    expect(
+      screen.getByText("Folder induk berisi item terkunci"),
+    ).toBeInTheDocument();
+
+    // Clicking ledger row updates SafetyPanel to dev folder
+    fireEvent.click(
+      screen.getByRole("button", { name: /node_modules.*Folder Proyek\/Dev/i }),
+    );
+    expect(
+      screen.getByText("Folder dependensi proyek Node.js"),
+    ).toBeInTheDocument();
+  });
+
+  it("ignores_stale_ipc_response_on_rapid_drill_down", async () => {
+    const scanWithRoot: ScanResultPayload = {
+      ...RICH_SCAN_RESULT,
+      folderMapRoot: {
+        rootNodeId: "root",
+        rootLabel: "Root",
+        rootPath: "C:\\",
+        totalBytes: 1_000_000_000,
+        totalItems: 2,
+        isVirtualQuickRoot: false,
+      },
+    };
+
+    let resolveFirst!: (val: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+
+    const getFolderChildren = vi.fn().mockImplementation((req) => {
+      if (req.nodeId === "root") {
+        return Promise.resolve({
+          currentNode: {
+            nodeId: "root",
+            name: "Root",
+            path: "C:\\",
+            sizeBytes: 1_000_000_000,
+            itemCount: 2,
+            isVirtualRoot: false,
+          },
+          breadcrumbs: [{ nodeId: "root", label: "Root", path: "C:\\" }],
+          children: [
+            {
+              item: {
+                id: "fm-a",
+                path: "C:\\Alpha",
+                displayName: "Alpha",
+                parentDir: "C:\\",
+                isDirectory: true,
+                sizeBytes: 500_000_000,
+                modifiedUnixSec: 1_700_000_000,
+                category: "folderMap",
+                safetyLevel: "checkFirst",
+                defaultChecked: false,
+                explanation: {
+                  headline: "Folder Alpha",
+                  detail: "Detail Alpha",
+                  ruleCode: "SR-FM-FOLDER",
+                  isCloudSynced: false,
+                  requiresAdminToClean: false,
+                  canOpenUninstaller: false,
+                },
+              },
+              nodeId: "node-alpha",
+              hasChildren: true,
+              itemCount: 1,
+              sharePercent: 50,
+              containsLockedDescendant: false,
+              isDevArtifact: false,
+              isSyntheticSummary: false,
+            },
+            {
+              item: {
+                id: "fm-b",
+                path: "C:\\Beta",
+                displayName: "Beta",
+                parentDir: "C:\\",
+                isDirectory: true,
+                sizeBytes: 500_000_000,
+                modifiedUnixSec: 1_700_000_000,
+                category: "folderMap",
+                safetyLevel: "checkFirst",
+                defaultChecked: false,
+                explanation: {
+                  headline: "Folder Beta",
+                  detail: "Detail Beta",
+                  ruleCode: "SR-FM-FOLDER",
+                  isCloudSynced: false,
+                  requiresAdminToClean: false,
+                  canOpenUninstaller: false,
+                },
+              },
+              nodeId: "node-beta",
+              hasChildren: true,
+              itemCount: 1,
+              sharePercent: 50,
+              containsLockedDescendant: false,
+              isDevArtifact: false,
+              isSyntheticSummary: false,
+            },
+          ],
+          totalChildrenCount: 2,
+        });
+      }
+      if (req.nodeId === "node-alpha") {
+        return new Promise((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return new Promise((resolve) => {
+        resolveSecond = resolve;
+      });
+    });
+
+    const ipc = createMockIpc({ getFolderChildren });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "folderMap",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: scanWithRoot,
+          },
+        }}
+      />,
+    );
+
+    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    await waitFor(() => {
+      expect(within(ledger).getByText("Alpha")).toBeInTheDocument();
+      expect(within(ledger).getByText("Beta")).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Masuk ke folder Alpha/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Masuk ke folder Beta/i }),
+    );
+
+    // Resolve second request BEFORE first request
+    resolveSecond({
+      currentNode: {
+        nodeId: "node-beta",
+        name: "Beta",
+        path: "C:\\Beta",
+        sizeBytes: 500_000_000,
+        itemCount: 1,
+        isVirtualRoot: false,
+      },
+      breadcrumbs: [
+        { nodeId: "root", label: "Root", path: "C:\\" },
+        { nodeId: "node-beta", label: "Beta", path: "C:\\Beta" },
+      ],
+      children: [
+        {
+          item: {
+            id: "fm-beta-file",
+            path: "C:\\Beta\\beta-only.bin",
+            displayName: "beta-only.bin",
+            parentDir: "C:\\Beta",
+            isDirectory: false,
+            sizeBytes: 500_000_000,
+            modifiedUnixSec: 1_700_000_000,
+            category: "folderMap",
+            safetyLevel: "checkFirst",
+            defaultChecked: false,
+            explanation: {
+              headline: "File Beta",
+              detail: "Detail Beta",
+              ruleCode: "SR-FM-FILE",
+              isCloudSynced: false,
+              requiresAdminToClean: false,
+              canOpenUninstaller: false,
+            },
+          },
+          nodeId: "node-beta-file",
+          hasChildren: false,
+          itemCount: 1,
+          sharePercent: 100,
+          containsLockedDescendant: false,
+          isDevArtifact: false,
+          isSyntheticSummary: false,
+        },
+      ],
+      totalChildrenCount: 1,
+    });
+
+    await waitFor(() => {
+      expect(within(ledger).getByText("beta-only.bin")).toBeInTheDocument();
+    });
+
+    // Now resolve the stale first request; UI must NOT regress to Alpha
+    resolveFirst({
+      currentNode: {
+        nodeId: "node-alpha",
+        name: "Alpha",
+        path: "C:\\Alpha",
+        sizeBytes: 500_000_000,
+        itemCount: 1,
+        isVirtualRoot: false,
+      },
+      breadcrumbs: [
+        { nodeId: "root", label: "Root", path: "C:\\" },
+        { nodeId: "node-alpha", label: "Alpha", path: "C:\\Alpha" },
+      ],
+      children: [
+        {
+          item: {
+            id: "fm-alpha-stale",
+            path: "C:\\Alpha\\alpha-stale.bin",
+            displayName: "alpha-stale.bin",
+            parentDir: "C:\\Alpha",
+            isDirectory: false,
+            sizeBytes: 500_000_000,
+            modifiedUnixSec: 1_700_000_000,
+            category: "folderMap",
+            safetyLevel: "checkFirst",
+            defaultChecked: false,
+            explanation: {
+              headline: "File Alpha",
+              detail: "Detail Alpha",
+              ruleCode: "SR-FM-FILE",
+              isCloudSynced: false,
+              requiresAdminToClean: false,
+              canOpenUninstaller: false,
+            },
+          },
+          nodeId: "node-alpha-file",
+          hasChildren: false,
+          itemCount: 1,
+          sharePercent: 100,
+          containsLockedDescendant: false,
+          isDevArtifact: false,
+          isSyntheticSummary: false,
+        },
+      ],
+      totalChildrenCount: 1,
+    });
+
+    await waitFor(() => {
+      expect(within(ledger).getByText("beta-only.bin")).toBeInTheDocument();
+    });
+    expect(within(ledger).queryByText("alpha-stale.bin")).not.toBeInTheDocument();
+  });
+
+  it("shows_duplicate_override_checkbox_in_confirm_modal_for_folder_selection", async () => {
+    const scanWithRoot: ScanResultPayload = {
+      ...RICH_SCAN_RESULT,
+      folderMapRoot: {
+        rootNodeId: "root",
+        rootLabel: "Users",
+        rootPath: "C:\\Users",
+        totalBytes: 500_000_000,
+        totalItems: 1,
+        isVirtualQuickRoot: false,
+      },
+    };
+
+    const getFolderChildren = vi.fn().mockResolvedValue({
+      currentNode: {
+        nodeId: "root",
+        name: "Users",
+        path: "C:\\Users",
+        sizeBytes: 500_000_000,
+        itemCount: 1,
+        isVirtualRoot: false,
+      },
+      breadcrumbs: [{ nodeId: "root", label: "Users", path: "C:\\Users" }],
+      children: [
+        {
+          item: {
+            id: "fm-demo-dir",
+            path: "C:\\Users\\Demo",
+            displayName: "Demo",
+            parentDir: "C:\\Users",
+            isDirectory: true,
+            sizeBytes: 500_000_000,
+            modifiedUnixSec: 1_700_000_000,
+            category: "folderMap",
+            safetyLevel: "checkFirst",
+            defaultChecked: false,
+            explanation: {
+              headline: "Folder pengguna",
+              detail: "Berisi seluruh salinan grup duplikat presentasi.pdf.",
+              ruleCode: "SR-FM-FOLDER",
+              isCloudSynced: false,
+              requiresAdminToClean: false,
+              canOpenUninstaller: false,
+            },
+          },
+          nodeId: "node-demo",
+          hasChildren: true,
+          itemCount: 10,
+          sharePercent: 100,
+          containsLockedDescendant: false,
+          isDevArtifact: false,
+          isSyntheticSummary: false,
+        },
+      ],
+      totalChildrenCount: 1,
+    });
+
+    const ipc = createMockIpc({ getFolderChildren });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            activeTab: "folderMap",
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-f6",
+            scanResult: scanWithRoot,
+            selectedIds: [],
+            focusedItemId: null,
+          },
+        }}
+      />,
+    );
+
+    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    await waitFor(() => {
+      expect(within(ledger).getByText("Demo")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pilih Demo" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pindah ke Recycle Bin" }),
+    );
+
+    const submitBtn = screen.getByRole("button", {
+      name: "Pindahkan ke Recycle Bin",
+    });
+    expect(submitBtn).toBeDisabled();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Saya mengerti dan menyetujui penghapusan seluruh salinan/i,
+      }),
+    );
+    expect(submitBtn).not.toBeDisabled();
   });
 });

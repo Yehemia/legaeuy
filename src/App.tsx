@@ -5,6 +5,7 @@ import { CleanupConfirmModal } from "./components/modals/CleanupConfirmModal";
 import { CleanupReportModal } from "./components/modals/CleanupReportModal";
 import { ScanTargetDialog } from "./components/modals/ScanTargetDialog";
 import { DuplicatesView } from "./components/views/DuplicatesView";
+import { FolderMapView } from "./components/views/FolderMapView";
 import { HistoryView } from "./components/views/HistoryView";
 import { JunkView } from "./components/views/JunkView";
 import { LargeAndAppsView } from "./components/views/LargeAndAppsView";
@@ -30,6 +31,8 @@ function ActiveWorkspaceView({
       return <DuplicatesView />;
     case "largeAndApps":
       return <LargeAndAppsView />;
+    case "folderMap":
+      return <FolderMapView onOpenTargetPicker={onOpenTargetPicker} />;
     case "history":
       return <HistoryView />;
     case "settings":

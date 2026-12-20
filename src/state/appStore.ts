@@ -17,6 +17,8 @@ import {
   type DriveInfo,
   type DuplicateGroup,
   type FindingCategory,
+  type FolderChildrenPayload,
+  type GetFolderChildrenRequest,
   type ScanErrorEvent,
   type ScanItem,
   type ScanMode,
@@ -975,6 +977,9 @@ export interface AppStoreContextValue {
   updateTheme: (theme: ThemeMode) => Promise<void>;
   saveSettings: (nextSettings: UserSettings) => Promise<void>;
   refreshDrivesAndHistory: () => Promise<void>;
+  getFolderChildren: (
+    request: GetFolderChildrenRequest,
+  ) => Promise<FolderChildrenPayload>;
 }
 
 const AppStoreContext = createContext<AppStoreContextValue | null>(null);
@@ -1320,6 +1325,11 @@ export function AppStoreProvider({
     [saveSettings, state.settings],
   );
 
+  const getFolderChildren = useCallback(
+    (request: GetFolderChildrenRequest) => api.getFolderChildren(request),
+    [api],
+  );
+
   const focusedItem = useMemo(() => {
     if (!state.focusedItemId) {
       return null;
@@ -1373,6 +1383,7 @@ export function AppStoreProvider({
       updateTheme,
       saveSettings,
       refreshDrivesAndHistory,
+      getFolderChildren,
     }),
     [
       state,
@@ -1405,6 +1416,7 @@ export function AppStoreProvider({
       updateTheme,
       saveSettings,
       refreshDrivesAndHistory,
+      getFolderChildren,
     ],
   );
 

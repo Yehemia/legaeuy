@@ -16,7 +16,9 @@ export function AppShell({ children, onOpenTargetPicker }: AppShellProps) {
     useAppStore();
 
   const isLedgerView =
-    state.activeTab === "junk" || state.activeTab === "largeAndApps";
+    state.activeTab === "junk" ||
+    state.activeTab === "largeAndApps" ||
+    state.activeTab === "folderMap";
 
   return (
     <div

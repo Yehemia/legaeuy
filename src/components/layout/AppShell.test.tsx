@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import App from "../../App";
 import {
@@ -285,5 +285,186 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
     expect(
       screen.getByRole("dialog", { name: "Konfirmasi Pindah ke Recycle Bin" }),
     ).toBeInTheDocument();
+  });
+
+  it("renders_folder_map_tab_and_drills_down_with_breadcrumbs", async () => {
+    const scanWithRoot: ScanResultPayload = {
+      ...SAMPLE_SCAN_RESULT,
+      folderMapRoot: {
+        rootNodeId: "root",
+        rootLabel: "Scan Cepat",
+        rootPath: "C:\\Users\\Demo",
+        totalBytes: 1_000_000_000,
+        totalItems: 42,
+        isVirtualQuickRoot: false,
+      },
+    };
+
+    const getFolderChildren = vi.fn().mockImplementation(async (req) => {
+      if (req.nodeId === "root") {
+        return {
+          currentNode: {
+            nodeId: "root",
+            name: "Demo",
+            path: "C:\\Users\\Demo",
+            sizeBytes: 1_000_000_000,
+            itemCount: 42,
+            isVirtualRoot: false,
+          },
+          breadcrumbs: [
+            { nodeId: "root", label: "Demo", path: "C:\\Users\\Demo" },
+          ],
+          children: [
+            {
+              item: {
+                id: "fm-videos",
+                path: "C:\\Users\\Demo\\Videos",
+                displayName: "Videos",
+                parentDir: "C:\\Users\\Demo",
+                isDirectory: true,
+                sizeBytes: 700_000_000,
+                modifiedUnixSec: 1_700_000_000,
+                category: "folderMap",
+                safetyLevel: "checkFirst",
+                defaultChecked: false,
+                explanation: {
+                  headline: "Folder media pengguna",
+                  detail: "Periksa isi folder sebelum menghapus.",
+                  ruleCode: "SR-FM-FOLDER",
+                  isCloudSynced: false,
+                  requiresAdminToClean: false,
+                  canOpenUninstaller: false,
+                },
+              },
+              nodeId: "node-videos",
+              hasChildren: true,
+              itemCount: 15,
+              sharePercent: 70,
+              containsLockedDescendant: false,
+              isDevArtifact: false,
+              isSyntheticSummary: false,
+            },
+          ],
+          totalChildrenCount: 1,
+        };
+      }
+
+      return {
+        currentNode: {
+          nodeId: "node-videos",
+          name: "Videos",
+          path: "C:\\Users\\Demo\\Videos",
+          sizeBytes: 700_000_000,
+          itemCount: 15,
+          isVirtualRoot: false,
+        },
+        breadcrumbs: [
+          { nodeId: "root", label: "Demo", path: "C:\\Users\\Demo" },
+          {
+            nodeId: "node-videos",
+            label: "Videos",
+            path: "C:\\Users\\Demo\\Videos",
+          },
+        ],
+        children: [
+          {
+            item: {
+              id: "fm-clip",
+              path: "C:\\Users\\Demo\\Videos\\clip.mp4",
+              displayName: "clip.mp4",
+              parentDir: "C:\\Users\\Demo\\Videos",
+              isDirectory: false,
+              sizeBytes: 700_000_000,
+              modifiedUnixSec: 1_700_000_000,
+              category: "folderMap",
+              safetyLevel: "checkFirst",
+              defaultChecked: false,
+              explanation: {
+                headline: "File video berukuran besar",
+                detail: "Pastikan video ini sudah tidak diperlukan.",
+                ruleCode: "SR-FM-FILE",
+                isCloudSynced: false,
+                requiresAdminToClean: false,
+                canOpenUninstaller: false,
+              },
+            },
+            nodeId: "node-clip",
+            hasChildren: false,
+            itemCount: 1,
+            sharePercent: 100,
+            containsLockedDescendant: false,
+            isDevArtifact: false,
+            isSyntheticSummary: false,
+          },
+        ],
+        totalChildrenCount: 1,
+      };
+    });
+
+    const ipc = createMockIpc({ getFolderChildren });
+
+    render(
+      <App
+        storeProps={{
+          ipc,
+          initialState: {
+            isLoadingInitial: false,
+            scanStatus: "results",
+            activeScanId: "scan-ui-1",
+            scanResult: scanWithRoot,
+            selectedIds: [],
+            focusedItemId: null,
+          },
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(ipc.getDrivesOverview).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Peta Folder" }));
+
+    await waitFor(() => {
+      expect(getFolderChildren).toHaveBeenCalledWith(
+        expect.objectContaining({ scanId: "scan-ui-1", nodeId: "root" }),
+      );
+    });
+
+    expect(screen.getByText("Peta Visual Folder")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Masuk ke folder Videos/i })).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Masuk ke folder Videos/i }),
+    );
+
+    await waitFor(() => {
+      expect(getFolderChildren).toHaveBeenCalledWith(
+        expect.objectContaining({ scanId: "scan-ui-1", nodeId: "node-videos" }),
+      );
+    });
+
+    const ledger = screen.getByRole("region", { name: "Daftar isi folder" });
+    expect(within(ledger).getByText("clip.mp4")).toBeInTheDocument();
+
+    // Backspace outside input drills back up to parent
+    fireEvent.keyDown(window, { key: "Backspace" });
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Masuk ke folder Videos/i })).toBeInTheDocument();
+    });
+
+    // Drill down again, then click breadcrumb button to return directly to root
+    fireEvent.click(
+      screen.getByRole("button", { name: /Masuk ke folder Videos/i }),
+    );
+    await waitFor(() => {
+      expect(within(ledger).getByText("clip.mp4")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Demo" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Masuk ke folder Videos/i })).toBeInTheDocument();
+    });
   });
 });

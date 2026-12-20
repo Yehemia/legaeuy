@@ -117,6 +117,47 @@
   --shadow-overlay: 0 20px 48px rgba(4, 8, 7, 0.64);
   --bevel-control: inset 0 1px 0 rgba(255, 255, 255, 0.16),
     0 1px 2px rgba(0, 0, 0, 0.24);
+
+  /* Treemap matte mineral tiles (WCAG AA verified >= 8.5:1 text, >= 3.1:1 border on canvas) */
+  --treemap-tone-0-bg: #163830;
+  --treemap-tone-0-fg: #e9f7f3;
+  --treemap-tone-0-meta: #b8dfd5;
+  --treemap-tone-0-border: #2f7a68;
+
+  --treemap-tone-1-bg: #192f47;
+  --treemap-tone-1-fg: #ebf3fc;
+  --treemap-tone-1-meta: #bdd4ee;
+  --treemap-tone-1-border: #3a6b9f;
+
+  --treemap-tone-2-bg: #3d2a18;
+  --treemap-tone-2-fg: #fbf0e4;
+  --treemap-tone-2-meta: #e5c8a8;
+  --treemap-tone-2-border: #8d5e31;
+
+  --treemap-tone-3-bg: #2e213f;
+  --treemap-tone-3-fg: #f3edfa;
+  --treemap-tone-3-meta: #d3c2e6;
+  --treemap-tone-3-border: #7c5da3;
+
+  --treemap-tone-4-bg: #232f2e;
+  --treemap-tone-4-fg: #edf3f2;
+  --treemap-tone-4-meta: #c3d0ce;
+  --treemap-tone-4-border: #56706d;
+
+  --treemap-tone-5-bg: #283320;
+  --treemap-tone-5-fg: #eef4e8;
+  --treemap-tone-5-meta: #c6d6b8;
+  --treemap-tone-5-border: #5c754a;
+
+  --treemap-locked-bg: #361820;
+  --treemap-locked-fg: #fdecef;
+  --treemap-locked-meta: #f4bac6;
+  --treemap-locked-border: #b8425f;
+
+  --treemap-others-bg: #1c2321;
+  --treemap-others-fg: #e6eae8;
+  --treemap-others-meta: #b5c0bc;
+  --treemap-others-border: #5d6d68;
 }
 
 [data-theme="cleanAiryLight"] {
@@ -189,4 +230,45 @@
   --shadow-overlay: 0 18px 42px rgba(26, 31, 29, 0.16);
   --bevel-control: inset 0 1px 0 rgba(255, 255, 255, 0.24),
     0 1px 2px rgba(26, 31, 29, 0.08);
+
+  /* Treemap matte mineral tiles (Warm Paper Light, WCAG AA >= 7.2:1 text, >= 3.1:1 border on canvas) */
+  --treemap-tone-0-bg: #d8ece6;
+  --treemap-tone-0-fg: #10362e;
+  --treemap-tone-0-meta: #235247;
+  --treemap-tone-0-border: #539182;
+
+  --treemap-tone-1-bg: #dbe8f6;
+  --treemap-tone-1-fg: #132e4f;
+  --treemap-tone-1-meta: #244770;
+  --treemap-tone-1-border: #648db9;
+
+  --treemap-tone-2-bg: #f5e4d2;
+  --treemap-tone-2-fg: #4a260a;
+  --treemap-tone-2-meta: #633714;
+  --treemap-tone-2-border: #b47f4f;
+
+  --treemap-tone-3-bg: #e9dff5;
+  --treemap-tone-3-fg: #321c4d;
+  --treemap-tone-3-meta: #4b2d6f;
+  --treemap-tone-3-border: #8a6cb0;
+
+  --treemap-tone-4-bg: #dfe6e4;
+  --treemap-tone-4-fg: #1d2d2b;
+  --treemap-tone-4-meta: #334845;
+  --treemap-tone-4-border: #6c807c;
+
+  --treemap-tone-5-bg: #e4ebd9;
+  --treemap-tone-5-fg: #25331a;
+  --treemap-tone-5-meta: #394c29;
+  --treemap-tone-5-border: #73895d;
+
+  --treemap-locked-bg: #fae1e5;
+  --treemap-locked-fg: #6e1429;
+  --treemap-locked-meta: #8a1c36;
+  --treemap-locked-border: #c86077;
+
+  --treemap-others-bg: #e5e0d7;
+  --treemap-others-fg: #262b29;
+  --treemap-others-meta: #3f4744;
+  --treemap-others-border: #7a756b;
 }
