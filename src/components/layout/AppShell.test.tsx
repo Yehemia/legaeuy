@@ -262,13 +262,18 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       screen.getByPlaceholderText("Search files or apps"),
     ).toHaveFocus();
 
-    // Open slide-over SafetyPanel drawer and close with Escape
+    // Open slide-over SafetyPanel drawer: focuses close button, closes on Escape, and restores focus to trigger
     const toggleBtn = screen.getByRole("button", { name: "Safety Panel" });
+    toggleBtn.focus();
     fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("button", { name: "Close safety panel" }),
+    ).toHaveFocus();
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
+    expect(toggleBtn).toHaveFocus();
   });
 
   it("confirms and executes Recycle Bin cleanup from SafetyPanel footer", async () => {

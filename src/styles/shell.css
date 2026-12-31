@@ -1,8 +1,8 @@
-/* Warm Daylight App Shell: Single 68px Desktop Top Navigation Bar, Centered Workspace, Cleanup Dock, Slide-Over Safety Dossier, and 5-Tab Bottom Bar (< 900px) */
+/* Warm Daylight App Shell: Non-Overlapping Desktop Top Navigation Bar, Centered Workspace, Cleanup Dock, and Slide-Over Safety Dossier */
 
 .app-shell {
   display: grid;
-  grid-template-rows: var(--header-height) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   height: 100dvh;
   width: 100%;
@@ -11,7 +11,7 @@
   overscroll-behavior: none;
 }
 
-/* Single 68px Top Navigation Bar */
+/* Single Non-Overlapping Desktop Top Navigation Bar (DOM order = Visual order = Tab order) */
 .top-nav {
   position: relative;
   grid-row: 1;
@@ -21,7 +21,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   min-height: var(--header-height);
-  padding: var(--space-2) max(var(--space-6), calc((100% - var(--workspace-max-width)) / 2));
+  padding: var(--space-2) max(var(--space-5), calc((100% - 1320px) / 2));
   background-color: var(--bg-shell);
   border-bottom: 1px solid var(--border-subtle);
   z-index: 20;
@@ -53,23 +53,17 @@
   white-space: nowrap;
 }
 
-/* Inline 5-Tab Segmented Workspace Track positioned in Row 1 on desktop (>= 960px),
- * shifting cleanly into in-flow Row 3 bottom bar below 960px */
+/* Inline 5-Tab Segmented Workspace Track in real Flex flow (zero floating overlap) */
 .app-nav {
-  grid-row: 1;
-  grid-column: 1;
-  justify-self: center;
-  align-self: center;
   display: flex;
   align-items: center;
-  gap: 3px;
-  padding: 4px;
+  gap: 2px;
+  padding: 3px;
   border-radius: var(--radius-control);
   background-color: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
+  flex: 0 1 auto;
   min-width: 0;
-  z-index: 25;
-  transform: translateX(-86px);
 }
 
 .topnav-tab {
@@ -77,9 +71,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
+  gap: 5px;
+  min-height: var(--target-min);
+  padding: 0 11px;
   border-radius: var(--radius-badge);
   border: 1px solid transparent;
   background-color: transparent;
@@ -149,7 +143,13 @@
 .top-nav__right {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.top-nav__cancel-btn {
   flex-shrink: 0;
 }
 
@@ -164,8 +164,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: var(--target-min);
+  height: var(--target-min);
   padding: 0;
   border-radius: var(--radius-control);
   border: 1px solid var(--border-subtle);
@@ -195,8 +195,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  width: 236px;
-  min-width: 170px;
+  flex: 1 1 212px;
+  width: 244px;
+  min-width: 148px;
+  max-width: 252px;
 }
 
 .search-field__icon {
@@ -208,7 +210,7 @@
 
 .search-field__input {
   width: 100%;
-  min-height: 40px;
+  min-height: var(--target-min);
   padding: 0 56px 0 36px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border-control);
@@ -224,7 +226,7 @@
 }
 
 .search-field__input--has-value {
-  padding-right: 40px;
+  padding-right: 44px;
 }
 
 .search-field__input::placeholder {
@@ -248,12 +250,12 @@
 
 .search-field__clear {
   position: absolute;
-  right: 2px;
+  right: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--target-min);
+  height: var(--target-min);
   border: none;
   border-radius: var(--radius-badge);
   background: transparent;
@@ -266,8 +268,8 @@
 }
 
 .inspector-toggle-btn {
-  min-height: 40px;
-  padding: 0 13px;
+  min-height: var(--target-min);
+  padding: 0 12px;
 }
 
 .inspector-toggle-btn--active {
@@ -709,15 +711,12 @@
   display: block;
 }
 
-/* Compact desktop (960px - 1239px): tighten pill padding and search width so Row 1 stays spacious */
-@media (max-width: 1239px) and (min-width: 960px) {
+/* Standard desktop (1160px - 1339px, including 1240px default Tauri window):
+ * Tighten tab padding and hide Ctrl+F keycap so all 3 zones breathe on one row without overlap */
+@media (max-width: 1339px) and (min-width: 1160px) {
   .top-nav {
     padding: var(--space-2) var(--space-4);
     gap: var(--space-2);
-  }
-
-  .app-nav {
-    transform: translateX(-64px);
   }
 
   .topnav-tab {
@@ -725,8 +724,9 @@
   }
 
   .search-field {
-    width: 168px;
-    min-width: 140px;
+    flex: 1 1 184px;
+    width: 204px;
+    min-width: 148px;
   }
 
   .search-field__kbd {
@@ -736,57 +736,71 @@
   .search-field__input {
     padding-right: 12px;
   }
+
+  .top-nav--scanning-away .search-field {
+    flex-basis: 144px;
+    width: 156px;
+  }
 }
 
-/* Windows Snap Half-Screen & Narrow Desktop Windows (< 960px):
- * In-flow Row 3 bottom bar for the 5 primary workspace tabs */
-@media (max-width: 959px) {
-  .app-shell {
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-
+/* Compact desktop & Windows Snap (<= 1159px):
+ * Clean 2-row flex-wrap top bar keeping strict left-to-right DOM = Visual = Tab order */
+@media (max-width: 1159px) {
   .top-nav {
-    padding: var(--space-2) var(--space-4);
-    gap: var(--space-2);
-  }
-
-  .top-nav__right {
-    flex: 1 1 auto;
-    justify-content: flex-end;
-  }
-
-  .search-field {
-    flex: 1 1 150px;
-    width: auto;
-    max-width: 260px;
-    min-width: 110px;
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-4) var(--space-3);
+    row-gap: var(--space-2);
+    column-gap: var(--space-3);
   }
 
   .app-nav {
-    grid-row: 3;
-    grid-column: 1;
-    justify-self: stretch;
-    align-self: stretch;
-    transform: none;
-    height: 62px;
-    padding: 6px 10px;
-    border-radius: 0;
-    border: none;
-    border-top: 1px solid var(--border-subtle);
-    background-color: var(--bg-shell);
-    justify-content: space-around;
-    gap: 4px;
-    z-index: 30;
+    margin-left: auto;
+  }
+
+  .top-nav__right {
+    flex: 1 0 100%;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .search-field {
+    flex: 1 1 200px;
+    width: auto;
+    max-width: none;
+    min-width: 140px;
+  }
+
+  .workspace-main {
+    padding: var(--space-5) var(--space-4) var(--space-6);
+  }
+
+  .cleanup-dock {
+    padding: var(--space-2) var(--space-4);
+  }
+}
+
+/* Narrow desktop windows (<= 719px, including 560x480 Tauri minimum window):
+ * Compact icon + short-label tabs so Row 1 and Row 2 never clip or overflow */
+@media (max-width: 719px) {
+  .top-nav {
+    row-gap: var(--space-2);
+    column-gap: var(--space-2);
+  }
+
+  .app-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px;
+    flex: 1 1 320px;
   }
 
   .topnav-tab {
-    flex: 1 1 0;
     flex-direction: column;
     min-width: 0;
-    min-height: 48px;
-    padding: 4px 2px;
-    gap: 3px;
-    border-radius: var(--radius-well);
+    min-height: var(--target-min);
+    padding: 3px 4px;
+    gap: 2px;
   }
 
   .topnav-tab__icon {
@@ -808,53 +822,11 @@
   .topnav-tab__badge {
     position: absolute;
     top: 2px;
-    right: 6px;
+    right: 4px;
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
     font-size: 0.625rem;
-  }
-
-  .workspace-main {
-    padding: var(--space-5) var(--space-4) var(--space-6);
-  }
-
-  .cleanup-dock {
-    padding: var(--space-2) var(--space-4);
-  }
-}
-
-@media (max-width: 639px) {
-  .top-nav {
-    flex-wrap: wrap;
-    padding: var(--space-2) var(--space-4) var(--space-3);
-    row-gap: var(--space-2);
-    column-gap: var(--space-2);
-  }
-
-  .top-nav__brand {
-    order: 1;
-  }
-
-  .top-nav__right {
-    display: contents;
-  }
-
-  .top-nav__utilities {
-    order: 2;
-    margin-left: auto;
-  }
-
-  .top-nav__right > .btn-danger {
-    order: 3;
-  }
-
-  .search-field {
-    order: 4;
-    flex: 1 0 100%;
-    width: 100%;
-    max-width: none;
-    min-width: 0;
   }
 
   .search-field__kbd {
@@ -863,6 +835,27 @@
 
   .search-field__input {
     padding-right: 12px;
+  }
+}
+
+@media (max-width: 519px) {
+  .app-nav {
+    flex: 1 0 100%;
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .top-nav__right {
+    flex-wrap: wrap;
+  }
+
+  .search-field {
+    flex: 1 0 100%;
+    width: 100%;
+  }
+
+  .top-nav__utilities {
+    margin-left: auto;
   }
 }
 

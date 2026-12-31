@@ -233,9 +233,9 @@ export const en = {
   folderMap: {
     title: "Folder Map",
     subtitle:
-      "Explore disk usage folder by folder. Click a row or tile for safety details, double-click or press Enter to open a folder.",
+      "Inspect disk usage folder by folder. Click a row or tile for safety details, double-click or press Enter to open a folder.",
     emptyNotScanned:
-      "No folder map yet. Run a Quick Scan or choose a drive/folder to explore what uses your space.",
+      "No folder map yet. Run a Quick Scan or choose a drive/folder to trace what uses your space.",
     emptyFolder: "This folder is empty or all items were excluded.",
     emptySearch: "No entries in this folder match your search query.",
     loadErrorPrefix: "Failed to open folder:",

@@ -87,101 +87,15 @@ export function TopNavBar() {
   };
 
   return (
-    <>
-      <header className="top-nav">
-        <div className="top-nav__brand" title={t.common.brandName}>
-          <span className="top-nav__logo-box">
-            <LegaEuyLogoMark size={26} />
-          </span>
-          <span className="top-nav__brand-name">{t.common.brandName}</span>
-        </div>
-
-        <div className="top-nav__right">
-          <div className="search-field">
-            <label htmlFor="legaeuy-search" className="sr-only">
-              {t.header.searchAriaLabel} (Ctrl+F)
-            </label>
-            <SearchIcon className="search-field__icon" />
-            <input
-              ref={searchInputRef}
-              id="legaeuy-search"
-              type="search"
-              className={`search-field__input${state.searchQuery ? " search-field__input--has-value" : ""}`}
-              placeholder={t.header.searchPlaceholder}
-              value={state.searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-            />
-            {!state.searchQuery ? (
-              <kbd className="search-field__kbd" aria-hidden="true">
-                Ctrl+F
-              </kbd>
-            ) : (
-              <button
-                type="button"
-                className="search-field__clear"
-                aria-label={t.header.clearSearchAriaLabel}
-                onClick={() => setSearchQuery("")}
-              >
-                <CloseIcon size={14} />
-              </button>
-            )}
-          </div>
-
-          {isScanning ? (
-            <button
-              type="button"
-              className="btn btn-danger btn-sm"
-              disabled={state.isCancellingScan}
-              onClick={() => void cancelActiveScan()}
-            >
-              {t.header.cancelScan}
-            </button>
-          ) : null}
-
-          <div className="top-nav__utilities">
-            {UTILITY_NAV.map((item) => {
-              const isActive = state.activeTab === item.id;
-              const navText = t.nav[item.id];
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="topnav-util-btn"
-                  aria-label={navText.label}
-                  aria-current={isActive ? "page" : undefined}
-                  title={navText.label}
-                  onClick={() => setActiveTab(item.id)}
-                >
-                  {item.icon}
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              className={`btn btn-secondary btn-sm inspector-toggle-btn${
-                state.isInspectorOpen ? " inspector-toggle-btn--active" : ""
-              }`}
-              aria-expanded={state.isInspectorOpen}
-              aria-controls="legaeuy-safety-panel"
-              onClick={() => setInspectorOpen(!state.isInspectorOpen)}
-            >
-              <span>{t.header.openSafetyPanel}</span>
-              {selectionSummary.totalCount > 0 ? (
-                <span className="inspector-toggle-btn__count num-tabular">
-                  {selectionSummary.totalCount}
-                </span>
-              ) : null}
-            </button>
-          </div>
-        </div>
-
-        {showHeaderScanRail ? (
-          <div className="header-scan-rail" aria-hidden="true">
-            <span className="header-scan-rail__bar" />
-          </div>
-        ) : null}
-      </header>
+    <header
+      className={`top-nav${showHeaderScanRail ? " top-nav--scanning-away" : ""}`}
+    >
+      <div className="top-nav__brand" title={t.common.brandName}>
+        <span className="top-nav__logo-box">
+          <LegaEuyLogoMark size={24} />
+        </span>
+        <span className="top-nav__brand-name">{t.common.brandName}</span>
+      </div>
 
       <nav className="app-nav" aria-label={t.nav.ariaLabel}>
         {PRIMARY_NAV.map((item) => {
@@ -221,6 +135,92 @@ export function TopNavBar() {
           );
         })}
       </nav>
-    </>
+
+      <div className="top-nav__right">
+        <div className="search-field">
+          <label htmlFor="legaeuy-search" className="sr-only">
+            {t.header.searchAriaLabel} (Ctrl+F)
+          </label>
+          <SearchIcon className="search-field__icon" />
+          <input
+            ref={searchInputRef}
+            id="legaeuy-search"
+            type="search"
+            className={`search-field__input${state.searchQuery ? " search-field__input--has-value" : ""}`}
+            placeholder={t.header.searchPlaceholder}
+            value={state.searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+          {!state.searchQuery ? (
+            <kbd className="search-field__kbd" aria-hidden="true">
+              Ctrl+F
+            </kbd>
+          ) : (
+            <button
+              type="button"
+              className="search-field__clear"
+              aria-label={t.header.clearSearchAriaLabel}
+              onClick={() => setSearchQuery("")}
+            >
+              <CloseIcon size={14} />
+            </button>
+          )}
+        </div>
+
+        {showHeaderScanRail ? (
+          <button
+            type="button"
+            className="btn btn-danger btn-sm top-nav__cancel-btn"
+            disabled={state.isCancellingScan}
+            onClick={() => void cancelActiveScan()}
+          >
+            {t.header.cancelScan}
+          </button>
+        ) : null}
+
+        <div className="top-nav__utilities">
+          {UTILITY_NAV.map((item) => {
+            const isActive = state.activeTab === item.id;
+            const navText = t.nav[item.id];
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="topnav-util-btn"
+                aria-label={navText.label}
+                aria-current={isActive ? "page" : undefined}
+                title={navText.label}
+                onClick={() => setActiveTab(item.id)}
+              >
+                {item.icon}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            className={`btn btn-secondary btn-sm inspector-toggle-btn${
+              state.isInspectorOpen ? " inspector-toggle-btn--active" : ""
+            }`}
+            aria-expanded={state.isInspectorOpen}
+            aria-controls="legaeuy-safety-panel"
+            onClick={() => setInspectorOpen(!state.isInspectorOpen)}
+          >
+            <span>{t.header.openSafetyPanel}</span>
+            {selectionSummary.totalCount > 0 ? (
+              <span className="inspector-toggle-btn__count num-tabular">
+                {selectionSummary.totalCount}
+              </span>
+            ) : null}
+          </button>
+        </div>
+      </div>
+
+      {showHeaderScanRail ? (
+        <div className="header-scan-rail" aria-hidden="true">
+          <span className="header-scan-rail__bar" />
+        </div>
+      ) : null}
+    </header>
   );
 }

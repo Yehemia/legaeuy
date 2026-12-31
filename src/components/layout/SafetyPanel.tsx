@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
 import { CloseIcon } from "../icons/LegaEuyIcons";
+import { useModalFocusTrap } from "../modals/useModalFocusTrap";
 import { SafetyBadge } from "../shared/SafetyBadge";
 
 function isBareDriveRoot(rawPath: string): boolean {
@@ -31,6 +32,12 @@ export function SafetyPanel() {
 
   const [excludeNotice, setExcludeNotice] = useState<string | null>(null);
   const [excludeError, setExcludeError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const handleCloseDrawer = useCallback(() => {
+    setInspectorOpen(false);
+  }, [setInspectorOpen]);
 
   useEffect(() => {
     if (focusedItem) {
@@ -39,19 +46,13 @@ export function SafetyPanel() {
     }
   }, [focusedItem]);
 
-  // Close responsive drawer on Escape (R-26, R-32)
-  useEffect(() => {
-    if (!state.isInspectorOpen) {
-      return undefined;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setInspectorOpen(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [setInspectorOpen, state.isInspectorOpen]);
+  // Trap keyboard focus inside open drawer, close on Escape, and restore focus to trigger (R-26, R-32)
+  useModalFocusTrap({
+    isOpen: state.isInspectorOpen,
+    dialogRef: panelRef,
+    initialFocusRef: closeBtnRef,
+    onClose: handleCloseDrawer,
+  });
 
   const canClean = selectionSummary.totalCount > 0 && !state.isCleaning;
   const canExcludeFocused =
@@ -92,6 +93,7 @@ export function SafetyPanel() {
 
   return (
     <aside
+      ref={panelRef}
       id="legaeuy-safety-panel"
       className={`safety-panel${state.isInspectorOpen ? " safety-panel--open" : ""}`}
       aria-label={t.safety.panelAriaLabel}
@@ -99,10 +101,11 @@ export function SafetyPanel() {
       <div className="safety-panel__header">
         <h2 className="safety-panel__heading">{t.header.openSafetyPanel}</h2>
         <button
+          ref={closeBtnRef}
           type="button"
           className="btn btn-ghost safety-panel__close"
           aria-label={t.header.closeSafetyPanel}
-          onClick={() => setInspectorOpen(false)}
+          onClick={handleCloseDrawer}
         >
           <CloseIcon />
         </button>
