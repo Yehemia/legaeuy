@@ -22,16 +22,16 @@ interface NavItemConfig {
 }
 
 const PRIMARY_NAV: NavItemConfig[] = [
-  { id: "overview", icon: <OverviewIcon size={17} /> },
-  { id: "junk", icon: <JunkIcon size={17} /> },
-  { id: "duplicates", icon: <DuplicatesIcon size={17} /> },
-  { id: "largeAndApps", icon: <LargeAppsIcon size={17} /> },
-  { id: "folderMap", icon: <FolderMapIcon size={17} /> },
+  { id: "overview", icon: <OverviewIcon size={15} /> },
+  { id: "junk", icon: <JunkIcon size={15} /> },
+  { id: "duplicates", icon: <DuplicatesIcon size={15} /> },
+  { id: "largeAndApps", icon: <LargeAppsIcon size={15} /> },
+  { id: "folderMap", icon: <FolderMapIcon size={15} /> },
 ];
 
 const UTILITY_NAV: NavItemConfig[] = [
-  { id: "history", icon: <HistoryIcon size={17} /> },
-  { id: "settings", icon: <SettingsIcon size={17} /> },
+  { id: "history", icon: <HistoryIcon size={16} /> },
+  { id: "settings", icon: <SettingsIcon size={16} /> },
 ];
 
 export function TopNavBar() {
@@ -92,11 +92,11 @@ export function TopNavBar() {
       className={`top-nav${showHeaderScanRail ? " top-nav--scanning-away" : ""}`}
     >
       <div className="top-nav__brand" title={t.common.brandName}>
-        <span className="top-nav__logo-box">
-          <LegaEuyLogoMark size={24} />
-        </span>
+        <LegaEuyLogoMark size={26} className="top-nav__logo-mark" />
         <span className="top-nav__brand-name">{t.common.brandName}</span>
       </div>
+
+      <span className="top-nav__divider top-nav__divider--brand" aria-hidden="true" />
 
       <nav className="app-nav" aria-label={t.nav.ariaLabel}>
         {PRIMARY_NAV.map((item) => {
@@ -138,11 +138,13 @@ export function TopNavBar() {
       </nav>
 
       <div className="top-nav__right">
-        <div className="search-field">
+        <div
+          className={`search-field${state.searchQuery ? " search-field--active" : ""}`}
+        >
           <label htmlFor="legaeuy-search" className="sr-only">
             {t.header.searchAriaLabel} (Ctrl+F)
           </label>
-          <SearchIcon className="search-field__icon" />
+          <SearchIcon size={15} className="search-field__icon" />
           <input
             ref={searchInputRef}
             id="legaeuy-search"
@@ -163,7 +165,7 @@ export function TopNavBar() {
               aria-label={t.header.clearSearchAriaLabel}
               onClick={() => setSearchQuery("")}
             >
-              <CloseIcon size={14} />
+              <CloseIcon size={13} />
             </button>
           )}
         </div>
@@ -178,6 +180,11 @@ export function TopNavBar() {
             {t.header.cancelScan}
           </button>
         ) : null}
+
+        <span
+          className="top-nav__divider top-nav__divider--right"
+          aria-hidden="true"
+        />
 
         <div className="top-nav__utilities">
           {UTILITY_NAV.map((item) => {
