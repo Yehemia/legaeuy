@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { CloseIcon } from "../icons/LegaEuyIcons";
+import { CloseIcon, FolderEntryIcon, JunkIcon } from "../icons/LegaEuyIcons";
 import { useModalFocusTrap } from "../modals/useModalFocusTrap";
 import { SafetyBadge } from "../shared/SafetyBadge";
 
@@ -207,7 +207,8 @@ export function SafetyPanel() {
                 className="btn btn-secondary btn-block"
                 onClick={() => void openItemInExplorer(focusedItem.path)}
               >
-                {t.common.openInExplorer}
+                <FolderEntryIcon size={15} />
+                <span>{t.common.openInExplorer}</span>
               </button>
 
               {canExcludeFocused ? (
@@ -283,7 +284,8 @@ export function SafetyPanel() {
             disabled={!canClean}
             onClick={() => openCleanupConfirm("recycleBin")}
           >
-            {t.safety.recycleBtn}
+            <JunkIcon size={16} />
+            <span>{t.safety.recycleBtn}</span>
           </button>
           <button
             type="button"

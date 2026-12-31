@@ -3,10 +3,13 @@ import { useAppStore } from "../../state/appStore";
 import {
   ChevronRightIcon,
   DuplicatesIcon,
+  FolderEntryIcon,
   FolderMapIcon,
   JunkIcon,
   LargeAppsIcon,
+  RefreshIcon,
   SafetyStatusIcon,
+  ScanActionIcon,
 } from "../icons/LegaEuyIcons";
 import { SafetyBadge } from "../shared/SafetyBadge";
 import { ScanActivityPanel } from "../shared/ScanActivityPanel";
@@ -206,7 +209,8 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
             className="btn btn-secondary"
             onClick={() => void refreshDrivesAndHistory()}
           >
-            {isId ? "Muat Ulang" : "Reload"}
+            <RefreshIcon size={15} />
+            <span>{isId ? "Muat Ulang" : "Reload"}</span>
           </button>
         </section>
       ) : null}
@@ -233,14 +237,16 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
               className="btn btn-primary"
               onClick={() => void startScan("quick")}
             >
-              {t.common.retry}
+              <RefreshIcon size={15} />
+              <span>{t.common.retry}</span>
             </button>
             <button
               type="button"
               className="btn btn-secondary"
               onClick={onOpenTargetPicker}
             >
-              {t.common.chooseOtherLocation}
+              <FolderEntryIcon size={16} />
+              <span>{t.common.chooseOtherLocation}</span>
             </button>
           </div>
         </section>
@@ -265,14 +271,16 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
                 className="btn btn-primary"
                 onClick={() => void startScan("quick")}
               >
-                {t.overview.rescanQuick}
+                <ScanActionIcon size={16} />
+                <span>{t.overview.rescanQuick}</span>
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
                 onClick={onOpenTargetPicker}
               >
-                {t.overview.chooseDriveOrFolder}
+                <FolderEntryIcon size={16} />
+                <span>{t.overview.chooseDriveOrFolder}</span>
               </button>
             </div>
           </div>
@@ -352,14 +360,16 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
                 className="btn btn-primary"
                 onClick={() => void startScan("quick")}
               >
-                {t.overview.runQuickScan}
+                <ScanActionIcon size={16} />
+                <span>{t.overview.runQuickScan}</span>
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
                 onClick={onOpenTargetPicker}
               >
-                {t.overview.chooseDriveOrFolder}
+                <FolderEntryIcon size={16} />
+                <span>{t.overview.chooseDriveOrFolder}</span>
               </button>
             </div>
           </div>
@@ -458,14 +468,16 @@ export function OverviewView({ onOpenTargetPicker }: OverviewViewProps) {
                     className="btn btn-secondary btn-sm"
                     onClick={onOpenTargetPicker}
                   >
-                    {t.overview.chooseDriveOrFolder}
+                    <FolderEntryIcon size={15} />
+                    <span>{t.overview.chooseDriveOrFolder}</span>
                   </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() => void refreshDrivesAndHistory()}
                   >
-                    {isId ? "Deteksi Ulang Drive" : "Refresh Drives"}
+                    <RefreshIcon size={14} />
+                    <span>{isId ? "Deteksi Ulang Drive" : "Refresh Drives"}</span>
                   </button>
                 </div>
               </div>

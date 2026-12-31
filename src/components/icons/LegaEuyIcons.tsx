@@ -582,3 +582,79 @@ export function ArrowUpIcon({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+export function ScanActionIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        d="M2.5 5.2V3.6C2.5 3 3 2.5 3.6 2.5H5.2M10.8 2.5H12.4C13 2.5 13.5 3 13.5 3.6V5.2M13.5 10.8V12.4C13.5 13 13 13.5 12.4 13.5H10.8M5.2 13.5H3.6C3 13.5 2.5 13 2.5 12.4V10.8"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <circle cx="8" cy="8" r="2.3" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function RefreshIcon({ size = 15, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        d="M13.2 8A5.2 5.2 0 1 1 11.7 4.3L13.5 6"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M13.5 2.8V6H10.3"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function SafetyDrawerIcon({ size = 15, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        d="M8 1.8L13 3.7V7.6C13 10.8 10.9 13.3 8 14.3C5.1 13.3 3 10.8 3 7.6V3.7L8 1.8Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6.1 7.9L7.4 9.2L10.1 6.4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

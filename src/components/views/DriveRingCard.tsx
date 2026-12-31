@@ -1,6 +1,7 @@
 import { useI18n } from "../../i18n";
 import type { DriveInfo } from "../../ipc/types";
 import { formatPercent } from "../../utils/format";
+import { ScanActionIcon } from "../icons/LegaEuyIcons";
 
 export interface DriveRingCardProps {
   drive: DriveInfo;
@@ -46,7 +47,8 @@ export function DriveRingCard({
           disabled={isScanning}
           onClick={() => onScanDrive(drive.mountPoint)}
         >
-          {t.overview.driveScanButton(drive.mountPoint)}
+          <ScanActionIcon size={14} />
+          <span>{t.overview.driveScanButton(drive.mountPoint)}</span>
         </button>
       </div>
 

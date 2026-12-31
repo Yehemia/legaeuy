@@ -11,6 +11,7 @@ import {
   LargeAppsIcon,
   LegaEuyLogoMark,
   OverviewIcon,
+  SafetyDrawerIcon,
   SearchIcon,
   SettingsIcon,
 } from "../icons/LegaEuyIcons";
@@ -206,6 +207,7 @@ export function TopNavBar() {
             aria-controls="legaeuy-safety-panel"
             onClick={() => setInspectorOpen(!state.isInspectorOpen)}
           >
+            <SafetyDrawerIcon size={15} />
             <span>{t.header.openSafetyPanel}</span>
             {selectionSummary.totalCount > 0 ? (
               <span className="inspector-toggle-btn__count num-tabular">
