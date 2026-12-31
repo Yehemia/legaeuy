@@ -120,8 +120,10 @@ export function SettingsView() {
         className="surface-card settings-group"
         aria-label={t.settings.languageHeading}
       >
-        <h2 className="section-heading">{t.settings.languageHeading}</h2>
-        <p className="view-toolbar__sub">{t.settings.languageSub}</p>
+        <div className="settings-group__head">
+          <h2 className="section-heading">{t.settings.languageHeading}</h2>
+          <p className="view-toolbar__sub">{t.settings.languageSub}</p>
+        </div>
 
         <div className="theme-choice-grid">
           <button
@@ -132,8 +134,16 @@ export function SettingsView() {
             aria-pressed={lang === "en"}
             onClick={() => void updateLanguage("en")}
           >
-            <span className="theme-choice-card__title">
-              {t.settings.langEnTitle}
+            <span className="theme-choice-card__header">
+              <span className="theme-choice-card__title">
+                {t.settings.langEnTitle}
+              </span>
+              {lang === "en" ? (
+                <span
+                  className="theme-choice-card__active-dot"
+                  aria-hidden="true"
+                />
+              ) : null}
             </span>
             <span className="theme-choice-card__desc">
               {t.settings.langEnDesc}
@@ -148,8 +158,16 @@ export function SettingsView() {
             aria-pressed={lang === "id"}
             onClick={() => void updateLanguage("id")}
           >
-            <span className="theme-choice-card__title">
-              {t.settings.langIdTitle}
+            <span className="theme-choice-card__header">
+              <span className="theme-choice-card__title">
+                {t.settings.langIdTitle}
+              </span>
+              {lang === "id" ? (
+                <span
+                  className="theme-choice-card__active-dot"
+                  aria-hidden="true"
+                />
+              ) : null}
             </span>
             <span className="theme-choice-card__desc">
               {t.settings.langIdDesc}
@@ -159,47 +177,12 @@ export function SettingsView() {
       </section>
 
       <section className="surface-card settings-group">
-        <h2 className="section-heading">{t.settings.themeHeading}</h2>
-        <p className="view-toolbar__sub">{t.settings.themeSub}</p>
+        <div className="settings-group__head">
+          <h2 className="section-heading">{t.settings.themeHeading}</h2>
+          <p className="view-toolbar__sub">{t.settings.themeSub}</p>
+        </div>
 
         <div className="theme-choice-grid">
-          <button
-            type="button"
-            className={`theme-choice-card${
-              state.settings.theme === "darkLiquidGlass"
-                ? " theme-choice-card--active"
-                : ""
-            }`}
-            aria-pressed={state.settings.theme === "darkLiquidGlass"}
-            onClick={() => void updateTheme("darkLiquidGlass")}
-          >
-            <div
-              className="theme-preview-swatch theme-preview-swatch--dark"
-              aria-hidden="true"
-            >
-              <span
-                className="theme-preview-dot"
-                style={{ backgroundColor: "#2ac3a2" }}
-              />
-              <span className="theme-preview-lines">
-                <span
-                  className="theme-preview-line"
-                  style={{ backgroundColor: "#f3f2ec", width: "68%" }}
-                />
-                <span
-                  className="theme-preview-line"
-                  style={{ backgroundColor: "#95a09b", width: "44%" }}
-                />
-              </span>
-            </div>
-            <span className="theme-choice-card__title">
-              {t.settings.themeDarkTitle}
-            </span>
-            <span className="theme-choice-card__desc">
-              {t.settings.themeDarkDesc}
-            </span>
-          </button>
-
           <button
             type="button"
             className={`theme-choice-card${
@@ -214,26 +197,61 @@ export function SettingsView() {
               className="theme-preview-swatch theme-preview-swatch--light"
               aria-hidden="true"
             >
-              <span
-                className="theme-preview-dot"
-                style={{ backgroundColor: "#0d7a68" }}
-              />
+              <span className="theme-preview-dot theme-preview-dot--light" />
               <span className="theme-preview-lines">
-                <span
-                  className="theme-preview-line"
-                  style={{ backgroundColor: "#1a1f1d", width: "68%" }}
-                />
-                <span
-                  className="theme-preview-line"
-                  style={{ backgroundColor: "#525c58", width: "44%" }}
-                />
+                <span className="theme-preview-line theme-preview-line--light-primary" />
+                <span className="theme-preview-line theme-preview-line--light-muted" />
               </span>
             </div>
-            <span className="theme-choice-card__title">
-              {t.settings.themeLightTitle}
+            <span className="theme-choice-card__header">
+              <span className="theme-choice-card__title">
+                {t.settings.themeLightTitle}
+              </span>
+              {state.settings.theme === "cleanAiryLight" ? (
+                <span
+                  className="theme-choice-card__active-dot"
+                  aria-hidden="true"
+                />
+              ) : null}
             </span>
             <span className="theme-choice-card__desc">
               {t.settings.themeLightDesc}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`theme-choice-card${
+              state.settings.theme === "darkLiquidGlass"
+                ? " theme-choice-card--active"
+                : ""
+            }`}
+            aria-pressed={state.settings.theme === "darkLiquidGlass"}
+            onClick={() => void updateTheme("darkLiquidGlass")}
+          >
+            <div
+              className="theme-preview-swatch theme-preview-swatch--dark"
+              aria-hidden="true"
+            >
+              <span className="theme-preview-dot theme-preview-dot--dark" />
+              <span className="theme-preview-lines">
+                <span className="theme-preview-line theme-preview-line--dark-primary" />
+                <span className="theme-preview-line theme-preview-line--dark-muted" />
+              </span>
+            </div>
+            <span className="theme-choice-card__header">
+              <span className="theme-choice-card__title">
+                {t.settings.themeDarkTitle}
+              </span>
+              {state.settings.theme === "darkLiquidGlass" ? (
+                <span
+                  className="theme-choice-card__active-dot"
+                  aria-hidden="true"
+                />
+              ) : null}
+            </span>
+            <span className="theme-choice-card__desc">
+              {t.settings.themeDarkDesc}
             </span>
           </button>
         </div>
@@ -243,8 +261,10 @@ export function SettingsView() {
         className="surface-card settings-group"
         onSubmit={(event) => void handleSaveThresholds(event)}
       >
-        <h2 className="section-heading">{t.settings.thresholdsHeading}</h2>
-        <p className="view-toolbar__sub">{t.settings.thresholdsSub}</p>
+        <div className="settings-group__head">
+          <h2 className="section-heading">{t.settings.thresholdsHeading}</h2>
+          <p className="view-toolbar__sub">{t.settings.thresholdsSub}</p>
+        </div>
 
         <div className="settings-thresholds-grid">
           <label className="settings-label" htmlFor="settings-min-large-mb">
@@ -287,7 +307,7 @@ export function SettingsView() {
         ) : null}
 
         {saveError ? (
-          <div className="safety-panel__notice" role="alert">
+          <div className="safety-panel__error" role="alert">
             {saveError}
           </div>
         ) : null}
@@ -298,7 +318,7 @@ export function SettingsView() {
         aria-label={t.settings.excludeHeading}
       >
         <div className="settings-exclude-header">
-          <div>
+          <div className="settings-group__head">
             <h2 className="section-heading">{t.settings.excludeHeading}</h2>
             <p className="view-toolbar__sub">{t.settings.excludeSub}</p>
           </div>
@@ -349,7 +369,7 @@ export function SettingsView() {
         ) : null}
 
         {excludeError ? (
-          <div className="safety-panel__notice" role="alert">
+          <div className="safety-panel__error" role="alert">
             {excludeError}
           </div>
         ) : null}

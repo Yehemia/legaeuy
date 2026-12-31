@@ -11,6 +11,10 @@ export interface VirtualFileListProps {
   ariaLabel: string;
   emptyTitle: string;
   emptyDescription: string;
+  emptyAction?: {
+    label: string;
+    onClick: () => void;
+  };
 }
 
 const ESTIMATED_ROW_HEIGHT = 64;
@@ -21,6 +25,7 @@ export function VirtualFileList({
   ariaLabel,
   emptyTitle,
   emptyDescription,
+  emptyAction,
 }: VirtualFileListProps) {
   const {
     state,
@@ -59,6 +64,15 @@ export function VirtualFileList({
       <section className="surface-card empty-state-card">
         <h2 className="empty-state-card__title">{emptyTitle}</h2>
         <p className="empty-state-card__body">{emptyDescription}</p>
+        {emptyAction ? (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={emptyAction.onClick}
+          >
+            {emptyAction.label}
+          </button>
+        ) : null}
       </section>
     );
   }
@@ -138,7 +152,10 @@ export function VirtualFileList({
           type="button"
           className="finding-row__select-btn"
           aria-pressed={isFocused}
-          onClick={() => focusItem(item.id)}
+          onClick={() => {
+            focusItem(item.id);
+            setInspectorOpen(true);
+          }}
           onKeyDown={(event) => handleRowKeyDown(event, index, item)}
         >
           <span className="finding-row__name">
@@ -147,7 +164,7 @@ export function VirtualFileList({
               <span className="row-hint-tag">{item.associatedProcess}</span>
             ) : null}
           </span>
-          <span className="finding-row__path">
+          <span className="finding-row__path" title={item.path}>
             {item.parentDir || item.path}
           </span>
         </button>

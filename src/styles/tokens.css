@@ -1,8 +1,7 @@
-/* LegaEuy v2 Design Tokens (DESIGN.md v2.0)
- * Tactile Mineral & Warm Paper Workbench
- * Two verified WCAG AA themes (internal keys preserved for settings compatibility):
- * - darkLiquidGlass: Mineral Studio Dark (default)
- * - cleanAiryLight: Warm Paper Light
+/* LegaEuy v3 Design Tokens: Warm Daylight App
+ * Two verified WCAG AA themes (internal keys preserved for settings.json compatibility):
+ * - cleanAiryLight: Warm Daylight (default)
+ * - darkLiquidGlass: Warm Espresso Night
  */
 
 :root {
@@ -13,13 +12,13 @@
     "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Consolas", monospace;
 
-  /* Fluid type scale */
-  --text-xs: 0.75rem;
+  /* Fixed desktop operate-mode type scale (1.15-1.25 steps) */
+  --text-xs: 0.78125rem;
   --text-sm: 0.875rem;
   --text-base: 0.9375rem;
   --text-lg: 1.0625rem;
-  --text-xl: clamp(1.2rem, 1.6vw, 1.4rem);
-  --text-hero: clamp(2rem, 3.3vw, 2.75rem);
+  --text-xl: 1.25rem;
+  --text-hero: 2.5rem;
 
   /* Spacing scale */
   --space-1: 4px;
@@ -28,297 +27,385 @@
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
+  --space-7: 28px;
   --space-8: 32px;
 
-  /* Radius scale (R-11: deliberate hierarchy, no uniform pills) */
-  --radius-panel: 16px;
-  --radius-card: 12px;
-  --radius-control: 8px;
-  --radius-badge: 6px;
+  /* Soft-cornered consumer radius scale (deliberate hierarchy) */
+  --radius-panel: 20px;
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --radius-btn: 10px;
+  --radius-well: 10px;
+  --radius-badge: 8px;
 
-  /* Motion (MOTION 1: functional feedback only) */
-  --motion-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+  /* Motion (crisp spring press & drawer transition) */
+  --motion-fast: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-drawer: 220ms cubic-bezier(0.2, 0, 0, 1);
 
   /* Layout dimensions */
-  --rail-width: 68px;
-  --rail-expanded-width: 232px;
-  --safety-panel-width: 344px;
+  --header-height: 58px;
+  --safety-panel-width: 400px;
+  --workspace-max-width: 1240px;
   --target-min: 44px;
 }
 
 :root,
+[data-theme="cleanAiryLight"] {
+  color-scheme: light;
+
+  /* Warm Daylight surfaces (sunlit linen ground + crisp white cards) */
+  --bg-shell: #ffffff;
+  --bg-canvas: #f5efe6;
+  --bg-card: #ffffff;
+  --bg-card-elevated: #faf7f2;
+  --bg-card-hover: #f2ebe0;
+  --bg-well: #eae2d6;
+  --bg-inspector: #ffffff;
+  --bg-row-selected: #eaf4f8;
+  --bg-input: #faf7f2;
+
+  /* Warm ink hierarchy (WCAG AA verified >= 4.5:1) */
+  --text-primary: #1e1b18;
+  --text-secondary: #524b43;
+  --text-muted: #5c544b;
+
+  /* Action-only Cobalt-Teal accent (5.47:1 white on #0C7199) */
+  --accent-primary: #0c7199;
+  --accent-primary-hover: #095a7a;
+  --accent-primary-active: #074761;
+  --accent-primary-text: #ffffff;
+  --accent-subtle: #e1f0f6;
+  --accent-subtle-text: #085270;
+  --accent-border: #4d9cbd;
+
+  --brand-cobalt: #0c7199;
+  --brand-cobalt-subtle: #e1f0f6;
+  --accent-copper: #a85511;
+  --accent-copper-subtle: #fbefe3;
+
+  /* Categorical storage data spectrum (harmonized with warm linen) */
+  --cat-junk: #0c7199;
+  --cat-duplicate: #b85d12;
+  --cat-large: #475569;
+  --cat-apps: #7c3aed;
+
+  /* Warm stone borders (WCAG 1.4.11 >= 3:1 on controls) */
+  --border-subtle: #e5ddd0;
+  --border-strong: #d4c8b8;
+  --border-control: #8a7f72;
+
+  /* 3-signal safety semantics (WCAG AA >= 6.15:1) */
+  --safe-text: #0b5d4e;
+  --safe-bg: #e4f4ee;
+  --safe-border: #59ad9a;
+
+  --check-text: #854d0e;
+  --check-bg: #fef3c7;
+  --check-border: #c68e32;
+
+  --locked-text: #9f1239;
+  --locked-bg: #fde8e8;
+  --locked-border: #d96b7e;
+
+  /* Danger action */
+  --danger-text: #9f1239;
+  --danger-bg: #fde8e8;
+  --danger-bg-hover: #fbd5d5;
+  --danger-border: #be123c;
+
+  /* Keyboard focus ring (7.06:1 on #FFFFFF) */
+  --focus-ring: #0b5f82;
+
+  /* Tactile Desktop Keycap button tokens (Light, WCAG AA verified >= 4.98:1 on primary) */
+  --btn-primary-bg: linear-gradient(180deg, #0e78a1 0%, #0a6487 100%);
+  --btn-primary-bg-hover: linear-gradient(180deg, #0b698e 0%, #085473 100%);
+  --btn-primary-bg-active: #074b66;
+  --btn-primary-border: #085270;
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 1px 2px rgba(7, 45, 62, 0.22), 0 2px 4px rgba(12, 113, 153, 0.14);
+  --btn-primary-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 2px 5px rgba(7, 45, 62, 0.26);
+  --btn-primary-shadow-active: inset 0 1px 2px rgba(5, 31, 44, 0.36);
+
+  --btn-secondary-bg: linear-gradient(180deg, #ffffff 0%, #faf6f0 100%);
+  --btn-secondary-bg-hover: linear-gradient(180deg, #ffffff 0%, #f4ede2 100%);
+  --btn-secondary-bg-active: #efe7db;
+  --btn-secondary-border: #d2c7b7;
+  --btn-secondary-border-bottom: #b7a996;
+  --btn-secondary-border-hover: #b5a793;
+  --btn-secondary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(30, 27, 24, 0.08), 0 1px 1px rgba(30, 27, 24, 0.04);
+  --btn-secondary-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 5px rgba(30, 27, 24, 0.11);
+  --btn-secondary-shadow-active: inset 0 1px 2px rgba(30, 27, 24, 0.12);
+
+  /* Selective warm elevation shadows */
+  --shadow-card: 0 2px 10px rgba(30, 27, 24, 0.05),
+    0 1px 2px rgba(30, 27, 24, 0.03);
+  --shadow-overlay: 0 24px 56px rgba(30, 27, 24, 0.16),
+    0 4px 12px rgba(30, 27, 24, 0.08);
+  --shadow-dock: 0 12px 32px rgba(30, 27, 24, 0.14),
+    0 2px 6px rgba(30, 27, 24, 0.08);
+  --bevel-control: 0 1px 2px rgba(30, 27, 24, 0.08);
+
+  /* Treemap Warm Editorial Mineral Palette (Light, 6 curated tones + semantic states, WCAG AA verified) */
+  --treemap-tray-bg: #eae2d6;
+  --treemap-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 1px 2px rgba(30, 27, 24, 0.07);
+  --treemap-tile-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.84),
+    0 3px 9px rgba(30, 27, 24, 0.12);
+  --treemap-bar-track: rgba(30, 27, 24, 0.1);
+  --treemap-chip-bg: rgba(255, 255, 255, 0.62);
+
+  /* Tone 0: Coastal Slate */
+  --treemap-tone-0-bg: linear-gradient(180deg, #e8f3f7 0%, #d9ebf2 100%);
+  --treemap-tone-0-hover: linear-gradient(180deg, #eff7fa 0%, #cfe5ee 100%);
+  --treemap-tone-0-fg: #0b2e3d;
+  --treemap-tone-0-meta: #245063;
+  --treemap-tone-0-border: #4f8a9f;
+  --treemap-tone-0-bar: #0c7199;
+
+  /* Tone 1: Warm Terracotta Sand */
+  --treemap-tone-1-bg: linear-gradient(180deg, #faf0e4 0%, #f3e2ce 100%);
+  --treemap-tone-1-hover: linear-gradient(180deg, #fdf5ec 0%, #edd7bd 100%);
+  --treemap-tone-1-fg: #43240c;
+  --treemap-tone-1-meta: #6b3f1d;
+  --treemap-tone-1-border: #ad7b4f;
+  --treemap-tone-1-bar: #b85d12;
+
+  /* Tone 2: Botanical Sage */
+  --treemap-tone-2-bg: linear-gradient(180deg, #eaf3ec 0%, #dceae0 100%);
+  --treemap-tone-2-hover: linear-gradient(180deg, #f0f7f2 0%, #cfe3d5 100%);
+  --treemap-tone-2-fg: #153622;
+  --treemap-tone-2-meta: #2b543b;
+  --treemap-tone-2-border: #5e8f70;
+  --treemap-tone-2-bar: #21734a;
+
+  /* Tone 3: Warm Honey Ochre */
+  --treemap-tone-3-bg: linear-gradient(180deg, #faf4de 0%, #f3e9c6 100%);
+  --treemap-tone-3-hover: linear-gradient(180deg, #fcf8e8 0%, #ece0b5 100%);
+  --treemap-tone-3-fg: #3e2f0a;
+  --treemap-tone-3-meta: #634c17;
+  --treemap-tone-3-border: #a1863a;
+  --treemap-tone-3-bar: #966f14;
+
+  /* Tone 4: Denim Stone */
+  --treemap-tone-4-bg: linear-gradient(180deg, #eceff5 0%, #dee4ee 100%);
+  --treemap-tone-4-hover: linear-gradient(180deg, #f2f4f8 0%, #d3dce9 100%);
+  --treemap-tone-4-fg: #1b283b;
+  --treemap-tone-4-meta: #3a4e69;
+  --treemap-tone-4-border: #6f83a1;
+  --treemap-tone-4-bar: #475569;
+
+  /* Tone 5: Warm Clay */
+  --treemap-tone-5-bg: linear-gradient(180deg, #f3ece8 0%, #e8ddd7 100%);
+  --treemap-tone-5-hover: linear-gradient(180deg, #f7f1ee 0%, #dfd1ca 100%);
+  --treemap-tone-5-fg: #362620;
+  --treemap-tone-5-meta: #5a433a;
+  --treemap-tone-5-border: #8f7468;
+  --treemap-tone-5-bar: #7d5a4c;
+
+  /* Semantic overrides */
+  --treemap-safe-bg: linear-gradient(180deg, #e7f6ef 0%, #d6efe3 100%);
+  --treemap-safe-hover: linear-gradient(180deg, #eefaf4 0%, #c8e8d9 100%);
+  --treemap-safe-fg: #0b4a3e;
+  --treemap-safe-meta: #1d5a4e;
+  --treemap-safe-border: #3f8b78;
+  --treemap-safe-bar: #0b5d4e;
+
+  --treemap-locked-bg: linear-gradient(180deg, #fbf0f2 0%, #f5e1e5 100%);
+  --treemap-locked-hover: linear-gradient(180deg, #fdf5f6 0%, #efd5da 100%);
+  --treemap-locked-fg: #5c1829;
+  --treemap-locked-meta: #7a283b;
+  --treemap-locked-border: #b85c70;
+  --treemap-locked-bar: #9f1239;
+
+  --treemap-focused-border: #0c7199;
+  --treemap-focused-bar: #0c7199;
+
+  --treemap-others-bg: #efe8dd;
+  --treemap-others-hover: #e8dfd1;
+  --treemap-others-fg: #2b2622;
+  --treemap-others-meta: #524b43;
+  --treemap-others-border: #8a7f72;
+  --treemap-others-bar: #6e655b;
+}
+
 [data-theme="darkLiquidGlass"] {
   color-scheme: dark;
 
-  /* Solid tactile surfaces (3 planes + recessed well) */
-  --bg-shell: #0f1211;
-  --bg-canvas: #161b1a;
-  --bg-card: #1d2422;
-  --bg-card-elevated: #232c29;
-  --bg-card-hover: #28332f;
-  --bg-well: #111514;
-  --bg-inspector: #19201e;
-  --bg-row-selected: #182b26;
-  --bg-input: #111514;
+  /* Warm Espresso Night surfaces */
+  --bg-shell: #1e1b18;
+  --bg-canvas: #171513;
+  --bg-card: #24201d;
+  --bg-card-elevated: #2d2824;
+  --bg-card-hover: #352f2a;
+  --bg-well: #13110f;
+  --bg-inspector: #201d1a;
+  --bg-row-selected: #182b33;
+  --bg-input: #141210;
 
-  /* Text hierarchy (WCAG AA verified >= 4.5:1) */
-  --text-primary: #f3f2ec;
-  --text-secondary: #c8cec9;
-  --text-muted: #95a09b;
+  /* Warm cream ink hierarchy (WCAG AA verified >= 4.5:1) */
+  --text-primary: #f5f0e8;
+  --text-secondary: #cec5ba;
+  --text-muted: #a3998e;
 
-  /* Primary accent (Botanical Jade) & companion accents */
-  --accent-primary: #2ac3a2;
-  --accent-primary-hover: #47d1b3;
-  --accent-primary-active: #1fa88a;
-  --accent-primary-text: #08221d;
-  --accent-subtle: rgba(42, 195, 162, 0.14);
-  --accent-subtle-text: #5eead4;
-  --accent-border: #289980;
+  /* Action-only Sky-Teal accent (7.72:1 ink #072130 on #38BDF8) */
+  --accent-primary: #38bdf8;
+  --accent-primary-hover: #5acbfa;
+  --accent-primary-active: #1da8e6;
+  --accent-primary-text: #072130;
+  --accent-subtle: #132833;
+  --accent-subtle-text: #7dd3fc;
+  --accent-border: #2a7da3;
 
-  --brand-cobalt: #5ba3f8;
-  --brand-cobalt-subtle: rgba(91, 163, 248, 0.14);
-  --accent-copper: #f4a259;
-  --accent-copper-subtle: rgba(244, 162, 89, 0.15);
+  --brand-cobalt: #38bdf8;
+  --brand-cobalt-subtle: #132833;
+  --accent-copper: #f5a65b;
+  --accent-copper-subtle: #332214;
 
-  /* Categorical storage data spectrum (separate from safety alert badges) */
-  --cat-junk: #2ac3a2;
-  --cat-duplicate: #f4a259;
-  --cat-large: #5ba3f8;
+  /* Categorical storage data spectrum */
+  --cat-junk: #38bdf8;
+  --cat-duplicate: #f5a65b;
+  --cat-large: #94a3b8;
   --cat-apps: #c084fc;
 
-  /* Borders & interactive edges (WCAG 1.4.11 >= 3:1 for controls) */
-  --border-subtle: rgba(200, 206, 201, 0.13);
-  --border-strong: rgba(200, 206, 201, 0.26);
-  --border-control: #6e7f78;
+  /* Warm dark borders (WCAG 1.4.11 >= 3:1 on controls) */
+  --border-subtle: rgba(245, 240, 232, 0.11);
+  --border-strong: rgba(245, 240, 232, 0.22);
+  --border-control: #7a7168;
 
-  /* Safety semantics (3-signal badges) */
+  /* 3-signal safety semantics */
   --safe-text: #6ee7b7;
-  --safe-bg: #122b24;
+  --safe-bg: #132b24;
   --safe-border: #22785f;
 
   --check-text: #fcd34d;
-  --check-bg: #2d2110;
+  --check-bg: #2e2212;
   --check-border: #96691e;
 
   --locked-text: #fda4af;
-  --locked-bg: #31151b;
+  --locked-bg: #33181e;
   --locked-border: #9a344d;
 
   /* Danger action */
   --danger-text: #fda4af;
-  --danger-bg: #31151b;
-  --danger-bg-hover: #431b24;
-  --danger-border: #ad3955;
+  --danger-bg: #33181e;
+  --danger-bg-hover: #461e27;
+  --danger-border: #b43c59;
 
-  /* Keyboard focus ring (6.05:1 on #1D2422) */
-  --focus-ring: #5ba3f8;
+  /* Keyboard focus ring (6.36:1 on #24201D) */
+  --focus-ring: #60a5fa;
 
-  /* Selective elevation shadow (overlay drawer & active modal only per R-12) */
-  --shadow-overlay: 0 20px 48px rgba(4, 8, 7, 0.64);
-  --bevel-control: inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 1px 2px rgba(0, 0, 0, 0.24);
+  /* Tactile Desktop Keycap button tokens (Dark, WCAG AA verified >= 7.00:1 on primary) */
+  --btn-primary-bg: linear-gradient(180deg, #4cc6fa 0%, #30b4ee 100%);
+  --btn-primary-bg-hover: linear-gradient(180deg, #67d0fc 0%, #3ec0f7 100%);
+  --btn-primary-bg-active: #1da8e6;
+  --btn-primary-border: #259ad0;
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    0 1px 3px rgba(0, 0, 0, 0.4);
+  --btn-primary-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 2px 6px rgba(0, 0, 0, 0.48);
+  --btn-primary-shadow-active: inset 0 1px 2px rgba(7, 33, 48, 0.4);
 
-  /* Treemap matte mineral palette (10 distinct hues + 2 locked tints, WCAG AA verified) */
-  --treemap-tone-0-bg: #143931;
-  --treemap-tone-0-fg: #eaf8f4;
-  --treemap-tone-0-meta: #b6e0d5;
-  --treemap-tone-0-border: #2e7f6d;
+  --btn-secondary-bg: linear-gradient(180deg, #35302b 0%, #2b2622 100%);
+  --btn-secondary-bg-hover: linear-gradient(180deg, #3f3933 0%, #342e29 100%);
+  --btn-secondary-bg-active: #24201d;
+  --btn-secondary-border: rgba(245, 240, 232, 0.16);
+  --btn-secondary-border-bottom: rgba(245, 240, 232, 0.24);
+  --btn-secondary-border-hover: rgba(245, 240, 232, 0.28);
+  --btn-secondary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.42);
+  --btn-secondary-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 5px rgba(0, 0, 0, 0.52);
+  --btn-secondary-shadow-active: inset 0 1px 2px rgba(0, 0, 0, 0.45);
 
-  --treemap-tone-1-bg: #162d47;
-  --treemap-tone-1-fg: #eaf2fc;
-  --treemap-tone-1-meta: #b8d2ef;
-  --treemap-tone-1-border: #3a6ea5;
+  /* Selective elevation shadows */
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.16);
+  --shadow-overlay: 0 24px 56px rgba(6, 5, 4, 0.68);
+  --shadow-dock: 0 14px 36px rgba(6, 5, 4, 0.58);
+  --bevel-control: 0 1px 2px rgba(0, 0, 0, 0.3);
 
-  --treemap-tone-2-bg: #3f2915;
-  --treemap-tone-2-fg: #fcf0e3;
-  --treemap-tone-2-meta: #e7c6a4;
-  --treemap-tone-2-border: #966131;
+  /* Treemap Warm Editorial Mineral Palette (Dark, 6 curated tones + semantic states, WCAG AA verified) */
+  --treemap-tray-bg: #13110f;
+  --treemap-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.34);
+  --treemap-tile-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 3px 10px rgba(0, 0, 0, 0.46);
+  --treemap-bar-track: rgba(0, 0, 0, 0.32);
+  --treemap-chip-bg: rgba(255, 255, 255, 0.09);
 
-  --treemap-tone-3-bg: #312046;
-  --treemap-tone-3-fg: #f4eefc;
-  --treemap-tone-3-meta: #d5c0ee;
-  --treemap-tone-3-border: #815dae;
+  /* Tone 0: Coastal Slate */
+  --treemap-tone-0-bg: linear-gradient(180deg, #173340 0%, #122833 100%);
+  --treemap-tone-0-hover: linear-gradient(180deg, #1c3e4e 0%, #15303d 100%);
+  --treemap-tone-0-fg: #e8f6fc;
+  --treemap-tone-0-meta: #a6d4e8;
+  --treemap-tone-0-border: #4a96b8;
+  --treemap-tone-0-bar: #38bdf8;
 
-  --treemap-tone-4-bg: #233624;
-  --treemap-tone-4-fg: #ecf6ed;
-  --treemap-tone-4-meta: #bed9c0;
-  --treemap-tone-4-border: #4f7d53;
+  /* Tone 1: Warm Terracotta */
+  --treemap-tone-1-bg: linear-gradient(180deg, #3a2718 0%, #2f1f12 100%);
+  --treemap-tone-1-hover: linear-gradient(180deg, #46301d 0%, #382516 100%);
+  --treemap-tone-1-fg: #fcf1e6;
+  --treemap-tone-1-meta: #e5c3a3;
+  --treemap-tone-1-border: #b57d4d;
+  --treemap-tone-1-bar: #f5a65b;
 
-  --treemap-tone-5-bg: #222e36;
-  --treemap-tone-5-fg: #edf2f5;
-  --treemap-tone-5-meta: #bccbd4;
-  --treemap-tone-5-border: #526d7f;
+  /* Tone 2: Botanical Sage */
+  --treemap-tone-2-bg: linear-gradient(180deg, #193124 0%, #13261c 100%);
+  --treemap-tone-2-hover: linear-gradient(180deg, #1f3c2c 0%, #183023 100%);
+  --treemap-tone-2-fg: #ebf7ee;
+  --treemap-tone-2-meta: #aed4ba;
+  --treemap-tone-2-border: #529c71;
+  --treemap-tone-2-bar: #6ee7b7;
 
-  --treemap-tone-6-bg: #12343d;
-  --treemap-tone-6-fg: #e7f5f8;
-  --treemap-tone-6-meta: #b1d8e2;
-  --treemap-tone-6-border: #2f7889;
+  /* Tone 3: Warm Honey Ochre */
+  --treemap-tone-3-bg: linear-gradient(180deg, #382f16 0%, #2d2510 100%);
+  --treemap-tone-3-hover: linear-gradient(180deg, #44391b 0%, #372d14 100%);
+  --treemap-tone-3-fg: #faf4e1;
+  --treemap-tone-3-meta: #dfcfa0;
+  --treemap-tone-3-border: #b09648;
+  --treemap-tone-3-bar: #fcd34d;
 
-  --treemap-tone-7-bg: #3a3117;
-  --treemap-tone-7-fg: #faf4e1;
-  --treemap-tone-7-meta: #e0d1a3;
-  --treemap-tone-7-border: #8c7634;
+  /* Tone 4: Denim Stone */
+  --treemap-tone-4-bg: linear-gradient(180deg, #212a36 0%, #1a222c 100%);
+  --treemap-tone-4-hover: linear-gradient(180deg, #293443 0%, #212b38 100%);
+  --treemap-tone-4-fg: #ecf1f8;
+  --treemap-tone-4-meta: #b4c3d6;
+  --treemap-tone-4-border: #6f88a8;
+  --treemap-tone-4-bar: #94a3b8;
 
-  --treemap-tone-8-bg: #212545;
-  --treemap-tone-8-fg: #eceefa;
-  --treemap-tone-8-meta: #bec4e8;
-  --treemap-tone-8-border: #535da1;
+  /* Tone 5: Warm Clay */
+  --treemap-tone-5-bg: linear-gradient(180deg, #302623 0%, #261e1b 100%);
+  --treemap-tone-5-hover: linear-gradient(180deg, #3b2f2b 0%, #2f2522 100%);
+  --treemap-tone-5-fg: #f5eeeb;
+  --treemap-tone-5-meta: #d1beb6;
+  --treemap-tone-5-border: #9c8177;
+  --treemap-tone-5-bar: #c4a599;
 
-  --treemap-tone-9-bg: #1e3330;
-  --treemap-tone-9-fg: #eaf5f3;
-  --treemap-tone-9-meta: #b6d6d0;
-  --treemap-tone-9-border: #4b7a73;
+  /* Semantic overrides */
+  --treemap-safe-bg: linear-gradient(180deg, #163229 0%, #112720 100%);
+  --treemap-safe-hover: linear-gradient(180deg, #1c3f34 0%, #153128 100%);
+  --treemap-safe-fg: #e6f9f2;
+  --treemap-safe-meta: #9fe0c8;
+  --treemap-safe-border: #45a689;
+  --treemap-safe-bar: #6ee7b7;
 
-  --treemap-locked-bg: #2d1b22;
+  --treemap-locked-bg: linear-gradient(180deg, #321c23 0%, #28151b 100%);
+  --treemap-locked-hover: linear-gradient(180deg, #3d222b 0%, #321b22 100%);
   --treemap-locked-fg: #fdecef;
-  --treemap-locked-meta: #e8c0c8;
-  --treemap-locked-border: #9a4d62;
+  --treemap-locked-meta: #eab6c0;
+  --treemap-locked-border: #b5546c;
+  --treemap-locked-bar: #fda4af;
 
-  --treemap-locked-alt-bg: #271d29;
-  --treemap-locked-alt-fg: #f7eaf6;
-  --treemap-locked-alt-meta: #d9bed7;
-  --treemap-locked-alt-border: #865786;
+  --treemap-focused-border: #38bdf8;
+  --treemap-focused-bar: #38bdf8;
 
-  --treemap-others-bg: #1c2321;
-  --treemap-others-fg: #e6eae8;
-  --treemap-others-meta: #b5c0bc;
-  --treemap-others-border: #5d6d68;
-}
-
-[data-theme="cleanAiryLight"] {
-  color-scheme: light;
-
-  /* Solid tactile surfaces (Warm Paper Light) */
-  --bg-shell: #efece6;
-  --bg-canvas: #f8f6f1;
-  --bg-card: #ffffff;
-  --bg-card-elevated: #f3efe8;
-  --bg-card-hover: #eae4da;
-  --bg-well: #e6e1d8;
-  --bg-inspector: #f2eee6;
-  --bg-row-selected: #e2f2ee;
-  --bg-input: #ffffff;
-
-  /* Text hierarchy (WCAG AA verified >= 4.5:1) */
-  --text-primary: #1a1f1d;
-  --text-secondary: #434c48;
-  --text-muted: #525c58;
-
-  /* Primary accent (Deep Botanical Jade) & companion accents */
-  --accent-primary: #0d7a68;
-  --accent-primary-hover: #0a6354;
-  --accent-primary-active: #084f43;
-  --accent-primary-text: #ffffff;
-  --accent-subtle: rgba(13, 122, 104, 0.12);
-  --accent-subtle-text: #09584b;
-  --accent-border: #338c7b;
-
-  --brand-cobalt: #1d5bd6;
-  --brand-cobalt-subtle: rgba(29, 91, 214, 0.1);
-  --accent-copper: #9a3f04;
-  --accent-copper-subtle: rgba(154, 63, 4, 0.11);
-
-  /* Categorical storage data spectrum */
-  --cat-junk: #0b6b5b;
-  --cat-duplicate: #9a3f04;
-  --cat-large: #1d5bd6;
-  --cat-apps: #7e22ce;
-
-  /* Borders & interactive edges */
-  --border-subtle: rgba(26, 31, 29, 0.12);
-  --border-strong: rgba(26, 31, 29, 0.24);
-  --border-control: #66726d;
-
-  /* Safety semantics */
-  --safe-text: #0b5d4e;
-  --safe-bg: #e3f5f0;
-  --safe-border: #52ab99;
-
-  --check-text: #854d0e;
-  --check-bg: #fef3c7;
-  --check-border: #c48c2f;
-
-  --locked-text: #9f1239;
-  --locked-bg: #ffe4e6;
-  --locked-border: #d6647a;
-
-  /* Danger action */
-  --danger-text: #9f1239;
-  --danger-bg: #ffe4e6;
-  --danger-bg-hover: #fecdd3;
-  --danger-border: #be123c;
-
-  /* Keyboard focus ring (5.97:1 on #FFFFFF) */
-  --focus-ring: #1d5bd6;
-
-  /* Selective elevation shadow (overlay drawer & active modal only per R-12) */
-  --shadow-overlay: 0 18px 42px rgba(26, 31, 29, 0.16);
-  --bevel-control: inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 1px 2px rgba(26, 31, 29, 0.08);
-
-  /* Treemap matte mineral palette (Warm Paper Light, 10 distinct hues + 2 locked tints) */
-  --treemap-tone-0-bg: #ccebe2;
-  --treemap-tone-0-fg: #0d382e;
-  --treemap-tone-0-meta: #1f5548;
-  --treemap-tone-0-border: #438a7a;
-
-  --treemap-tone-1-bg: #d2e5f8;
-  --treemap-tone-1-fg: #102e52;
-  --treemap-tone-1-meta: #224a78;
-  --treemap-tone-1-border: #527fb3;
-
-  --treemap-tone-2-bg: #f6dfca;
-  --treemap-tone-2-fg: #4c2408;
-  --treemap-tone-2-meta: #6b3812;
-  --treemap-tone-2-border: #a66d3c;
-
-  --treemap-tone-3-bg: #e5d8f6;
-  --treemap-tone-3-fg: #31194f;
-  --treemap-tone-3-meta: #4e2d76;
-  --treemap-tone-3-border: #8866b5;
-
-  --treemap-tone-4-bg: #d8ead9;
-  --treemap-tone-4-fg: #1b381f;
-  --treemap-tone-4-meta: #2f5534;
-  --treemap-tone-4-border: #56875b;
-
-  --treemap-tone-5-bg: #d8e3e9;
-  --treemap-tone-5-fg: #1a2d38;
-  --treemap-tone-5-meta: #314957;
-  --treemap-tone-5-border: #607d8e;
-
-  --treemap-tone-6-bg: #cce6ec;
-  --treemap-tone-6-fg: #0f343d;
-  --treemap-tone-6-meta: #21505c;
-  --treemap-tone-6-border: #498491;
-
-  --treemap-tone-7-bg: #f4ebc9;
-  --treemap-tone-7-fg: #423209;
-  --treemap-tone-7-meta: #5d4914;
-  --treemap-tone-7-border: #91792e;
-
-  --treemap-tone-8-bg: #dadff5;
-  --treemap-tone-8-fg: #1e2550;
-  --treemap-tone-8-meta: #333d72;
-  --treemap-tone-8-border: #6670ab;
-
-  --treemap-tone-9-bg: #d2e8e4;
-  --treemap-tone-9-fg: #143631;
-  --treemap-tone-9-meta: #26514b;
-  --treemap-tone-9-border: #528780;
-
-  --treemap-locked-bg: #f6e4e7;
-  --treemap-locked-fg: #6b1a2d;
-  --treemap-locked-meta: #83273d;
-  --treemap-locked-border: #b86377;
-
-  --treemap-locked-alt-bg: #efe0e9;
-  --treemap-locked-alt-fg: #561b3e;
-  --treemap-locked-alt-meta: #732c56;
-  --treemap-locked-alt-border: #aa6990;
-
-  --treemap-others-bg: #e5e0d7;
-  --treemap-others-fg: #262b29;
-  --treemap-others-meta: #3f4744;
-  --treemap-others-border: #7a756b;
+  --treemap-others-bg: #1c1916;
+  --treemap-others-hover: #25211d;
+  --treemap-others-fg: #e5ddd2;
+  --treemap-others-meta: #b3a99d;
+  --treemap-others-border: #7a7168;
+  --treemap-others-bar: #a3998e;
 }

@@ -72,8 +72,8 @@ export function CleanupReportModal() {
           </div>
 
           {report.skippedItems.length > 0 ? (
-            <div>
-              <h3 className="section-heading" style={{ marginBottom: "8px" }}>
+            <div className="report-skip-section">
+              <h3 className="section-heading">
                 {t.modals.reportSkippedHeading(report.skippedItems.length)}
               </h3>
               <ul className="finding-list report-skip-list">
@@ -88,7 +88,7 @@ export function CleanupReportModal() {
                     <p className="view-toolbar__sub">
                       {localizeSkippedReason(item)}
                     </p>
-                    <p className="mono-path" style={{ margin: "4px 0 0" }}>
+                    <p className="mono-path report-skip-item__path">
                       {item.path}
                     </p>
                   </li>

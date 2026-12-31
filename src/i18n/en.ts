@@ -233,9 +233,9 @@ export const en = {
   folderMap: {
     title: "Folder Map",
     subtitle:
-      "Explore disk usage folder by folder. Click a row or tile for safety details, double-click or press Enter to open a folder.",
+      "Inspect disk usage folder by folder. Click a row or tile for safety details, double-click or press Enter to open a folder.",
     emptyNotScanned:
-      "No folder map yet. Run a Quick Scan or choose a drive/folder to explore what uses your space.",
+      "No folder map yet. Run a Quick Scan or choose a drive/folder to trace what uses your space.",
     emptyFolder: "This folder is empty or all items were excluded.",
     emptySearch: "No entries in this folder match your search query.",
     loadErrorPrefix: "Failed to open folder:",
@@ -258,17 +258,19 @@ export const en = {
     showingRows: (shown: number, total: number) =>
       `Showing ${shown} of ${total} items`,
     treemapTitle: "Visual Folder Map",
-    treemapHint:
-      "Click a tile for details in the right panel. Double-click a folder to open it.",
+    treemapHint: "Click a tile to select. Double-click a folder to open it.",
     treemapShow: "Show Map",
     treemapHide: "Hide Map",
     treemapOthersLabel: (count: number) => `Others (${count} items)`,
     treemapOthersHint: "Smaller items grouped together",
     treemapOpenHint: "Double-click to open",
+    treemapOpenFolder: "Open Folder",
+    treemapInspectDetails: "Inspect Details",
     treemapLegendSafe: "Safe to Delete",
     treemapLegendCheck: "Folder / Check First (2x click)",
     treemapLegendContainsLocked: "Contains Locked",
     treemapLegendLocked: "System / Active App",
+    treemapLegendNote: "Colors distinguish folders. Icons and badges mark safety.",
   },
   history: {
     title: "Cleanup History",
@@ -303,13 +305,13 @@ export const en = {
     langIdDesc: "Gunakan Bahasa Indonesia di seluruh menu, panel keamanan, dan laporan.",
     themeHeading: "Appearance",
     themeSub:
-      "Pick a theme that is comfortable for your eyes. Both use solid matte surfaces that meet WCAG AA contrast.",
-    themeDarkTitle: "Mineral Studio Dark",
+      "Pick the surface that feels best for your workspace. Both themes meet WCAG AA contrast with action-only color.",
+    themeDarkTitle: "Warm Espresso Night",
     themeDarkDesc:
-      "Calm dark mineral canvas with Botanical Jade and Harbour Cobalt accents.",
-    themeLightTitle: "Warm Paper Light",
+      "Warm charcoal surfaces with clear sky-teal actions for low-light sessions.",
+    themeLightTitle: "Warm Daylight (Default)",
     themeLightDesc:
-      "Crisp warm paper canvas with dark ink for bright environments.",
+      "Sunlit linen ground, crisp white cards, and cobalt-teal actions.",
     thresholdsHeading: "Scan Thresholds",
     thresholdsSub: "Changes apply to your next scan session.",
     minLargeLabel: "Minimum Large File size (MB)",

@@ -15,6 +15,7 @@ export function LargeAndAppsView() {
     state,
     selectionSummary,
     startScan,
+    setSearchQuery,
     selectItemsByIds,
     clearCategorySelection,
   } = useAppStore();
@@ -27,23 +28,33 @@ export function LargeAndAppsView() {
 
   const allItems = state.scanResult?.largeAndAppItems ?? [];
 
+  const searchMatched = useMemo(
+    () =>
+      allItems.filter((item) =>
+        matchesSearchQuery(item, state.searchQuery, lang),
+      ),
+    [allItems, lang, state.searchQuery],
+  );
+
   const counts = useMemo(
     () => ({
-      all: allItems.length,
-      safeToDelete: allItems.filter((i) => i.safetyLevel === "safeToDelete")
+      all: searchMatched.length,
+      safeToDelete: searchMatched.filter(
+        (i) => i.safetyLevel === "safeToDelete",
+      ).length,
+      checkFirst: searchMatched.filter((i) => i.safetyLevel === "checkFirst")
         .length,
-      checkFirst: allItems.filter((i) => i.safetyLevel === "checkFirst").length,
-      locked: allItems.filter((i) => i.safetyLevel === "locked").length,
+      locked: searchMatched.filter((i) => i.safetyLevel === "locked").length,
     }),
-    [allItems],
+    [searchMatched],
   );
 
   const filteredItems = useMemo(() => {
-    const filtered = allItems.filter((item) => {
+    const filtered = searchMatched.filter((item) => {
       if (safetyFilter !== "all" && item.safetyLevel !== safetyFilter) {
         return false;
       }
-      return matchesSearchQuery(item, state.searchQuery, lang);
+      return true;
     });
 
     if (sortMode === "nameAsc") {
@@ -52,7 +63,7 @@ export function LargeAndAppsView() {
       );
     }
     return [...filtered].sort((a, b) => b.sizeBytes - a.sizeBytes);
-  }, [allItems, lang, locale, safetyFilter, sortMode, state.searchQuery]);
+  }, [locale, safetyFilter, searchMatched, sortMode]);
 
   if (!state.scanResult) {
     if (state.scanStatus === "scanning") {
@@ -102,21 +113,59 @@ export function LargeAndAppsView() {
   const safeInFilterIds = filteredItems
     .filter((i) => i.safetyLevel === "safeToDelete")
     .map((i) => i.id);
+  const totalFilteredBytes = filteredItems.reduce(
+    (sum, item) => sum + item.sizeBytes,
+    0,
+  );
+  const isFiltered =
+    safetyFilter !== "all" || state.searchQuery.trim().length > 0;
+
+  const handleResetFilters = () => {
+    setSafetyFilter("all");
+    if (state.searchQuery) {
+      setSearchQuery("");
+    }
+  };
 
   return (
     <div className="ledger-view-layout">
-      <section className="surface-card ledger-control-bar">
-        <div>
-          <p className="view-toolbar__title num-tabular">
-            {t.common.items(filteredItems.length)}
-          </p>
-          <p className="view-toolbar__sub num-tabular">
-            {t.common.items(selectionSummary.byCategory.largeAndApps.count)} (
-            {formatBytes(selectionSummary.byCategory.largeAndApps.bytes)})
-          </p>
+      <section className="surface-card ledger-control-bar ledger-control-bar--stacked">
+        <div className="ledger-control-bar__top">
+          <div>
+            <p className="view-toolbar__title num-tabular">
+              {t.common.items(filteredItems.length)} (
+              {formatBytes(totalFilteredBytes)})
+            </p>
+            <p className="view-toolbar__sub num-tabular">
+              {t.junk.selectedInfo(
+                selectionSummary.byCategory.largeAndApps.count,
+                formatBytes(selectionSummary.byCategory.largeAndApps.bytes),
+              )}
+            </p>
+          </div>
+
+          <div className="action-row">
+            {safeInFilterIds.length > 0 ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => selectItemsByIds(safeInFilterIds)}
+              >
+                {t.largeAndApps.selectSafeOnly} ({safeInFilterIds.length})
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={selectionSummary.byCategory.largeAndApps.count === 0}
+              onClick={() => clearCategorySelection("largeAndApps")}
+            >
+              {t.common.clearSelection}
+            </button>
+          </div>
         </div>
 
-        <div className="ledger-toolbar-controls">
+        <div className="ledger-control-bar__filters">
           <div
             className="filter-tab-bar"
             role="tablist"
@@ -157,26 +206,6 @@ export function LargeAndAppsView() {
             </select>
           </label>
         </div>
-
-        <div className="action-row">
-          {safeInFilterIds.length > 0 ? (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => selectItemsByIds(safeInFilterIds)}
-            >
-              {t.largeAndApps.selectSafeOnly} ({safeInFilterIds.length})
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={selectionSummary.byCategory.largeAndApps.count === 0}
-            onClick={() => clearCategorySelection("largeAndApps")}
-          >
-            {t.common.clearSelection}
-          </button>
-        </div>
       </section>
 
       <div className="trust-strip" role="note">
@@ -187,14 +216,24 @@ export function LargeAndAppsView() {
         items={filteredItems}
         ariaLabel={t.largeAndApps.title}
         emptyTitle={
-          state.searchQuery || safetyFilter !== "all"
-            ? t.largeAndApps.emptyFilter
-            : t.largeAndApps.emptyClean
+          isFiltered
+            ? isId
+              ? "Tidak ada hasil yang cocok"
+              : "No matching items"
+            : isId
+              ? "Tidak ada file besar terdeteksi"
+              : "Nothing above threshold"
         }
         emptyDescription={
-          state.searchQuery || safetyFilter !== "all"
-            ? t.largeAndApps.emptyFilter
-            : t.largeAndApps.emptyClean
+          isFiltered ? t.largeAndApps.emptyFilter : t.largeAndApps.emptyClean
+        }
+        emptyAction={
+          isFiltered
+            ? {
+                label: isId ? "Reset filter" : "Reset filters",
+                onClick: handleResetFilters,
+              }
+            : undefined
         }
       />
     </div>

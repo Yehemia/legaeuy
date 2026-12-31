@@ -18,6 +18,7 @@ export function DuplicatesView() {
     state,
     selectionSummary,
     startScan,
+    setSearchQuery,
     selectAllExtraDuplicates,
     selectItemsByIds,
     clearCategorySelection,
@@ -192,26 +193,67 @@ export function DuplicatesView() {
     },
   ];
 
+  const isFiltered =
+    filterMode !== "all" || state.searchQuery.trim().length > 0;
+
+  const handleResetFilters = () => {
+    setFilterMode("all");
+    if (state.searchQuery) {
+      setSearchQuery("");
+    }
+  };
+
   return (
     <div className="workspace-stack">
-      <section className="surface-card ledger-control-bar">
-        <div>
-          <p className="view-toolbar__title num-tabular">
-            {t.common.groups(filteredAndSortedGroups.length)} (
-            {t.duplicates.reclaimableLabel(formatBytes(totalReclaimable))})
-          </p>
-          <p className="view-toolbar__sub num-tabular">
-            {t.duplicates.showingGroups(
-              pageEndItem - pageStartItem + (filteredAndSortedGroups.length === 0 ? 0 : 1),
-              filteredAndSortedGroups.length,
-            )}{" "}
-            |{" "}
-            {t.common.copies(selectionSummary.byCategory.duplicate.count)} (
-            {formatBytes(selectionSummary.byCategory.duplicate.bytes)})
-          </p>
+      <section className="surface-card ledger-control-bar ledger-control-bar--stacked">
+        <div className="ledger-control-bar__top">
+          <div>
+            <p className="view-toolbar__title num-tabular">
+              {t.common.groups(filteredAndSortedGroups.length)} (
+              {t.duplicates.reclaimableLabel(formatBytes(totalReclaimable))})
+            </p>
+            <p className="view-toolbar__sub num-tabular">
+              {t.duplicates.showingGroups(
+                pageEndItem -
+                  pageStartItem +
+                  (filteredAndSortedGroups.length === 0 ? 0 : 1),
+                filteredAndSortedGroups.length,
+              )}{" "}
+              ·{" "}
+              {t.common.copies(selectionSummary.byCategory.duplicate.count)} (
+              {formatBytes(selectionSummary.byCategory.duplicate.bytes)})
+            </p>
+          </div>
+
+          <div className="action-row">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={pagedGroups.length === 0}
+              onClick={handleSelectPageExtras}
+            >
+              {isId ? "Pilih Ekstra Halaman Ini" : "Select Extras on Page"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={allGroups.length === 0}
+              onClick={selectAllExtraDuplicates}
+            >
+              {t.duplicates.selectAllExtras}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={selectionSummary.byCategory.duplicate.count === 0}
+              onClick={() => clearCategorySelection("duplicate")}
+            >
+              {t.common.clearSelection}
+            </button>
+          </div>
         </div>
 
-        <div className="ledger-toolbar-controls">
+        <div className="ledger-control-bar__filters">
           <div
             className="filter-tab-bar"
             role="tablist"
@@ -259,47 +301,31 @@ export function DuplicatesView() {
             </select>
           </label>
         </div>
-
-        <div className="action-row">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={pagedGroups.length === 0}
-            onClick={handleSelectPageExtras}
-          >
-            {isId ? "Pilih Ekstra Halaman Ini" : "Select Extras on Page"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={allGroups.length === 0}
-            onClick={selectAllExtraDuplicates}
-          >
-            {t.duplicates.selectAllExtras}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={selectionSummary.byCategory.duplicate.count === 0}
-            onClick={() => clearCategorySelection("duplicate")}
-          >
-            {t.common.clearSelection}
-          </button>
-        </div>
       </section>
 
       {filteredAndSortedGroups.length === 0 ? (
         <section className="surface-card empty-state-card">
           <h2 className="empty-state-card__title">
-            {state.searchQuery || filterMode !== "all"
-              ? t.duplicates.emptyFilter
-              : t.duplicates.emptyClean}
+            {isFiltered
+              ? isId
+                ? "Tidak ada grup yang cocok"
+                : "No matching groups"
+              : isId
+                ? "Tidak ada duplikat ditemukan"
+                : "No duplicates found"}
           </h2>
           <p className="empty-state-card__body">
-            {state.searchQuery || filterMode !== "all"
-              ? t.duplicates.emptyFilter
-              : t.duplicates.emptyClean}
+            {isFiltered ? t.duplicates.emptyFilter : t.duplicates.emptyClean}
           </p>
+          {isFiltered ? (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleResetFilters}
+            >
+              {isId ? "Reset filter" : "Reset filters"}
+            </button>
+          ) : null}
         </section>
       ) : (
         <>

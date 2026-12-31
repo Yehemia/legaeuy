@@ -141,7 +141,7 @@ export function HistoryView() {
       </section>
 
       {clearError ? (
-        <div className="safety-panel__notice" role="alert">
+        <div className="safety-panel__error" role="alert">
           {clearError}
         </div>
       ) : null}
@@ -168,7 +168,13 @@ export function HistoryView() {
                   className="history-ledger-row history-ledger-row--detailed"
                 >
                   <div className="history-ledger-row__main">
-                    <span className="history-card__mode">
+                    <span
+                      className={`history-card__mode${
+                        entry.mode === "permanent"
+                          ? " history-card__mode--permanent"
+                          : " history-card__mode--recycle"
+                      }`}
+                    >
                       {formatDeleteModeLabel(entry.mode)}
                     </span>
                     <span className="drive-card__fs num-tabular">

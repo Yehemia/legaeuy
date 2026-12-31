@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
-import { CloseIcon } from "../icons/LegaEuyIcons";
+import { CloseIcon, FolderEntryIcon, JunkIcon } from "../icons/LegaEuyIcons";
+import { useModalFocusTrap } from "../modals/useModalFocusTrap";
 import { SafetyBadge } from "../shared/SafetyBadge";
 
 function isBareDriveRoot(rawPath: string): boolean {
@@ -31,6 +32,12 @@ export function SafetyPanel() {
 
   const [excludeNotice, setExcludeNotice] = useState<string | null>(null);
   const [excludeError, setExcludeError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const handleCloseDrawer = useCallback(() => {
+    setInspectorOpen(false);
+  }, [setInspectorOpen]);
 
   useEffect(() => {
     if (focusedItem) {
@@ -39,19 +46,13 @@ export function SafetyPanel() {
     }
   }, [focusedItem]);
 
-  // Close responsive drawer on Escape (R-26, R-32)
-  useEffect(() => {
-    if (!state.isInspectorOpen) {
-      return undefined;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setInspectorOpen(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [setInspectorOpen, state.isInspectorOpen]);
+  // Trap keyboard focus inside open drawer, close on Escape, and restore focus to trigger (R-26, R-32)
+  useModalFocusTrap({
+    isOpen: state.isInspectorOpen,
+    dialogRef: panelRef,
+    initialFocusRef: closeBtnRef,
+    onClose: handleCloseDrawer,
+  });
 
   const canClean = selectionSummary.totalCount > 0 && !state.isCleaning;
   const canExcludeFocused =
@@ -92,6 +93,7 @@ export function SafetyPanel() {
 
   return (
     <aside
+      ref={panelRef}
       id="legaeuy-safety-panel"
       className={`safety-panel${state.isInspectorOpen ? " safety-panel--open" : ""}`}
       aria-label={t.safety.panelAriaLabel}
@@ -99,10 +101,11 @@ export function SafetyPanel() {
       <div className="safety-panel__header">
         <h2 className="safety-panel__heading">{t.header.openSafetyPanel}</h2>
         <button
+          ref={closeBtnRef}
           type="button"
           className="btn btn-ghost safety-panel__close"
           aria-label={t.header.closeSafetyPanel}
-          onClick={() => setInspectorOpen(false)}
+          onClick={handleCloseDrawer}
         >
           <CloseIcon />
         </button>
@@ -116,7 +119,7 @@ export function SafetyPanel() {
         ) : null}
 
         {excludeError ? (
-          <div className="safety-panel__notice" role="alert">
+          <div className="safety-panel__error" role="alert">
             {excludeError}
           </div>
         ) : null}
@@ -124,7 +127,7 @@ export function SafetyPanel() {
         {!focusedItem || !localizedExplain ? (
           <div className="safety-panel__empty">
             <p className="safety-panel__empty-title">{t.safety.emptyTitle}</p>
-            <p style={{ margin: 0 }}>{t.safety.emptyBody}</p>
+            <p className="safety-panel__empty-body">{t.safety.emptyBody}</p>
           </div>
         ) : (
           <>
@@ -140,15 +143,12 @@ export function SafetyPanel() {
 
             <h3 className="safety-panel__item-name">{focusedDisplayName}</h3>
 
-            <section
-              className="safety-panel__explain-box"
-              aria-label={t.safety.panelAriaLabel}
-            >
+            <div className="safety-panel__explain-box">
               <p className="safety-panel__headline">
                 {localizedExplain.headline}
               </p>
               <p className="safety-panel__detail">{localizedExplain.detail}</p>
-            </section>
+            </div>
 
             <dl className="safety-panel__meta">
               {focusedItem.explanation.owningAppName ? (
@@ -207,7 +207,8 @@ export function SafetyPanel() {
                 className="btn btn-secondary btn-block"
                 onClick={() => void openItemInExplorer(focusedItem.path)}
               >
-                {t.common.openInExplorer}
+                <FolderEntryIcon size={15} />
+                <span>{t.common.openInExplorer}</span>
               </button>
 
               {canExcludeFocused ? (
@@ -283,7 +284,8 @@ export function SafetyPanel() {
             disabled={!canClean}
             onClick={() => openCleanupConfirm("recycleBin")}
           >
-            {t.safety.recycleBtn}
+            <JunkIcon size={16} />
+            <span>{t.safety.recycleBtn}</span>
           </button>
           <button
             type="button"

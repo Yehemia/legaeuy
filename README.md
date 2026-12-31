@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Yehemia/legaeuy/releases/latest"><strong>Download Latest Release (v1.0.0)</strong></a>
+  <a href="https://github.com/Yehemia/legaeuy/releases/latest"><strong>Download Latest Release (v1.1.0)</strong></a>
 </p>
 
 LegaEuy helps you free up disk space on Windows 10 and Windows 11 (x64) without guessing what is safe. Every finding is classified into **Safe to Delete**, **Check First**, or **Locked** with clear explanations, active app protection, and Recycle Bin cleanup by default.
@@ -22,8 +22,8 @@ LegaEuy helps you free up disk space on Windows 10 and Windows 11 (x64) without 
 
 Grab the installer that fits your PC from the [GitHub Releases](https://github.com/Yehemia/legaeuy/releases/latest) page:
 
-- **`LegaEuy_1.0.0_x64-setup.exe` (Recommended):** Lightweight NSIS installer (~2.3 MB) that installs per-user without requiring Administrator/UAC rights.
-- **`LegaEuy_1.0.0_x64_en-US.msi`:** Standard Windows Installer package (~3.4 MB) for managed setups.
+- **`LegaEuy_1.1.0_x64-setup.exe` (Recommended):** Lightweight NSIS installer (~2.3 MB) that installs per-user without requiring Administrator/UAC rights.
+- **`LegaEuy_1.1.0_x64_en-US.msi`:** Standard Windows Installer package (~3.4 MB) for managed setups.
 
 ### System Requirements
 
@@ -32,12 +32,12 @@ Grab the installer that fits your PC from the [GitHub Releases](https://github.c
 
 ### Note on Windows SmartScreen
 
-Because `v1.0.0` is an independent open-source release without a paid code-signing certificate, Windows SmartScreen may show **"Windows protected your PC"** the first time you run the installer.
+Because `v1.1.0` is an independent open-source release without a paid code-signing certificate, Windows SmartScreen may show **"Windows protected your PC"** the first time you run the installer.
 
 1. Make sure you downloaded the file directly from `https://github.com/Yehemia/legaeuy/releases`.
 2. Optionally verify the file checksum in PowerShell:
    ```powershell
-   Get-FileHash .\LegaEuy_1.0.0_x64-setup.exe -Algorithm SHA256
+   Get-FileHash .\LegaEuy_1.1.0_x64-setup.exe -Algorithm SHA256
    ```
 3. Click **More info**, then **Run anyway** if the file matches the official release.
 
@@ -60,7 +60,7 @@ Because `v1.0.0` is an independent open-source release without a paid code-signi
 - **Folder Map & Visual Treemap:** Drill down folder by folder with a squarified treemap, smart dev-folder summaries (`node_modules`, `target`, `.venv`, `.git`), and instant size updates after cleanup.
 - **Exclusion List & Compact History:** Exclude personal folders or files straight from the Safety Panel or Settings, and review compact per-category cleanup totals (up to 100 sessions, with **Clear All History**).
 - **HDD-Aware Scanning:** Automatically uses 1 worker thread on mechanical HDDs to avoid seek thrashing while scaling adaptively on SSD/NVMe drives.
-- **Bilingual UI & Two Themes:** Switch instantly between **English (default)** and **Bahasa Indonesia**, plus **Mineral Studio Dark** and **Warm Paper Light** (WCAG AA contrast) in **Settings**.
+- **Bilingual UI & Two Themes:** Switch instantly between **English (default)** and **Bahasa Indonesia**, plus **Warm Daylight (default)** and **Warm Espresso Night** (WCAG AA contrast) in **Settings**.
 
 ---
 
@@ -69,7 +69,7 @@ Because `v1.0.0` is an independent open-source release without a paid code-signi
 - **Unduh:** Buka [GitHub Releases terbaru](https://github.com/Yehemia/legaeuy/releases/latest), pilih `.exe` (NSIS, paling ringan dan tanpa wajib izin Administrator) atau `.msi`.
 - **Ganti Bahasa ke Indonesia:** Buka aplikasi, masuk ke menu **Settings**, lalu pilih **Bahasa Indonesia**. Seluruh menu, peta folder, dan penjelasan keamanan langsung berubah tanpa perlu scan ulang.
 - **Privasi & Keamanan:** 100% offline, tidak mencuri data atau cookies browser, selalu mengunci folder Windows/aplikasi aktif, dan memindahkan file ke Recycle Bin secara default.
-- **Peringatan SmartScreen:** Karena build `v1.0.0` belum memakai sertifikat *code signing* berbayar, klik **More info** lalu **Run anyway** hanya jika file diunduh dari halaman Releases resmi repositori ini.
+- **Peringatan SmartScreen:** Karena build `v1.1.0` belum memakai sertifikat *code signing* berbayar, klik **More info** lalu **Run anyway** hanya jika file diunduh dari halaman Releases resmi repositori ini.
 
 ---
 

@@ -260,17 +260,19 @@ export const id: TranslationDict = {
     showingRows: (shown: number, total: number) =>
       `Menampilkan ${shown} dari ${total} item`,
     treemapTitle: "Peta Visual Folder",
-    treemapHint:
-      "Klik kotak untuk detail di panel kanan. Klik dua kali folder untuk membuka isinya.",
+    treemapHint: "Klik kotak untuk memilih. Klik dua kali folder untuk membukanya.",
     treemapShow: "Tampilkan Peta",
     treemapHide: "Sembunyikan Peta",
     treemapOthersLabel: (count: number) => `Lainnya (${count} item)`,
     treemapOthersHint: "Item kecil yang digabungkan",
     treemapOpenHint: "Klik 2x buka",
+    treemapOpenFolder: "Buka Folder",
+    treemapInspectDetails: "Lihat Detail",
     treemapLegendSafe: "Aman Dihapus",
     treemapLegendCheck: "Folder / Cek Dulu (klik 2x masuk)",
     treemapLegendContainsLocked: "Berisi Terkunci",
     treemapLegendLocked: "Sistem / Aplikasi Aktif",
+    treemapLegendNote: "Warna membedakan folder. Ikon dan label menandai keamanan.",
   },
   history: {
     title: "Riwayat Pembersihan",
@@ -305,13 +307,13 @@ export const id: TranslationDict = {
       "Gunakan Bahasa Indonesia di seluruh menu, panel keamanan, dan laporan.",
     themeHeading: "Tema Tampilan",
     themeSub:
-      "Pilih tema yang paling nyaman dilihat. Kedua tema menggunakan bidang matte solid yang memenuhi standar kontras WCAG AA.",
-    themeDarkTitle: "Mineral Studio Dark",
+      "Pilih permukaan yang paling nyaman untuk ruang kerjamu. Kedua tema memenuhi standar kontras WCAG AA dengan warna aksen khusus tombol aksi.",
+    themeDarkTitle: "Warm Espresso Night",
     themeDarkDesc:
-      "Kanvas mineral gelap tenang dengan aksen Botanical Jade dan Harbour Cobalt.",
-    themeLightTitle: "Warm Paper Light",
+      "Permukaan arang hangat dengan aksen biru-teal cerah untuk ruangan redup.",
+    themeLightTitle: "Warm Daylight (Bawaan)",
     themeLightDesc:
-      "Kertas hangat bersih dengan tinta gelap tajam untuk ruangan terang.",
+      "Latar linen hangat, kartu putih bersih, dan aksen cobalt-teal khusus aksi.",
     thresholdsHeading: "Ambang Batas Pemindaian",
     thresholdsSub:
       "Perubahan ambang batas berlaku pada sesi pemindaian berikutnya.",

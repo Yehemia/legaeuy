@@ -1,15 +1,13 @@
 import { useI18n } from "../../i18n";
 import type { DriveInfo } from "../../ipc/types";
 import { formatPercent } from "../../utils/format";
+import { ScanActionIcon } from "../icons/LegaEuyIcons";
 
 export interface DriveRingCardProps {
   drive: DriveInfo;
   isScanning: boolean;
   onScanDrive: (mountPoint: string) => void;
 }
-
-const RING_RADIUS = 23;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export function DriveRingCard({
   drive,
@@ -21,44 +19,15 @@ export function DriveRingCard({
     drive.totalBytes > 0
       ? Math.min(1, Math.max(0, drive.usedBytes / drive.totalBytes))
       : 0;
-  const strokeDashoffset = RING_CIRCUMFERENCE * (1 - ratio);
+  const pctValue = Math.round(ratio * 100);
+  const usedPercentLabel = formatPercent(drive.usedBytes, drive.totalBytes);
   const isNearFull = ratio >= 0.85;
 
   return (
-    <article className="surface-card drive-ring-card">
-      <div className="drive-ring-card__body">
-        <div className="drive-ring-graphic" aria-hidden="true">
-          <svg width="60" height="60" viewBox="0 0 60 60">
-            <circle
-              cx="30"
-              cy="30"
-              r={RING_RADIUS}
-              fill="none"
-              stroke="var(--bg-well)"
-              strokeWidth="6"
-            />
-            <circle
-              cx="30"
-              cy="30"
-              r={RING_RADIUS}
-              fill="none"
-              stroke={
-                isNearFull ? "var(--locked-border)" : "var(--brand-cobalt)"
-              }
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray={RING_CIRCUMFERENCE}
-              strokeDashoffset={strokeDashoffset}
-              transform="rotate(-90 30 30)"
-            />
-          </svg>
-          <span className="drive-ring-graphic__pct num-tabular">
-            {formatPercent(drive.usedBytes, drive.totalBytes)}
-          </span>
-        </div>
-
-        <div className="drive-ring-card__info">
-          <div className="drive-card__top">
+    <article className="surface-card drive-card">
+      <div className="drive-card__row">
+        <div className="drive-card__info">
+          <div className="drive-card__title-row">
             <h3 className="drive-card__name">
               {drive.label
                 ? `${drive.label} (${drive.mountPoint})`
@@ -66,21 +35,36 @@ export function DriveRingCard({
             </h3>
             <span className="drive-card__fs">{drive.fileSystem}</span>
           </div>
-          <p className="drive-ring-card__detail num-tabular">
+          <p className="drive-card__detail num-tabular">
             {t.overview.driveAvailable(formatBytes(drive.availableBytes))} /{" "}
-            {formatBytes(drive.totalBytes)}
+            {formatBytes(drive.totalBytes)} · {usedPercentLabel}
           </p>
         </div>
+
+        <button
+          type="button"
+          className="btn btn-primary btn-sm drive-card__scan-btn"
+          disabled={isScanning}
+          onClick={() => onScanDrive(drive.mountPoint)}
+        >
+          <ScanActionIcon size={14} />
+          <span>{t.overview.driveScanButton(drive.mountPoint)}</span>
+        </button>
       </div>
 
-      <button
-        type="button"
-        className="btn btn-secondary btn-sm btn-block"
-        disabled={isScanning}
-        onClick={() => onScanDrive(drive.mountPoint)}
+      <div
+        className="drive-meter"
+        role="meter"
+        aria-valuenow={pctValue}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`${drive.mountPoint} ${usedPercentLabel}`}
       >
-        {t.overview.driveScanButton(drive.mountPoint)}
-      </button>
+        <div
+          className={`drive-meter__fill${isNearFull ? " drive-meter__fill--warn" : ""}`}
+          style={{ width: `${Math.max(pctValue, ratio > 0 ? 2 : 0)}%` }}
+        />
+      </div>
     </article>
   );
 }

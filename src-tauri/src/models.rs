@@ -309,7 +309,7 @@ pub struct UserSettings {
 impl Default for UserSettings {
     fn default() -> Self {
         Self {
-            theme: ThemeMode::DarkLiquidGlass,
+            theme: ThemeMode::CleanAiryLight,
             language: LanguageMode::En,
             min_large_file_bytes: DEFAULT_MIN_LARGE_FILE_BYTES,
             min_duplicate_bytes: DEFAULT_MIN_DUPLICATE_BYTES,
@@ -378,7 +378,7 @@ mod tests {
         let settings = UserSettings::default();
         let json = serde_json::to_string(&settings).expect("serialize default settings");
 
-        assert!(json.contains("\"theme\":\"darkLiquidGlass\""));
+        assert!(json.contains("\"theme\":\"cleanAiryLight\""));
         assert!(json.contains("\"language\":\"en\""));
         assert!(json.contains("\"minLargeFileBytes\":104857600"));
         assert!(json.contains("\"minDuplicateBytes\":65536"));

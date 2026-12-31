@@ -1,6 +1,6 @@
 [package]
 name = "legaeuy"
-version = "1.0.0"
+version = "1.1.0"
 description = "LegaEuy - Aplikasi desktop pembersih penyimpanan Windows"
 authors = ["Yehemia"]
 edition = "2021"

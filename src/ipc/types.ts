@@ -216,7 +216,7 @@ export interface CleanupProgressEvent {
 }
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
-  theme: "darkLiquidGlass",
+  theme: "cleanAiryLight",
   language: "en",
   minLargeFileBytes: 104_857_600,
   minDuplicateBytes: 65_536,
