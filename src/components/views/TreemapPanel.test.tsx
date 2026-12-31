@@ -245,4 +245,83 @@ describe("TreemapPanel", () => {
     expect(othersBtn).not.toHaveAttribute("aria-pressed");
     expect(othersBtn).toHaveAttribute("aria-label", expect.stringContaining("%"));
   });
+
+  it("shows focused selection strip with Open Folder and Inspect Details quick actions", () => {
+    const folderEntry = makeEntry("AppData\\Local", 117_000_000_000, {
+      safetyLevel: "locked",
+      ruleCode: "SR-TREE-CONTAINS-LOCKED",
+      hasChildren: true,
+    });
+    folderEntry.containsLockedDescendant = true;
+    const leafEntry = makeEntry("Installer.iso", 8_000_000_000, {
+      safetyLevel: "checkFirst",
+      hasChildren: false,
+    });
+
+    const onDrillDown = vi.fn();
+    const onInspectEntry = vi.fn();
+
+    const { rerender } = render(
+      <TreemapPanel
+        entries={[folderEntry, leafEntry]}
+        focusedItemId={null}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        onFocusEntry={vi.fn()}
+        onDrillDown={onDrillDown}
+        onFocusOthers={vi.fn()}
+        onInspectEntry={onInspectEntry}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Open Folder" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Inspect Details" }),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <TreemapPanel
+        entries={[folderEntry, leafEntry]}
+        focusedItemId={folderEntry.item.id}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        onFocusEntry={vi.fn()}
+        onDrillDown={onDrillDown}
+        onFocusOthers={vi.fn()}
+        onInspectEntry={onInspectEntry}
+      />,
+    );
+
+    const openBtn = screen.getByRole("button", { name: "Open Folder" });
+    const inspectBtn = screen.getByRole("button", { name: "Inspect Details" });
+
+    fireEvent.click(openBtn);
+    expect(onDrillDown).toHaveBeenCalledWith(folderEntry);
+
+    fireEvent.click(inspectBtn);
+    expect(onInspectEntry).toHaveBeenCalledWith(folderEntry);
+
+    // Leaf file should hide Open Folder while keeping Inspect Details
+    rerender(
+      <TreemapPanel
+        entries={[folderEntry, leafEntry]}
+        focusedItemId={leafEntry.item.id}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        onFocusEntry={vi.fn()}
+        onDrillDown={onDrillDown}
+        onFocusOthers={vi.fn()}
+        onInspectEntry={onInspectEntry}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Open Folder" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Inspect Details" }),
+    ).toBeInTheDocument();
+  });
 });

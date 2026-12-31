@@ -11,6 +11,8 @@ import {
   ChevronRightIcon,
   FileEntryIcon,
   FolderEntryIcon,
+  FolderMapIcon,
+  SafetyDrawerIcon,
   SafetyStatusIcon,
 } from "../icons/LegaEuyIcons";
 
@@ -22,6 +24,7 @@ export interface TreemapPanelProps {
   onFocusEntry: (entry: FolderMapEntry) => void;
   onDrillDown: (entry: FolderMapEntry) => void;
   onFocusOthers: () => void;
+  onInspectEntry?: (entry: FolderMapEntry) => void;
 }
 
 type TileDensity = "hero" | "medium" | "compact" | "tiny";
@@ -40,13 +43,39 @@ function getTileDensity(tile: TreemapTileRect): TileDensity {
   if (tile.width < 8 || tile.height < 18) {
     return "tiny";
   }
-  if (tile.width >= 30 && tile.height >= 46) {
+  if (tile.width >= 34 && tile.height >= 54) {
     return "hero";
   }
-  if (tile.width >= 16 && tile.height >= 36) {
+  if (tile.width >= 16 && tile.height >= 30) {
     return "medium";
   }
   return "compact";
+}
+
+function isContainsLockedFolder(entry: FolderMapEntry | null): boolean {
+  if (!entry) {
+    return false;
+  }
+  return (
+    entry.item.explanation.ruleCode === "SR-TREE-CONTAINS-LOCKED" ||
+    (entry.containsLockedDescendant === true &&
+      entry.item.safetyLevel === "locked" &&
+      !entry.item.explanation.ruleCode.startsWith("SR-SYS-") &&
+      !entry.item.explanation.ruleCode.startsWith("SR-APP-"))
+  );
+}
+
+function getStatusClassName(entry: FolderMapEntry, containsLockedOnly: boolean): string {
+  if (containsLockedOnly) {
+    return "treemap-tile__status--contains-locked";
+  }
+  if (entry.item.safetyLevel === "locked") {
+    return "treemap-tile__status--locked";
+  }
+  if (entry.item.safetyLevel === "safeToDelete") {
+    return "treemap-tile__status--safe";
+  }
+  return "treemap-tile__status--check";
 }
 
 function buildTileAriaLabel(
@@ -75,10 +104,24 @@ export function TreemapPanel({
   onFocusEntry,
   onDrillDown,
   onFocusOthers,
+  onInspectEntry,
 }: TreemapPanelProps) {
   const { lang, t, localizeFolderNodeLabel } = useI18n();
-  const isId = lang === "id";
+  const locale = lang === "id" ? "id-ID" : "en-US";
   const tiles = useMemo(() => computeSquarifiedTreemap(entries), [entries]);
+
+  const focusedTile = useMemo(
+    () =>
+      focusedItemId
+        ? tiles.find(
+            (tile) =>
+              !tile.isOthersBucket &&
+              tile.entry !== null &&
+              tile.entry.item.id === focusedItemId,
+          ) ?? null
+        : null,
+    [focusedItemId, tiles],
+  );
 
   const handleTileClick = (tile: TreemapTileRect) => {
     if (tile.isOthersBucket || !tile.entry) {
@@ -104,6 +147,21 @@ export function TreemapPanel({
     }
   };
 
+  const focusedEntry = focusedTile?.entry ?? null;
+  const focusedDisplayName = focusedEntry
+    ? localizeFolderNodeLabel(focusedEntry.item.displayName, {
+        isSyntheticSummary: focusedEntry.isSyntheticSummary,
+      })
+    : "";
+  const focusedContainsLockedOnly = isContainsLockedFolder(focusedEntry);
+  const focusedSafetyLabel = focusedEntry
+    ? formatSafetyLabel(
+        focusedEntry.item.safetyLevel,
+        focusedEntry.item.explanation.ruleCode,
+        lang,
+      )
+    : "";
+
   return (
     <section
       className="surface-card treemap-panel"
@@ -122,7 +180,10 @@ export function TreemapPanel({
           aria-expanded={!isCollapsed}
           onClick={onToggleCollapse}
         >
-          {isCollapsed ? t.folderMap.treemapShow : t.folderMap.treemapHide}
+          <FolderMapIcon size={15} />
+          <span>
+            {isCollapsed ? t.folderMap.treemapShow : t.folderMap.treemapHide}
+          </span>
         </button>
       </div>
 
@@ -136,6 +197,7 @@ export function TreemapPanel({
               role="group"
               aria-label={t.folderMap.treemapTitle}
             >
+              <div className="treemap-canvas__inner">
               {tiles.map((tile) => {
                 const isFocused =
                   !tile.isOthersBucket &&
@@ -148,20 +210,12 @@ export function TreemapPanel({
                       isSyntheticSummary: tile.entry?.isSyntheticSummary,
                     });
                 const ariaLabel = buildTileAriaLabel(tile, lang, displayLabel);
-                const isContainsLockedOnly =
-                  tile.entry?.item.explanation.ruleCode ===
-                    "SR-TREE-CONTAINS-LOCKED" ||
-                  (tile.entry?.containsLockedDescendant === true &&
-                    tile.entry?.item.safetyLevel === "locked" &&
-                    !tile.entry.item.explanation.ruleCode.startsWith("SR-SYS-") &&
-                    !tile.entry.item.explanation.ruleCode.startsWith("SR-APP-"));
+                const containsLockedOnly = isContainsLockedFolder(tile.entry);
 
                 const safetyModifier =
                   tile.entry?.item.safetyLevel === "locked" &&
-                  !isContainsLockedOnly
-                    ? tile.toneIndex % 2 === 1
-                      ? "treemap-tile--locked treemap-tile--locked-alt"
-                      : "treemap-tile--locked"
+                  !containsLockedOnly
+                    ? "treemap-tile--locked"
                     : tile.entry?.item.safetyLevel === "safeToDelete"
                       ? "treemap-tile--safe"
                       : tile.entry?.item.safetyLevel === "checkFirst"
@@ -176,14 +230,15 @@ export function TreemapPanel({
                     )
                   : "";
 
+                const paperTier = tile.toneIndex % 3;
                 const className = [
                   "treemap-tile",
                   `treemap-tile--${density}`,
                   tile.isOthersBucket
                     ? "treemap-tile--others"
-                    : `treemap-tile--tone-${tile.toneIndex}`,
+                    : `treemap-tile--paper-${paperTier}`,
                   safetyModifier,
-                  isContainsLockedOnly ? "treemap-tile--contains-locked" : "",
+                  containsLockedOnly ? "treemap-tile--contains-locked" : "",
                   tile.entry?.hasChildren ? "treemap-tile--drillable" : "",
                   isFocused ? "treemap-tile--focused" : "",
                 ]
@@ -191,6 +246,13 @@ export function TreemapPanel({
                   .join(" ");
 
                 const isDir = tile.entry?.item.isDirectory ?? false;
+                const shareWidth = Math.min(
+                  100,
+                  Math.max(2, Number.isFinite(tile.sharePercent) ? tile.sharePercent : 0),
+                );
+                const showItemCount =
+                  tile.entry !== null &&
+                  (tile.entry.hasChildren || tile.entry.itemCount > 1);
 
                 return (
                   <div
@@ -219,65 +281,85 @@ export function TreemapPanel({
                           <div className="treemap-tile__top">
                             <span className="treemap-tile__name-wrap">
                               {tile.entry ? (
-                                isDir ? (
-                                  <FolderEntryIcon
-                                    size={15}
-                                    className="treemap-tile__icon"
-                                  />
-                                ) : (
-                                  <FileEntryIcon
-                                    size={15}
-                                    className="treemap-tile__icon"
-                                  />
-                                )
+                                <span
+                                  className="treemap-tile__icon-chip"
+                                  aria-hidden="true"
+                                >
+                                  {isDir ? (
+                                    <FolderEntryIcon
+                                      size={14}
+                                      className="treemap-tile__icon"
+                                    />
+                                  ) : (
+                                    <FileEntryIcon
+                                      size={14}
+                                      className="treemap-tile__icon"
+                                    />
+                                  )}
+                                </span>
                               ) : null}
                               <span className="treemap-tile__label">
                                 {displayLabel}
                               </span>
                             </span>
-                            {tile.entry?.hasChildren ? (
-                              <ChevronRightIcon
-                                size={14}
-                                className="treemap-tile__chevron"
-                              />
-                            ) : null}
-                          </div>
-
-                          <div className="treemap-tile__hero-metric">
-                            <span className="treemap-tile__size-hero num-tabular">
-                              {formatBytes(tile.sizeBytes, lang)}
-                            </span>
-                            <span className="treemap-tile__pct-pill num-tabular">
-                              {formatTilePercent(tile.sharePercent)}
-                            </span>
-                          </div>
-
-                          <div className="treemap-tile__footer">
-                            {tile.entry ? (
-                              <span
-                                className={`treemap-tile__status ${
-                                  isContainsLockedOnly
-                                    ? "treemap-tile__status--contains-locked"
-                                    : tile.entry.item.safetyLevel === "locked"
-                                      ? "treemap-tile__status--locked"
-                                      : tile.entry.item.safetyLevel ===
-                                          "safeToDelete"
-                                        ? "treemap-tile__status--safe"
-                                        : "treemap-tile__status--check"
-                                }`}
-                              >
-                                <SafetyStatusIcon
-                                  level={tile.entry.item.safetyLevel}
-                                  size={12}
+                            <span className="treemap-tile__top-right">
+                              <span className="treemap-tile__pct-pill num-tabular">
+                                {formatTilePercent(tile.sharePercent)}
+                              </span>
+                              {tile.entry?.hasChildren ? (
+                                <ChevronRightIcon
+                                  size={14}
+                                  className="treemap-tile__chevron"
                                 />
-                                <span>{safetyLabel}</span>
+                              ) : null}
+                            </span>
+                          </div>
+
+                          <div className="treemap-tile__bottom">
+                            <div className="treemap-tile__hero-metric">
+                              <span className="treemap-tile__size-hero num-tabular">
+                                {formatBytes(tile.sizeBytes, lang)}
                               </span>
-                            ) : null}
-                            {tile.entry?.hasChildren ? (
-                              <span className="treemap-tile__drill-cue">
-                                {t.folderMap.treemapOpenHint}
-                              </span>
-                            ) : null}
+                              {showItemCount && tile.entry ? (
+                                <span className="treemap-tile__items-meta num-tabular">
+                                  {t.folderMap.itemCountLabel(
+                                    tile.entry.itemCount.toLocaleString(locale),
+                                  )}
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <div
+                              className="treemap-tile__bar-track"
+                              aria-hidden="true"
+                            >
+                              <span
+                                className="treemap-tile__bar-fill"
+                                style={{ width: `${shareWidth}%` }}
+                              />
+                            </div>
+
+                            <div className="treemap-tile__footer">
+                              {tile.entry ? (
+                                <span
+                                  className={`treemap-tile__status ${getStatusClassName(
+                                    tile.entry,
+                                    containsLockedOnly,
+                                  )}`}
+                                >
+                                  <SafetyStatusIcon
+                                    level={tile.entry.item.safetyLevel}
+                                    size={12}
+                                  />
+                                  <span>{safetyLabel}</span>
+                                </span>
+                              ) : null}
+                              {tile.entry?.hasChildren ? (
+                                <span className="treemap-tile__drill-cue">
+                                  {t.folderMap.treemapOpenHint}
+                                </span>
+                              ) : null}
+                            </div>
                           </div>
                         </>
                       ) : density === "medium" ? (
@@ -308,30 +390,44 @@ export function TreemapPanel({
                               />
                             ) : null}
                           </div>
-                          <span className="treemap-tile__meta num-tabular">
-                            {formatBytes(tile.sizeBytes, lang)} ·{" "}
-                            {formatTilePercent(tile.sharePercent)}
-                          </span>
-                          {tile.entry ? (
-                            <span
-                              className={`treemap-tile__status ${
-                                isContainsLockedOnly
-                                  ? "treemap-tile__status--contains-locked"
-                                  : tile.entry.item.safetyLevel === "locked"
-                                    ? "treemap-tile__status--locked"
-                                    : tile.entry.item.safetyLevel ===
-                                        "safeToDelete"
-                                      ? "treemap-tile__status--safe"
-                                      : "treemap-tile__status--check"
-                              }`}
+
+                          <div className="treemap-tile__medium-body">
+                            <div
+                              className="treemap-tile__bar-track treemap-tile__bar-track--sm"
+                              aria-hidden="true"
                             >
-                              <SafetyStatusIcon
-                                level={tile.entry.item.safetyLevel}
-                                size={11}
+                              <span
+                                className="treemap-tile__bar-fill"
+                                style={{ width: `${shareWidth}%` }}
                               />
-                              <span>{safetyLabel}</span>
-                            </span>
-                          ) : null}
+                            </div>
+
+                            <div className="treemap-tile__medium-footer">
+                              <div className="treemap-tile__metric-inline num-tabular">
+                                <span className="treemap-tile__size-medium">
+                                  {formatBytes(tile.sizeBytes, lang)}
+                                </span>
+                                <span className="treemap-tile__pct-inline">
+                                  {formatTilePercent(tile.sharePercent)}
+                                </span>
+                              </div>
+
+                              {tile.entry ? (
+                                <span
+                                  className={`treemap-tile__status ${getStatusClassName(
+                                    tile.entry,
+                                    containsLockedOnly,
+                                  )}`}
+                                >
+                                  <SafetyStatusIcon
+                                    level={tile.entry.item.safetyLevel}
+                                    size={11}
+                                  />
+                                  <span>{safetyLabel}</span>
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
                         </>
                       ) : density === "compact" ? (
                         <>
@@ -339,7 +435,7 @@ export function TreemapPanel({
                             <span className="treemap-tile__label">
                               {displayLabel}
                             </span>
-                            {tile.entry && tile.width >= 14 ? (
+                            {tile.entry && tile.width >= 13 ? (
                               <span
                                 className="treemap-tile__compact-icon"
                                 aria-hidden="true"
@@ -351,45 +447,109 @@ export function TreemapPanel({
                               </span>
                             ) : null}
                           </div>
-                          <span className="treemap-tile__meta num-tabular">
-                            {tile.width >= 16
-                              ? `${formatBytes(tile.sizeBytes, lang)} · ${formatTilePercent(tile.sharePercent)}`
-                              : formatBytes(tile.sizeBytes, lang)}
-                          </span>
+                          <div className="treemap-tile__compact-metric num-tabular">
+                            <span className="treemap-tile__size-compact">
+                              {formatBytes(tile.sizeBytes, lang)}
+                            </span>
+                            {tile.width >= 15 ? (
+                              <span className="treemap-tile__pct-inline">
+                                {formatTilePercent(tile.sharePercent)}
+                              </span>
+                            ) : null}
+                          </div>
                         </>
                       ) : null}
                     </button>
                   </div>
                 );
               })}
+              </div>
             </div>
 
-            <div className="treemap-legend">
-              <span className="treemap-legend__item">
-                <span className="treemap-tile__status treemap-tile__status--safe treemap-legend__pill">
-                  <SafetyStatusIcon level="safeToDelete" size={11} />
-                  <span>{t.folderMap.treemapLegendSafe}</span>
-                </span>
-              </span>
-              <span className="treemap-legend__item">
-                <span className="treemap-tile__status treemap-tile__status--check treemap-legend__pill">
-                  <SafetyStatusIcon level="checkFirst" size={11} />
-                  <span>{t.safety.labels.checkFirst}</span>
-                </span>
-              </span>
-              <span className="treemap-legend__item">
-                <span className="treemap-tile__status treemap-tile__status--contains-locked treemap-legend__pill">
-                  <SafetyStatusIcon level="locked" size={11} />
-                  <span>
-                    {t.folderMap.treemapLegendContainsLocked} /{" "}
-                    {t.folderMap.treemapLegendLocked}
+            {focusedTile && focusedEntry ? (
+              <div
+                className="treemap-selection-bar"
+                role="region"
+                aria-label={focusedDisplayName}
+              >
+                <div className="treemap-selection-bar__info">
+                  <span
+                    className="treemap-selection-bar__icon"
+                    aria-hidden="true"
+                  >
+                    {focusedEntry.item.isDirectory ||
+                    focusedEntry.hasChildren ? (
+                      <FolderEntryIcon size={15} />
+                    ) : (
+                      <FileEntryIcon size={15} />
+                    )}
                   </span>
+                  <div className="treemap-selection-bar__text">
+                    <span className="treemap-selection-bar__name">
+                      {focusedDisplayName}
+                    </span>
+                    <span className="treemap-selection-bar__meta num-tabular">
+                      {formatBytes(focusedTile.sizeBytes, lang)} ·{" "}
+                      {formatTilePercent(focusedTile.sharePercent)}
+                    </span>
+                  </div>
+                  <span
+                    className={`treemap-tile__status ${getStatusClassName(
+                      focusedEntry,
+                      focusedContainsLockedOnly,
+                    )}`}
+                  >
+                    <SafetyStatusIcon
+                      level={focusedEntry.item.safetyLevel}
+                      size={11}
+                    />
+                    <span>{focusedSafetyLabel}</span>
+                  </span>
+                </div>
+
+                <div className="treemap-selection-bar__actions">
+                  {focusedEntry.hasChildren ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onDrillDown(focusedEntry)}
+                    >
+                      <FolderEntryIcon size={14} />
+                      <span>{t.folderMap.treemapOpenFolder}</span>
+                    </button>
+                  ) : null}
+                  {onInspectEntry ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => onInspectEntry(focusedEntry)}
+                    >
+                      <SafetyDrawerIcon size={14} />
+                      <span>{t.folderMap.treemapInspectDetails}</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="treemap-legend">
+              <span className="treemap-legend__item treemap-legend__item--safe">
+                <SafetyStatusIcon level="safeToDelete" size={13} />
+                <span>{t.folderMap.treemapLegendSafe}</span>
+              </span>
+              <span className="treemap-legend__item treemap-legend__item--check">
+                <SafetyStatusIcon level="checkFirst" size={13} />
+                <span>{t.safety.labels.checkFirst}</span>
+              </span>
+              <span className="treemap-legend__item treemap-legend__item--locked">
+                <SafetyStatusIcon level="locked" size={13} />
+                <span>
+                  {t.folderMap.treemapLegendContainsLocked} /{" "}
+                  {t.folderMap.treemapLegendLocked}
                 </span>
               </span>
               <span className="treemap-legend__note">
-                {isId
-                  ? "Warna kotak membedakan tiap folder."
-                  : "Tile colors distinguish folders."}
+                {t.folderMap.treemapLegendNote}
               </span>
             </div>
           </>

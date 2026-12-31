@@ -258,17 +258,19 @@ export const en = {
     showingRows: (shown: number, total: number) =>
       `Showing ${shown} of ${total} items`,
     treemapTitle: "Visual Folder Map",
-    treemapHint:
-      "Click a tile for details in the right panel. Double-click a folder to open it.",
+    treemapHint: "Click a tile to select. Double-click a folder to open it.",
     treemapShow: "Show Map",
     treemapHide: "Hide Map",
     treemapOthersLabel: (count: number) => `Others (${count} items)`,
     treemapOthersHint: "Smaller items grouped together",
     treemapOpenHint: "Double-click to open",
+    treemapOpenFolder: "Open Folder",
+    treemapInspectDetails: "Inspect Details",
     treemapLegendSafe: "Safe to Delete",
     treemapLegendCheck: "Folder / Check First (2x click)",
     treemapLegendContainsLocked: "Contains Locked",
     treemapLegendLocked: "System / Active App",
+    treemapLegendNote: "Color highlights safety status and active selection.",
   },
   history: {
     title: "Cleanup History",

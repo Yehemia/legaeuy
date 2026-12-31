@@ -78,6 +78,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
     selectionSummary,
     startScan,
     setSearchQuery,
+    setInspectorOpen,
     focusItem,
     toggleSelectItem,
     registerFolderMapItems,
@@ -704,6 +705,10 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
         onFocusEntry={(entry) => focusItem(entry.item.id)}
         onDrillDown={handleDrillDown}
         onFocusOthers={handleFocusOthers}
+        onInspectEntry={(entry) => {
+          focusItem(entry.item.id);
+          setInspectorOpen(true);
+        }}
       />
 
       <section

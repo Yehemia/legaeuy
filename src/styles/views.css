@@ -1123,12 +1123,13 @@
   gap: var(--space-3);
 }
 
-/* Squarified Treemap Panel */
+/* Squarified Treemap Panel (Warm Paper & Safety-Coded architectural cards) */
 .treemap-panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  box-shadow: var(--shadow-card);
   flex-shrink: 0;
 }
 
@@ -1148,14 +1149,15 @@
 }
 
 .treemap-panel__title {
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .treemap-panel__hint {
   margin: 0;
   font-size: var(--text-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .treemap-panel__empty {
@@ -1168,55 +1170,68 @@
 }
 
 .treemap-canvas {
-  position: relative;
   width: 100%;
-  height: clamp(180px, 26vh, 240px);
+  height: clamp(224px, 30vh, 288px);
+  padding: 4px;
   border-radius: var(--radius-card);
-  background-color: var(--bg-well);
+  background-color: var(--treemap-tray-bg);
   border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 2px rgba(30, 27, 24, 0.06);
   overflow: hidden;
 }
 
+.treemap-canvas__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+[data-theme="darkLiquidGlass"] .treemap-canvas {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.36);
+}
+
 .treemap-slot {
-  padding: 3px;
+  padding: 4px;
   box-sizing: border-box;
 }
 
 .treemap-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: flex-start;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 6px;
   width: 100%;
   height: 100%;
-  padding: 8px 10px;
+  padding: 10px 12px;
   margin: 0;
-  border: 1px solid var(--treemap-tone-0-border);
-  border-radius: var(--radius-control);
-  background-color: var(--treemap-tone-0-bg);
-  color: var(--treemap-tone-0-fg);
+  border: 1px solid var(--treemap-paper-border);
+  border-radius: var(--radius-btn);
+  background-color: var(--treemap-paper-0);
+  color: var(--treemap-paper-fg);
+  box-shadow: var(--treemap-paper-shadow);
   font-family: inherit;
   text-align: left;
   overflow: hidden;
-  transition: filter var(--motion-fast), border-color var(--motion-fast),
-    transform var(--motion-fast);
+  transition: background-color var(--motion-fast),
+    border-color var(--motion-fast), box-shadow var(--motion-fast),
+    transform 120ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .treemap-tile--hero {
-  padding: 12px 14px;
-  justify-content: space-between;
+  padding: 14px 16px;
+  gap: var(--space-3);
 }
 
 .treemap-tile--medium {
-  padding: 8px 10px;
-  gap: 2px;
-  justify-content: space-between;
+  padding: 10px 12px;
+  gap: 6px;
 }
 
 .treemap-tile--compact {
-  padding: 6px 9px;
-  gap: 2px;
+  padding: 8px 10px;
+  gap: 3px;
   justify-content: center;
 }
 
@@ -1224,97 +1239,22 @@
   padding: 0;
 }
 
-.treemap-tile:hover {
-  filter: brightness(1.06);
-  border-color: var(--text-secondary);
-  z-index: 2;
+.treemap-tile--paper-0 {
+  background-color: var(--treemap-paper-0);
 }
 
-[data-theme="cleanAiryLight"] .treemap-tile:hover {
-  filter: brightness(0.96);
-  border-color: var(--text-secondary);
+.treemap-tile--paper-1 {
+  background-color: var(--treemap-paper-1);
 }
 
-.treemap-tile:active:not(:disabled) {
-  transform: scale(0.992);
-}
-
-.treemap-tile:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-  z-index: 4;
-}
-
-.treemap-tile--focused {
-  border-color: var(--focus-ring);
-  box-shadow: inset 0 0 0 1px var(--focus-ring);
-  z-index: 3;
-}
-
-.treemap-tile--tone-0 {
-  background-color: var(--treemap-tone-0-bg);
-  color: var(--treemap-tone-0-fg);
-  border-color: var(--treemap-tone-0-border);
-}
-
-.treemap-tile--tone-1 {
-  background-color: var(--treemap-tone-1-bg);
-  color: var(--treemap-tone-1-fg);
-  border-color: var(--treemap-tone-1-border);
-}
-
-.treemap-tile--tone-2 {
-  background-color: var(--treemap-tone-2-bg);
-  color: var(--treemap-tone-2-fg);
-  border-color: var(--treemap-tone-2-border);
-}
-
-.treemap-tile--tone-3 {
-  background-color: var(--treemap-tone-3-bg);
-  color: var(--treemap-tone-3-fg);
-  border-color: var(--treemap-tone-3-border);
-}
-
-.treemap-tile--tone-4 {
-  background-color: var(--treemap-tone-4-bg);
-  color: var(--treemap-tone-4-fg);
-  border-color: var(--treemap-tone-4-border);
-}
-
-.treemap-tile--tone-5 {
-  background-color: var(--treemap-tone-5-bg);
-  color: var(--treemap-tone-5-fg);
-  border-color: var(--treemap-tone-5-border);
-}
-
-.treemap-tile--tone-6 {
-  background-color: var(--treemap-tone-6-bg);
-  color: var(--treemap-tone-6-fg);
-  border-color: var(--treemap-tone-6-border);
-}
-
-.treemap-tile--tone-7 {
-  background-color: var(--treemap-tone-7-bg);
-  color: var(--treemap-tone-7-fg);
-  border-color: var(--treemap-tone-7-border);
-}
-
-.treemap-tile--tone-8 {
-  background-color: var(--treemap-tone-8-bg);
-  color: var(--treemap-tone-8-fg);
-  border-color: var(--treemap-tone-8-border);
-}
-
-.treemap-tile--tone-9 {
-  background-color: var(--treemap-tone-9-bg);
-  color: var(--treemap-tone-9-fg);
-  border-color: var(--treemap-tone-9-border);
+.treemap-tile--paper-2 {
+  background-color: var(--treemap-paper-2);
 }
 
 .treemap-tile--safe {
-  background-color: var(--treemap-tone-0-bg);
-  color: var(--treemap-tone-0-fg);
-  border-color: var(--safe-border);
+  background-color: var(--treemap-safe-bg);
+  color: var(--treemap-safe-fg);
+  border-color: var(--treemap-safe-border);
 }
 
 .treemap-tile--locked {
@@ -1323,17 +1263,54 @@
   border-color: var(--treemap-locked-border);
 }
 
-.treemap-tile--locked-alt {
-  background-color: var(--treemap-locked-alt-bg);
-  color: var(--treemap-locked-alt-fg);
-  border-color: var(--treemap-locked-alt-border);
-}
-
 .treemap-tile--others {
   background-color: var(--treemap-others-bg);
   color: var(--treemap-others-fg);
   border-color: var(--treemap-others-border);
   border-style: dashed;
+  box-shadow: none;
+}
+
+.treemap-tile:hover {
+  background-color: var(--treemap-paper-hover);
+  border-color: var(--text-secondary);
+  box-shadow: var(--treemap-paper-shadow-hover);
+  z-index: 2;
+}
+
+.treemap-tile--safe:hover {
+  background-color: var(--treemap-safe-hover);
+  border-color: var(--safe-text);
+}
+
+.treemap-tile--locked:hover {
+  background-color: var(--treemap-locked-hover);
+  border-color: var(--locked-text);
+}
+
+.treemap-tile--others:hover {
+  background-color: var(--treemap-others-hover);
+  border-color: var(--text-secondary);
+}
+
+.treemap-tile:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.treemap-tile:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  z-index: 4;
+}
+
+.treemap-tile--focused,
+.treemap-tile--focused:hover {
+  background-color: var(--treemap-focused-bg);
+  color: var(--treemap-focused-fg);
+  border-color: var(--treemap-focused-border);
+  box-shadow: inset 0 0 0 1px var(--treemap-focused-border),
+    var(--treemap-paper-shadow-hover);
+  z-index: 3;
 }
 
 .treemap-tile__top {
@@ -1342,32 +1319,80 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
+}
+
+.treemap-tile__top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.treemap-tile__name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.treemap-tile__icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background-color: var(--treemap-icon-bg);
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.treemap-tile--safe .treemap-tile__icon-chip {
+  background-color: var(--safe-bg);
+  color: var(--safe-text);
+}
+
+.treemap-tile--locked .treemap-tile__icon-chip {
+  background-color: var(--locked-bg);
+  color: var(--locked-text);
+}
+
+.treemap-tile--focused .treemap-tile__icon-chip {
+  background-color: var(--accent-subtle);
+  color: var(--accent-subtle-text);
+}
+
+.treemap-tile__icon {
+  flex-shrink: 0;
+}
+
+.treemap-tile__chevron {
+  flex-shrink: 0;
+  color: var(--treemap-paper-meta);
+  transition: transform var(--motion-fast), color var(--motion-fast);
+}
+
+.treemap-tile:hover .treemap-tile__chevron {
+  transform: translateX(2px);
+  color: currentColor;
 }
 
 .treemap-tile__compact-icon {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  opacity: 0.78;
+  color: var(--treemap-paper-meta);
 }
 
-.treemap-tile__name-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+.treemap-tile--safe .treemap-tile__compact-icon {
+  color: var(--safe-text);
 }
 
-.treemap-tile__icon {
-  flex-shrink: 0;
-  opacity: 0.86;
-}
-
-.treemap-tile__chevron {
-  flex-shrink: 0;
-  opacity: 0.72;
+.treemap-tile--locked .treemap-tile__compact-icon,
+.treemap-tile--contains-locked .treemap-tile__compact-icon {
+  color: var(--locked-text);
 }
 
 .treemap-tile__label {
@@ -1381,100 +1406,166 @@
 }
 
 .treemap-tile--hero .treemap-tile__label {
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
+  letter-spacing: -0.015em;
+}
+
+.treemap-tile__bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: auto;
+  min-width: 0;
 }
 
 .treemap-tile__hero-metric {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-2);
-  margin: auto 0;
-  padding: var(--space-2) 0;
+  gap: var(--space-2) var(--space-3);
 }
 
 .treemap-tile__size-hero {
-  font-size: clamp(1.35rem, 2.3vw, 1.9rem);
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.treemap-tile__items-meta {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--treemap-paper-meta);
+}
+
+.treemap-tile--safe .treemap-tile__items-meta {
+  color: var(--treemap-safe-meta);
+}
+
+.treemap-tile--locked .treemap-tile__items-meta {
+  color: var(--treemap-locked-meta);
+}
+
+.treemap-tile--focused .treemap-tile__items-meta {
+  color: var(--treemap-focused-meta);
 }
 
 .treemap-tile__pct-pill {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
-  border-radius: var(--radius-badge);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background-color: rgba(0, 0, 0, 0.24);
-  color: inherit;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--treemap-icon-bg);
+  color: var(--treemap-paper-meta);
   font-size: var(--text-xs);
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
-[data-theme="cleanAiryLight"] .treemap-tile__pct-pill {
-  border-color: rgba(26, 31, 29, 0.14);
-  background-color: rgba(255, 255, 255, 0.68);
+.treemap-tile--focused .treemap-tile__pct-pill {
+  border-color: var(--accent-border);
+  background-color: var(--accent-subtle);
+  color: var(--accent-subtle-text);
 }
 
-.treemap-tile__meta {
-  max-width: 100%;
-  flex-shrink: 0;
-  font-size: 0.7rem;
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--treemap-tone-0-meta);
+.treemap-tile__bar-track {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--treemap-bar-track);
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.treemap-tile__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--treemap-bar-fill);
+  transition: width 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.treemap-tile--safe .treemap-tile__bar-fill {
+  background-color: var(--treemap-safe-bar);
+}
+
+.treemap-tile--locked .treemap-tile__bar-fill {
+  background-color: var(--treemap-locked-bar);
+}
+
+.treemap-tile--focused .treemap-tile__bar-fill {
+  background-color: var(--treemap-focused-bar);
+}
+
+.treemap-tile__bar-track--sm {
+  height: 3px;
+}
+
+.treemap-tile__medium-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  width: 100%;
+  margin-top: auto;
+  min-width: 0;
+}
+
+.treemap-tile__medium-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.treemap-tile__metric-inline,
+.treemap-tile__compact-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  overflow: hidden;
   white-space: nowrap;
 }
 
-.treemap-tile--tone-1 .treemap-tile__meta {
-  color: var(--treemap-tone-1-meta);
+.treemap-tile__size-medium {
+  font-size: var(--text-base);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
 }
 
-.treemap-tile--tone-2 .treemap-tile__meta {
-  color: var(--treemap-tone-2-meta);
+.treemap-tile__size-compact {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1.25;
 }
 
-.treemap-tile--tone-3 .treemap-tile__meta {
-  color: var(--treemap-tone-3-meta);
+.treemap-tile__pct-inline {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--treemap-paper-meta);
 }
 
-.treemap-tile--tone-4 .treemap-tile__meta {
-  color: var(--treemap-tone-4-meta);
+.treemap-tile--safe .treemap-tile__pct-inline {
+  color: var(--treemap-safe-meta);
 }
 
-.treemap-tile--tone-5 .treemap-tile__meta {
-  color: var(--treemap-tone-5-meta);
-}
-
-.treemap-tile--tone-6 .treemap-tile__meta {
-  color: var(--treemap-tone-6-meta);
-}
-
-.treemap-tile--tone-7 .treemap-tile__meta {
-  color: var(--treemap-tone-7-meta);
-}
-
-.treemap-tile--tone-8 .treemap-tile__meta {
-  color: var(--treemap-tone-8-meta);
-}
-
-.treemap-tile--tone-9 .treemap-tile__meta {
-  color: var(--treemap-tone-9-meta);
-}
-
-.treemap-tile--locked .treemap-tile__meta {
+.treemap-tile--locked .treemap-tile__pct-inline {
   color: var(--treemap-locked-meta);
 }
 
-.treemap-tile--locked-alt .treemap-tile__meta {
-  color: var(--treemap-locked-alt-meta);
+.treemap-tile--focused .treemap-tile__pct-inline {
+  color: var(--treemap-focused-meta);
 }
 
-.treemap-tile--others .treemap-tile__meta {
+.treemap-tile--others .treemap-tile__pct-inline {
   color: var(--treemap-others-meta);
 }
 
@@ -1495,7 +1586,7 @@
   gap: 4px;
   max-width: 100%;
   padding: 2px 7px;
-  border-radius: var(--radius-badge);
+  border-radius: 6px;
   font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1.25;
@@ -1528,29 +1619,106 @@
 }
 
 .treemap-tile__drill-cue {
-  font-size: 0.6875rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  opacity: 0.8;
+  color: var(--treemap-paper-meta);
   white-space: nowrap;
 }
 
-.treemap-legend {
+.treemap-tile--focused .treemap-tile__drill-cue {
+  color: var(--treemap-focused-meta);
+}
+
+/* Focused Selection Quick-Action Strip below the Treemap */
+.treemap-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--accent-border);
+  background-color: var(--bg-card-elevated);
+}
+
+.treemap-selection-bar__info {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.treemap-selection-bar__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-badge);
+  background-color: var(--accent-subtle);
+  color: var(--accent-subtle-text);
+  flex-shrink: 0;
+}
+
+.treemap-selection-bar__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.treemap-selection-bar__name {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.treemap-selection-bar__meta {
   font-size: var(--text-xs);
-  color: var(--text-muted);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.treemap-selection-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Quiet semantic legend (plain icon + text, never fake pill buttons) */
+.treemap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
 }
 
 .treemap-legend__item {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
+  font-weight: 600;
 }
 
-.treemap-legend__pill {
-  padding: 1px 7px;
-  font-size: 0.6875rem;
+.treemap-legend__item--safe {
+  color: var(--safe-text);
+}
+
+.treemap-legend__item--check {
+  color: var(--check-text);
+}
+
+.treemap-legend__item--locked {
+  color: var(--locked-text);
 }
 
 .treemap-legend__note {

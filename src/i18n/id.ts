@@ -260,17 +260,19 @@ export const id: TranslationDict = {
     showingRows: (shown: number, total: number) =>
       `Menampilkan ${shown} dari ${total} item`,
     treemapTitle: "Peta Visual Folder",
-    treemapHint:
-      "Klik kotak untuk detail di panel kanan. Klik dua kali folder untuk membuka isinya.",
+    treemapHint: "Klik kotak untuk memilih. Klik dua kali folder untuk membukanya.",
     treemapShow: "Tampilkan Peta",
     treemapHide: "Sembunyikan Peta",
     treemapOthersLabel: (count: number) => `Lainnya (${count} item)`,
     treemapOthersHint: "Item kecil yang digabungkan",
     treemapOpenHint: "Klik 2x buka",
+    treemapOpenFolder: "Buka Folder",
+    treemapInspectDetails: "Lihat Detail",
     treemapLegendSafe: "Aman Dihapus",
     treemapLegendCheck: "Folder / Cek Dulu (klik 2x masuk)",
     treemapLegendContainsLocked: "Berisi Terkunci",
     treemapLegendLocked: "Sistem / Aplikasi Aktif",
+    treemapLegendNote: "Warna menandai status keamanan dan pilihan aktif.",
   },
   history: {
     title: "Riwayat Pembersihan",
