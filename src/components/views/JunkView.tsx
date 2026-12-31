@@ -56,6 +56,7 @@ export function JunkView() {
     state,
     selectionSummary,
     startScan,
+    setSearchQuery,
     selectAllSafeJunk,
     selectItemsByIds,
     clearCategorySelection,
@@ -183,22 +184,62 @@ export function JunkView() {
     selectItemsByIds(filteredSelectableSafeIds);
   };
 
+  const handleResetFilters = () => {
+    setCategoryFilter("all");
+    if (state.searchQuery) {
+      setSearchQuery("");
+    }
+  };
+
   return (
     <div className="ledger-view-layout">
-      <section className="surface-card ledger-control-bar">
-        <div>
-          <p className="view-toolbar__title num-tabular">
-            {t.common.items(filteredItems.length)} ({formatBytes(totalJunkBytes)})
-          </p>
-          <p className="view-toolbar__sub num-tabular">
-            {t.junk.selectedInfo(
-              selectionSummary.byCategory.junk.count,
-              formatBytes(selectionSummary.byCategory.junk.bytes),
-            )}
-          </p>
+      <section className="surface-card ledger-control-bar ledger-control-bar--stacked">
+        <div className="ledger-control-bar__top">
+          <div>
+            <p className="view-toolbar__title num-tabular">
+              {t.common.items(filteredItems.length)} (
+              {formatBytes(totalJunkBytes)})
+            </p>
+            <p className="view-toolbar__sub num-tabular">
+              {t.junk.selectedInfo(
+                selectionSummary.byCategory.junk.count,
+                formatBytes(selectionSummary.byCategory.junk.bytes),
+              )}
+            </p>
+          </div>
+
+          <div className="action-row">
+            {isFiltered ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={filteredSelectableSafeIds.length === 0}
+                onClick={handleSelectFilteredSafe}
+              >
+                {t.junk.selectSafeVisible} (
+                {filteredSelectableSafeIds.length.toLocaleString(locale)})
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={state.scanResult.junkItems.length === 0}
+              onClick={selectAllSafeJunk}
+            >
+              {isId ? "Pilih Semua Sampah Aman" : "Select All Safe Junk"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={selectionSummary.byCategory.junk.count === 0}
+              onClick={() => clearCategorySelection("junk")}
+            >
+              {t.common.clearSelection}
+            </button>
+          </div>
         </div>
 
-        <div className="ledger-toolbar-controls">
+        <div className="ledger-control-bar__filters">
           <div
             className="filter-tab-bar"
             role="tablist"
@@ -239,36 +280,6 @@ export function JunkView() {
             </select>
           </label>
         </div>
-
-        <div className="action-row">
-          {isFiltered ? (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={filteredSelectableSafeIds.length === 0}
-              onClick={handleSelectFilteredSafe}
-            >
-              {t.junk.selectSafeVisible} (
-              {filteredSelectableSafeIds.length.toLocaleString(locale)})
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={state.scanResult.junkItems.length === 0}
-            onClick={selectAllSafeJunk}
-          >
-            {isId ? "Pilih Semua Sampah Aman" : "Select All Safe Junk"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={selectionSummary.byCategory.junk.count === 0}
-            onClick={() => clearCategorySelection("junk")}
-          >
-            {t.common.clearSelection}
-          </button>
-        </div>
       </section>
 
       {categoryFilter === "dev" ? (
@@ -287,8 +298,24 @@ export function JunkView() {
       <VirtualFileList
         items={filteredItems}
         ariaLabel={t.junk.title}
-        emptyTitle={isFiltered ? t.junk.emptyFilter : t.junk.emptyClean}
+        emptyTitle={
+          isFiltered
+            ? isId
+              ? "Tidak ada hasil yang cocok"
+              : "No matching items"
+            : isId
+              ? "Lokasi sudah bersih"
+              : "All clear"
+        }
         emptyDescription={isFiltered ? t.junk.emptyFilter : t.junk.emptyClean}
+        emptyAction={
+          isFiltered
+            ? {
+                label: isId ? "Reset filter" : "Reset filters",
+                onClick: handleResetFilters,
+              }
+            : undefined
+        }
       />
     </div>
   );

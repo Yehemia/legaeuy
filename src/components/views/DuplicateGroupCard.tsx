@@ -95,91 +95,89 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
         </div>
       ) : null}
 
-      <div className="ledger-sheet ledger-sheet--auto">
-        <ul className="finding-list">
-          {orderedMembers.map((member) => {
-            const isKept = member.id === keptId;
-            const isFocused = state.focusedItemId === member.id;
-            const isSelected = selectedIdSet.has(member.id);
-            const selectable = isSelected || isItemSelectable(member.id);
-            const checkboxDisabled = (!allowDeleteAll && isKept) || !selectable;
+      <ul className="finding-list">
+        {orderedMembers.map((member) => {
+          const isKept = member.id === keptId;
+          const isFocused = state.focusedItemId === member.id;
+          const isSelected = selectedIdSet.has(member.id);
+          const selectable = isSelected || isItemSelectable(member.id);
+          const checkboxDisabled = (!allowDeleteAll && isKept) || !selectable;
 
-            return (
-              <li
-                key={member.id}
-                className={`finding-row dup-member-row${
-                  isKept ? " dup-member-row--kept" : ""
-                }${isFocused ? " finding-row--focused" : ""}`}
+          return (
+            <li
+              key={member.id}
+              className={`finding-row dup-member-row${
+                isKept ? " dup-member-row--kept" : ""
+              }${isFocused ? " finding-row--focused" : ""}`}
+            >
+              <label
+                className={`sr-checkbox-hit${checkboxDisabled ? " sr-checkbox-hit--disabled" : ""}`}
               >
-                <label
-                  className={`sr-checkbox-hit${checkboxDisabled ? " sr-checkbox-hit--disabled" : ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    className="sr-checkbox"
-                    aria-label={
-                      isKept && !allowDeleteAll
-                        ? `${member.displayName} (${t.duplicates.keepOriginal})`
-                        : `${t.common.select} ${member.displayName}`
+                <input
+                  type="checkbox"
+                  className="sr-checkbox"
+                  aria-label={
+                    isKept && !allowDeleteAll
+                      ? `${member.displayName} (${t.duplicates.keepOriginal})`
+                      : `${t.common.select} ${member.displayName}`
+                  }
+                  checked={isSelected}
+                  disabled={checkboxDisabled}
+                  onChange={() => toggleSelectItem(member.id)}
+                />
+              </label>
+
+              <button
+                type="button"
+                className="finding-row__select-btn"
+                aria-pressed={isFocused}
+                onClick={() => focusItem(member.id)}
+              >
+                <span className="finding-row__name">{member.displayName}</span>
+                <span className="finding-row__path" title={member.path}>
+                  {member.parentDir || member.path}
+                </span>
+              </button>
+
+              {isKept ? (
+                <div className="dup-member-actions">
+                  <span
+                    className={
+                      allowDeleteAll
+                        ? "kept-pill kept-pill--unlocked"
+                        : "kept-pill"
                     }
-                    checked={isSelected}
-                    disabled={checkboxDisabled}
-                    onChange={() => toggleSelectItem(member.id)}
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  className="finding-row__select-btn"
-                  aria-pressed={isFocused}
-                  onClick={() => focusItem(member.id)}
-                >
-                  <span className="finding-row__name">{member.displayName}</span>
-                  <span className="finding-row__path">
-                    {member.parentDir || member.path}
+                  >
+                    {allowDeleteAll
+                      ? isId
+                        ? "Salinan Asli (Terbuka)"
+                        : "Original (Unlocked)"
+                      : t.duplicates.keepOriginal}
                   </span>
-                </button>
-
-                {isKept ? (
-                  <div className="dup-member-actions">
-                    <span
-                      className={
-                        allowDeleteAll
-                          ? "kept-pill kept-pill--unlocked"
-                          : "kept-pill"
-                      }
-                    >
-                      {allowDeleteAll
-                        ? isId
-                          ? "Salinan Asli (Terbuka)"
-                          : "Original (Unlocked)"
-                        : t.duplicates.keepOriginal}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="dup-member-actions">
-                    {member.safetyLevel !== "safeToDelete" ? (
-                      <SafetyBadge
-                        level={member.safetyLevel}
-                        ruleCode={member.explanation.ruleCode}
-                      />
-                    ) : null}
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() =>
-                        setDuplicateKeptItem(group.groupId, member.id)
-                      }
-                    >
-                      {t.duplicates.setAsOriginal}
-                    </button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+                </div>
+              ) : (
+                <div className="dup-member-actions">
+                  {member.safetyLevel !== "safeToDelete" ? (
+                    <SafetyBadge
+                      level={member.safetyLevel}
+                      ruleCode={member.explanation.ruleCode}
+                    />
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      setDuplicateKeptItem(group.groupId, member.id)
+                    }
+                  >
+                    {t.duplicates.setAsOriginal}
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

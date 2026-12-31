@@ -313,7 +313,7 @@
 
 .finding-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto 96px;
+  grid-template-columns: 44px minmax(0, 1fr) 152px 96px;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-4);
@@ -322,7 +322,12 @@
   transition: background-color var(--motion-fast);
 }
 
-.finding-row:last-child {
+.finding-row > .safety-badge {
+  justify-self: start;
+}
+
+.finding-list > .finding-row:last-child,
+.finding-list > li:last-child > .finding-row {
   border-bottom: none;
 }
 
@@ -336,7 +341,7 @@
 }
 
 .finding-row--compact {
-  grid-template-columns: minmax(0, 1fr) auto 96px;
+  grid-template-columns: minmax(0, 1fr) 152px 96px;
 }
 
 .finding-row__select-btn {
@@ -414,7 +419,7 @@
   font-size: var(--text-sm);
 }
 
-@container workspace (max-width: 560px) {
+@container workspace (max-width: 620px) {
   .finding-row {
     grid-template-columns: 44px minmax(0, 1fr);
     gap: var(--space-2);
