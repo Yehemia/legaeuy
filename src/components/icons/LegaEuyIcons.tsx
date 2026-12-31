@@ -307,7 +307,7 @@ export function SettingsIcon({ size = 20, className }: IconProps) {
       className={className}
     >
       <path
-        d="M3 6H17M3 14H17"
+        d="M3 6H4.8M9.2 6H17M3 14H10.8M15.2 14H17"
         stroke="currentColor"
         strokeWidth="1.6"
         strokeLinecap="round"
@@ -316,7 +316,6 @@ export function SettingsIcon({ size = 20, className }: IconProps) {
         cx="7"
         cy="6"
         r="2.2"
-        fill="var(--bg-card)"
         stroke="currentColor"
         strokeWidth="1.6"
       />
@@ -324,7 +323,6 @@ export function SettingsIcon({ size = 20, className }: IconProps) {
         cx="13"
         cy="14"
         r="2.2"
-        fill="var(--bg-card)"
         stroke="currentColor"
         strokeWidth="1.6"
       />

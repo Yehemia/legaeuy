@@ -102,6 +102,7 @@ export function IconRail() {
 
       <div className="icon-rail__group">
         {UTILITY_NAV.map(renderButton)}
+        <span className="icon-rail__divider" aria-hidden="true" />
         <button
           type="button"
           className="rail-expand-btn"

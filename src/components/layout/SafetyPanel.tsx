@@ -116,7 +116,7 @@ export function SafetyPanel() {
         ) : null}
 
         {excludeError ? (
-          <div className="safety-panel__notice" role="alert">
+          <div className="safety-panel__error" role="alert">
             {excludeError}
           </div>
         ) : null}
@@ -124,7 +124,7 @@ export function SafetyPanel() {
         {!focusedItem || !localizedExplain ? (
           <div className="safety-panel__empty">
             <p className="safety-panel__empty-title">{t.safety.emptyTitle}</p>
-            <p style={{ margin: 0 }}>{t.safety.emptyBody}</p>
+            <p className="safety-panel__empty-body">{t.safety.emptyBody}</p>
           </div>
         ) : (
           <>
@@ -140,15 +140,12 @@ export function SafetyPanel() {
 
             <h3 className="safety-panel__item-name">{focusedDisplayName}</h3>
 
-            <section
-              className="safety-panel__explain-box"
-              aria-label={t.safety.panelAriaLabel}
-            >
+            <div className="safety-panel__explain-box">
               <p className="safety-panel__headline">
                 {localizedExplain.headline}
               </p>
               <p className="safety-panel__detail">{localizedExplain.detail}</p>
-            </section>
+            </div>
 
             <dl className="safety-panel__meta">
               {focusedItem.explanation.owningAppName ? (

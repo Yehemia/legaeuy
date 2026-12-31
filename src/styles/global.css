@@ -27,6 +27,46 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Theme browser surfaces: selection, caret, links, and scrollbars */
+::selection {
+  background-color: var(--accent-primary);
+  color: var(--accent-primary-text);
+}
+
+input,
+textarea {
+  caret-color: var(--accent-primary);
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-control) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--border-control);
+}
+
 /* Base interaction affordances (R-39) */
 a[href],
 button:not(:disabled),
@@ -179,13 +219,19 @@ input:disabled,
 }
 
 .btn:disabled {
-  opacity: 0.62;
+  opacity: 1;
+  background-color: var(--bg-well);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+  box-shadow: none;
 }
 
 .btn-danger-outline:disabled {
-  opacity: 0.72;
-  background-color: var(--bg-well);
-  border-color: var(--border-control);
+  opacity: 1;
+  background-color: transparent;
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+  box-shadow: none;
 }
 
 .btn-block {
