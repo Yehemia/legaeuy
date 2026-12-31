@@ -135,7 +135,6 @@ export function TreemapPanel({
               className="treemap-canvas"
               role="group"
               aria-label={t.folderMap.treemapTitle}
-              style={{ position: "relative" }}
             >
               {tiles.map((tile) => {
                 const isFocused =
@@ -365,7 +364,7 @@ export function TreemapPanel({
               })}
             </div>
 
-            <div className="treemap-legend" aria-label={t.folderMap.treemapTitle}>
+            <div className="treemap-legend">
               <span className="treemap-legend__item">
                 <span className="treemap-tile__status treemap-tile__status--safe treemap-legend__pill">
                   <SafetyStatusIcon level="safeToDelete" size={11} />

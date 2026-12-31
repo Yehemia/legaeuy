@@ -77,6 +77,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
     selectedIdSet,
     selectionSummary,
     startScan,
+    setSearchQuery,
     focusItem,
     toggleSelectItem,
     registerFolderMapItems,
@@ -241,7 +242,9 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
         setErrorMessage(
           error instanceof Error
             ? error.message
-            : "Gagal memuat daftar isi folder dari pemindai.",
+            : isId
+              ? "Gagal memuat daftar isi folder dari pemindai."
+              : "Failed to load folder contents from scanner.",
         );
       } finally {
         if (seq === requestSeqRef.current) {
@@ -254,7 +257,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
         }
       }
     },
-    [getFolderChildren, registerFolderMapItems, rootNodeId, scanId],
+    [getFolderChildren, isId, registerFolderMapItems, rootNodeId, scanId],
   );
 
   // Initial load whenever scanId or rootNodeId changes
@@ -339,11 +342,11 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
     );
     if (sortMode === "nameAsc") {
       return [...filtered].sort((a, b) =>
-        a.item.displayName.localeCompare(b.item.displayName, "id-ID"),
+        a.item.displayName.localeCompare(b.item.displayName, locale),
       );
     }
     return [...filtered].sort((a, b) => b.item.sizeBytes - a.item.sizeBytes);
-  }, [loadedChildren, sortMode, state.searchQuery]);
+  }, [lang, loadedChildren, locale, sortMode, state.searchQuery]);
 
   const isSearching = state.searchQuery.trim().length > 0;
 
@@ -460,8 +463,23 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
   const handleRowKeyDown = (
     event: ReactKeyboardEvent<HTMLButtonElement>,
     entry: FolderMapEntry,
+    index: number,
   ) => {
-    if (event.key === "Enter" && entry.hasChildren) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      const next = displayedEntries[index + 1];
+      if (next) {
+        focusItem(next.item.id);
+        rowButtonRefs.current.get(next.item.id)?.focus();
+      }
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      const prev = displayedEntries[index - 1];
+      if (prev) {
+        focusItem(prev.item.id);
+        rowButtonRefs.current.get(prev.item.id)?.focus();
+      }
+    } else if (event.key === "Enter" && entry.hasChildren) {
       event.preventDefault();
       handleDrillDown(entry);
     }
@@ -540,6 +558,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
           <button
             type="button"
             className="btn btn-secondary btn-sm folder-map-up-btn"
+            title={t.folderMap.upAriaLabel}
             disabled={!canGoUp || isLoading}
             onClick={handleGoUp}
           >
@@ -702,25 +721,40 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
 
         <div className="folder-map-ledger__scroll">
           {isLoading && loadedChildren.length === 0 ? (
-            <div className="folder-map-ledger__state" role="status">
-              {t.folderMap.loading}
+            <div
+              className="folder-map-ledger__state folder-map-ledger__loading"
+              role="status"
+            >
+              <span className="scan-phase-indicator" aria-hidden="true" />
+              <span>{t.folderMap.loading}</span>
             </div>
           ) : visibleEntries.length === 0 ? (
             <div className="folder-map-ledger__state">
               <p className="empty-state-card__title">
-                {state.searchQuery
-                  ? t.folderMap.emptySearch
-                  : t.folderMap.emptyFolder}
+                {isSearching
+                  ? isId
+                    ? "Tidak ada hasil di folder ini"
+                    : "No matching entries"
+                  : isId
+                    ? "Folder kosong"
+                    : "Empty folder"}
               </p>
               <p className="empty-state-card__body">
-                {state.searchQuery
-                  ? t.folderMap.emptySearch
-                  : t.folderMap.emptyFolder}
+                {isSearching ? t.folderMap.emptySearch : t.folderMap.emptyFolder}
               </p>
+              {isSearching ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setSearchQuery("")}
+                >
+                  {isId ? "Hapus pencarian" : "Clear search"}
+                </button>
+              ) : null}
             </div>
           ) : (
             <ul className="finding-list">
-              {displayedEntries.map((entry) => {
+              {displayedEntries.map((entry, index) => {
                 const { item } = entry;
                 const displayName = localizeFolderNodeLabel(item.displayName, {
                   isSyntheticSummary: entry.isSyntheticSummary,
@@ -794,7 +828,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                       aria-pressed={isFocused}
                       onClick={() => focusItem(item.id)}
                       onDoubleClick={() => handleDrillDown(entry)}
-                      onKeyDown={(event) => handleRowKeyDown(event, entry)}
+                      onKeyDown={(event) => handleRowKeyDown(event, entry, index)}
                     >
                       <span className="folder-map-row__title-line">
                         {item.isDirectory || entry.hasChildren ? (
@@ -816,7 +850,10 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                           </span>
                         ) : null}
                       </span>
-                      <span className="finding-row__path num-tabular">
+                      <span
+                        className="finding-row__path num-tabular"
+                        title={item.path}
+                      >
                         {showItemCount
                           ? t.folderMap.itemCountLabel(
                               entry.itemCount.toLocaleString(locale),
@@ -825,7 +862,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                             ? t.folderMap.containsLockedHint
                             : item.parentDir}
                         {showItemCount && entry.containsLockedDescendant
-                          ? ` | ${t.folderMap.containsLockedHint}`
+                          ? ` · ${t.folderMap.containsLockedHint}`
                           : ""}
                       </span>
                     </button>
@@ -836,7 +873,7 @@ export function FolderMapView({ onOpenTargetPicker }: FolderMapViewProps) {
                         aria-hidden="true"
                       >
                         <div
-                          className="folder-map-share__fill"
+                          className={`folder-map-share__fill${shareClamped > 0 ? " folder-map-share__fill--nonzero" : ""}`}
                           style={{ width: `${shareClamped}%` }}
                         />
                       </div>
