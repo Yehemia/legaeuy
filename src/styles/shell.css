@@ -67,14 +67,13 @@
   margin: 0 2px;
 }
 
-/* Inline 5-Tab Clean Native Underline Navigation (no outer pill brick) */
+/* Inline 5-Tab Clean Native Underline Navigation (no outer pill brick, never shrinks into Search) */
 .app-nav {
   display: flex;
   align-items: stretch;
   gap: 2px;
   min-height: var(--header-height);
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
 }
 
 .topnav-tab {
@@ -270,16 +269,16 @@
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 1 228px;
-  width: 228px;
+  flex: 0 1 216px;
+  width: 216px;
   min-width: 148px;
   transition: width var(--motion-fast), flex-basis var(--motion-fast);
 }
 
 .search-field:focus-within,
 .search-field--active {
-  flex-basis: 260px;
-  width: 260px;
+  flex-basis: 248px;
+  width: 248px;
 }
 
 .search-field__icon {
@@ -812,9 +811,9 @@
   display: block;
 }
 
-/* Standard desktop (1040px - 1279px, including 1200px default Tauri window):
- * Keep all 5 underline tabs + slim search + ghost utilities + Safety Panel cleanly on one 58px row */
-@media (max-width: 1279px) and (min-width: 1040px) {
+/* Standard desktop (1120px - 1439px, including 1280px 150%-DPI laptops and 1200px default Tauri window):
+ * Hide inline tab icons so all 5 tabs + all 4 scan/selection badges + slim search + utilities breathe cleanly on one 58px row */
+@media (max-width: 1439px) and (min-width: 1120px) {
   .top-nav {
     padding: 0 var(--space-4);
     gap: 6px;
@@ -826,6 +825,7 @@
 
   .topnav-tab {
     padding: 0 9px;
+    gap: 5px;
   }
 
   .topnav-tab__icon {
@@ -833,17 +833,25 @@
   }
 
   .search-field {
-    flex-basis: 186px;
-    width: 186px;
+    flex-basis: 192px;
+    width: 192px;
     min-width: 140px;
   }
 
   .search-field:focus-within,
   .search-field--active {
-    flex-basis: 212px;
-    width: 212px;
+    flex-basis: 220px;
+    width: 220px;
   }
 
+  .top-nav--scanning-away .search-field {
+    flex-basis: 140px;
+    width: 140px;
+  }
+}
+
+/* Hide Ctrl+F keycap below 1360px so full search placeholder stays readable inside compact single-row width */
+@media (max-width: 1359px) and (min-width: 1120px) {
   .search-field__kbd {
     display: none;
   }
@@ -851,16 +859,28 @@
   .search-field__input {
     padding-right: 12px;
   }
+}
 
-  .top-nav--scanning-away .search-field {
-    flex-basis: 136px;
-    width: 136px;
+/* Scanning away on narrower desktop widths: wrap cleanly rather than cramping Cancel Scan + Search */
+@media (max-width: 1240px) {
+  .top-nav--scanning-away {
+    flex-wrap: wrap;
+    min-height: 0;
+  }
+
+  .top-nav--scanning-away .top-nav__right {
+    flex: 1 0 100%;
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+    padding: 6px 0 8px;
+    border-top: 1px solid var(--border-subtle);
   }
 }
 
-/* Compact desktop & Windows Snap (<= 1039px):
+/* Compact desktop & Windows Snap (<= 1119px):
  * Clean 2-row flex-wrap top bar keeping strict left-to-right DOM = Visual = Tab order */
-@media (max-width: 1039px) {
+@media (max-width: 1119px) {
   .top-nav {
     flex-wrap: wrap;
     min-height: 0;
@@ -885,6 +905,7 @@
   .topnav-tab {
     min-height: 48px;
     padding: 0 9px;
+    gap: 5px;
   }
 
   .topnav-tab::before {
