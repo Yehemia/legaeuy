@@ -31,7 +31,8 @@
 
 .dist-card__total {
   font-size: var(--text-sm);
-  color: var(--text-secondary);
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
 .dist-bar {
@@ -45,6 +46,8 @@
 
 .dist-segment {
   height: 100%;
+  min-width: 6px;
+  flex-basis: 0;
   border-radius: 4px;
 }
 
@@ -146,6 +149,25 @@
   color: var(--text-muted);
 }
 
+.category-jump-btn__footer {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.category-jump-btn__chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform var(--motion-fast), color var(--motion-fast);
+}
+
+.category-jump-btn:hover .category-jump-btn__chevron {
+  color: var(--text-primary);
+  transform: translateX(2px);
+}
+
 /* Drive ring cards */
 .drive-ring-card {
   display: flex;
@@ -169,6 +191,10 @@
   width: 60px;
   height: 60px;
   flex-shrink: 0;
+}
+
+.drive-ring-graphic__arc {
+  transition: stroke-dashoffset 280ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .drive-ring-graphic__pct {

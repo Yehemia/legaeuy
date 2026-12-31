@@ -24,6 +24,8 @@ export function DriveRingCard({
   const strokeDashoffset = RING_CIRCUMFERENCE * (1 - ratio);
   const isNearFull = ratio >= 0.85;
 
+  const usedPercentLabel = formatPercent(drive.usedBytes, drive.totalBytes);
+
   return (
     <article className="surface-card drive-ring-card">
       <div className="drive-ring-card__body">
@@ -34,7 +36,7 @@ export function DriveRingCard({
               cy="30"
               r={RING_RADIUS}
               fill="none"
-              stroke="var(--bg-well)"
+              stroke="var(--border-subtle)"
               strokeWidth="6"
             />
             <circle
@@ -43,17 +45,18 @@ export function DriveRingCard({
               r={RING_RADIUS}
               fill="none"
               stroke={
-                isNearFull ? "var(--locked-border)" : "var(--brand-cobalt)"
+                isNearFull ? "var(--locked-text)" : "var(--brand-cobalt)"
               }
               strokeWidth="6"
               strokeLinecap="round"
               strokeDasharray={RING_CIRCUMFERENCE}
               strokeDashoffset={strokeDashoffset}
               transform="rotate(-90 30 30)"
+              className="drive-ring-graphic__arc"
             />
           </svg>
           <span className="drive-ring-graphic__pct num-tabular">
-            {formatPercent(drive.usedBytes, drive.totalBytes)}
+            {usedPercentLabel}
           </span>
         </div>
 
@@ -67,6 +70,7 @@ export function DriveRingCard({
             <span className="drive-card__fs">{drive.fileSystem}</span>
           </div>
           <p className="drive-ring-card__detail num-tabular">
+            <span className="sr-only">{usedPercentLabel}, </span>
             {t.overview.driveAvailable(formatBytes(drive.availableBytes))} /{" "}
             {formatBytes(drive.totalBytes)}
           </p>

@@ -189,6 +189,7 @@ export function ScanActivityPanel() {
       </div>
 
       <div className="well-box scan-path-well scan-path-well--active mono-path">
+        <span className="scan-phase-indicator" aria-hidden="true" />
         <span className="scan-path-well__label">
           {t.scanActivity.readingPrefix}
         </span>

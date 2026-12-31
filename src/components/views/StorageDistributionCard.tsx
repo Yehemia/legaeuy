@@ -2,6 +2,7 @@ import { useI18n } from "../../i18n";
 import type { ScanResultPayload } from "../../ipc/types";
 import type { NavTab } from "../../state/appStore";
 import { formatPercent } from "../../utils/format";
+import { ChevronRightIcon } from "../icons/LegaEuyIcons";
 
 export interface StorageDistributionCardProps {
   result: ScanResultPayload;
@@ -120,15 +121,11 @@ export function StorageDistributionCard({
               if (seg.bytes <= 0) {
                 return null;
               }
-              const widthPct = Math.max(
-                4,
-                (seg.bytes / fullDistributionBytes) * 100,
-              );
               return (
                 <div
                   key={seg.id}
                   className={`dist-segment ${seg.barClass}`}
-                  style={{ width: `${widthPct}%` }}
+                  style={{ flexGrow: seg.bytes }}
                 />
               );
             })}
@@ -176,7 +173,13 @@ export function StorageDistributionCard({
             <span className="category-jump-btn__size num-tabular">
               {formatBytes(card.bytes)}
             </span>
-            <span className="category-jump-btn__meta">{card.statusHint}</span>
+            <span className="category-jump-btn__footer">
+              <span className="category-jump-btn__meta">{card.statusHint}</span>
+              <ChevronRightIcon
+                size={14}
+                className="category-jump-btn__chevron"
+              />
+            </span>
           </button>
         ))}
       </div>

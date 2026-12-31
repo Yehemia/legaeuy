@@ -21,11 +21,36 @@
   }
 }
 
+.overview-status-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.overview-status-card__text {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.overview-error-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  border-color: var(--danger-border);
+}
+
 .overview-hero-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: var(--space-4);
+  height: 100%;
+}
+
+.overview-hero-card--error {
+  border-color: var(--danger-border);
 }
 
 .overview-hero-card__top {
@@ -126,13 +151,12 @@
 
 .scan-emblem__beam {
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 8px;
+  right: 8px;
   top: 0;
-  height: 14px;
+  height: 2px;
   border-radius: 2px;
-  border-bottom: 2px solid var(--accent-primary);
-  background: linear-gradient(180deg, transparent 0%, var(--accent-subtle) 100%);
+  background-color: var(--accent-primary);
   pointer-events: none;
   will-change: transform, opacity;
   animation: legaeuy-folder-sweep 2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
@@ -177,7 +201,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  border-left: 3px solid var(--accent-primary);
+  border-color: var(--accent-border);
 }
 
 .scan-path-well__label {
@@ -198,11 +222,11 @@
 @keyframes legaeuy-folder-sweep {
   0%,
   100% {
-    transform: translateY(8px);
+    transform: translateY(15px);
     opacity: 0.72;
   }
   50% {
-    transform: translateY(34px);
+    transform: translateY(41px);
     opacity: 1;
   }
 }
@@ -219,7 +243,7 @@
 @media (prefers-reduced-motion: reduce) {
   .scan-emblem__beam {
     animation: none;
-    transform: translateY(21px);
+    transform: translateY(28px);
     opacity: 0.85;
   }
 
@@ -239,12 +263,13 @@
 
 .drive-rack__header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
 
 .drive-rack__list {
+  flex: 1 1 auto;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-3);
@@ -252,7 +277,7 @@
 
 .drive-card__top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
@@ -262,6 +287,8 @@
   font-size: var(--text-base);
   font-weight: 700;
   color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .drive-card__fs {
@@ -272,6 +299,7 @@
   font-size: 0.7rem;
   font-weight: 600;
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 /* Unified finding rows (shared by Overview triage ledger & VirtualFileList) */
@@ -304,7 +332,7 @@
 
 .finding-row--focused {
   background-color: var(--bg-row-selected);
-  box-shadow: inset 3px 0 0 var(--accent-primary);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 
 .finding-row--compact {
@@ -334,9 +362,13 @@
 }
 
 .finding-row__path {
+  display: block;
+  max-width: 100%;
   font-size: var(--text-xs);
   color: var(--text-muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .finding-row__size {
