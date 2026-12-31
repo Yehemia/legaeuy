@@ -148,40 +148,78 @@
     0 2px 6px rgba(30, 27, 24, 0.08);
   --bevel-control: 0 1px 2px rgba(30, 27, 24, 0.08);
 
-  /* Treemap Warm Paper & Safety-Coded tokens (Light, WCAG AA verified) */
+  /* Treemap Warm Editorial Mineral Palette (Light, 6 curated tones + semantic states, WCAG AA verified) */
   --treemap-tray-bg: #eae2d6;
-  --treemap-paper-0: #ffffff;
-  --treemap-paper-1: #faf6f0;
-  --treemap-paper-2: #f4ede2;
-  --treemap-paper-hover: #fffdf9;
-  --treemap-paper-fg: #1e1b18;
-  --treemap-paper-meta: #524b43;
-  --treemap-paper-border: #8a7f72;
-  --treemap-paper-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    0 1px 2px rgba(30, 27, 24, 0.06);
-  --treemap-paper-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 3px 8px rgba(30, 27, 24, 0.1);
-  --treemap-icon-bg: #f1e9dd;
-  --treemap-bar-track: #eae2d6;
-  --treemap-bar-fill: #6e655b;
+  --treemap-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 1px 2px rgba(30, 27, 24, 0.07);
+  --treemap-tile-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.84),
+    0 3px 9px rgba(30, 27, 24, 0.12);
+  --treemap-bar-track: rgba(30, 27, 24, 0.1);
+  --treemap-chip-bg: rgba(255, 255, 255, 0.62);
 
-  --treemap-safe-bg: #edf7f2;
-  --treemap-safe-hover: #e2f2ea;
+  /* Tone 0: Coastal Slate */
+  --treemap-tone-0-bg: linear-gradient(180deg, #e8f3f7 0%, #d9ebf2 100%);
+  --treemap-tone-0-hover: linear-gradient(180deg, #eff7fa 0%, #cfe5ee 100%);
+  --treemap-tone-0-fg: #0b2e3d;
+  --treemap-tone-0-meta: #245063;
+  --treemap-tone-0-border: #4f8a9f;
+  --treemap-tone-0-bar: #0c7199;
+
+  /* Tone 1: Warm Terracotta Sand */
+  --treemap-tone-1-bg: linear-gradient(180deg, #faf0e4 0%, #f3e2ce 100%);
+  --treemap-tone-1-hover: linear-gradient(180deg, #fdf5ec 0%, #edd7bd 100%);
+  --treemap-tone-1-fg: #43240c;
+  --treemap-tone-1-meta: #6b3f1d;
+  --treemap-tone-1-border: #ad7b4f;
+  --treemap-tone-1-bar: #b85d12;
+
+  /* Tone 2: Botanical Sage */
+  --treemap-tone-2-bg: linear-gradient(180deg, #eaf3ec 0%, #dceae0 100%);
+  --treemap-tone-2-hover: linear-gradient(180deg, #f0f7f2 0%, #cfe3d5 100%);
+  --treemap-tone-2-fg: #153622;
+  --treemap-tone-2-meta: #2b543b;
+  --treemap-tone-2-border: #5e8f70;
+  --treemap-tone-2-bar: #21734a;
+
+  /* Tone 3: Warm Honey Ochre */
+  --treemap-tone-3-bg: linear-gradient(180deg, #faf4de 0%, #f3e9c6 100%);
+  --treemap-tone-3-hover: linear-gradient(180deg, #fcf8e8 0%, #ece0b5 100%);
+  --treemap-tone-3-fg: #3e2f0a;
+  --treemap-tone-3-meta: #634c17;
+  --treemap-tone-3-border: #a1863a;
+  --treemap-tone-3-bar: #966f14;
+
+  /* Tone 4: Denim Stone */
+  --treemap-tone-4-bg: linear-gradient(180deg, #eceff5 0%, #dee4ee 100%);
+  --treemap-tone-4-hover: linear-gradient(180deg, #f2f4f8 0%, #d3dce9 100%);
+  --treemap-tone-4-fg: #1b283b;
+  --treemap-tone-4-meta: #3a4e69;
+  --treemap-tone-4-border: #6f83a1;
+  --treemap-tone-4-bar: #475569;
+
+  /* Tone 5: Warm Clay */
+  --treemap-tone-5-bg: linear-gradient(180deg, #f3ece8 0%, #e8ddd7 100%);
+  --treemap-tone-5-hover: linear-gradient(180deg, #f7f1ee 0%, #dfd1ca 100%);
+  --treemap-tone-5-fg: #362620;
+  --treemap-tone-5-meta: #5a433a;
+  --treemap-tone-5-border: #8f7468;
+  --treemap-tone-5-bar: #7d5a4c;
+
+  /* Semantic overrides */
+  --treemap-safe-bg: linear-gradient(180deg, #e7f6ef 0%, #d6efe3 100%);
+  --treemap-safe-hover: linear-gradient(180deg, #eefaf4 0%, #c8e8d9 100%);
   --treemap-safe-fg: #0b4a3e;
   --treemap-safe-meta: #1d5a4e;
   --treemap-safe-border: #3f8b78;
   --treemap-safe-bar: #0b5d4e;
 
-  --treemap-locked-bg: #faf1f2;
-  --treemap-locked-hover: #f5e5e7;
+  --treemap-locked-bg: linear-gradient(180deg, #fbf0f2 0%, #f5e1e5 100%);
+  --treemap-locked-hover: linear-gradient(180deg, #fdf5f6 0%, #efd5da 100%);
   --treemap-locked-fg: #5c1829;
   --treemap-locked-meta: #7a283b;
   --treemap-locked-border: #b85c70;
   --treemap-locked-bar: #9f1239;
 
-  --treemap-focused-bg: #edf6fa;
-  --treemap-focused-fg: #1e1b18;
-  --treemap-focused-meta: #3b4a52;
   --treemap-focused-border: #0c7199;
   --treemap-focused-bar: #0c7199;
 
@@ -190,6 +228,7 @@
   --treemap-others-fg: #2b2622;
   --treemap-others-meta: #524b43;
   --treemap-others-border: #8a7f72;
+  --treemap-others-bar: #6e655b;
 }
 
 [data-theme="darkLiquidGlass"] {
@@ -288,40 +327,78 @@
   --shadow-dock: 0 14px 36px rgba(6, 5, 4, 0.58);
   --bevel-control: 0 1px 2px rgba(0, 0, 0, 0.3);
 
-  /* Treemap Warm Paper & Safety-Coded tokens (Dark, WCAG AA verified) */
+  /* Treemap Warm Editorial Mineral Palette (Dark, 6 curated tones + semantic states, WCAG AA verified) */
   --treemap-tray-bg: #13110f;
-  --treemap-paper-0: #2a2521;
-  --treemap-paper-1: #24201d;
-  --treemap-paper-2: #1f1c19;
-  --treemap-paper-hover: #322c27;
-  --treemap-paper-fg: #f5f0e8;
-  --treemap-paper-meta: #c5bbb0;
-  --treemap-paper-border: #7d746b;
-  --treemap-paper-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 1px 3px rgba(0, 0, 0, 0.32);
-  --treemap-paper-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 3px 10px rgba(0, 0, 0, 0.44);
-  --treemap-icon-bg: rgba(245, 240, 232, 0.08);
-  --treemap-bar-track: #151311;
-  --treemap-bar-fill: #a3998e;
+  --treemap-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.34);
+  --treemap-tile-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 3px 10px rgba(0, 0, 0, 0.46);
+  --treemap-bar-track: rgba(0, 0, 0, 0.32);
+  --treemap-chip-bg: rgba(255, 255, 255, 0.09);
 
-  --treemap-safe-bg: #142b24;
-  --treemap-safe-hover: #19362d;
+  /* Tone 0: Coastal Slate */
+  --treemap-tone-0-bg: linear-gradient(180deg, #173340 0%, #122833 100%);
+  --treemap-tone-0-hover: linear-gradient(180deg, #1c3e4e 0%, #15303d 100%);
+  --treemap-tone-0-fg: #e8f6fc;
+  --treemap-tone-0-meta: #a6d4e8;
+  --treemap-tone-0-border: #4a96b8;
+  --treemap-tone-0-bar: #38bdf8;
+
+  /* Tone 1: Warm Terracotta */
+  --treemap-tone-1-bg: linear-gradient(180deg, #3a2718 0%, #2f1f12 100%);
+  --treemap-tone-1-hover: linear-gradient(180deg, #46301d 0%, #382516 100%);
+  --treemap-tone-1-fg: #fcf1e6;
+  --treemap-tone-1-meta: #e5c3a3;
+  --treemap-tone-1-border: #b57d4d;
+  --treemap-tone-1-bar: #f5a65b;
+
+  /* Tone 2: Botanical Sage */
+  --treemap-tone-2-bg: linear-gradient(180deg, #193124 0%, #13261c 100%);
+  --treemap-tone-2-hover: linear-gradient(180deg, #1f3c2c 0%, #183023 100%);
+  --treemap-tone-2-fg: #ebf7ee;
+  --treemap-tone-2-meta: #aed4ba;
+  --treemap-tone-2-border: #529c71;
+  --treemap-tone-2-bar: #6ee7b7;
+
+  /* Tone 3: Warm Honey Ochre */
+  --treemap-tone-3-bg: linear-gradient(180deg, #382f16 0%, #2d2510 100%);
+  --treemap-tone-3-hover: linear-gradient(180deg, #44391b 0%, #372d14 100%);
+  --treemap-tone-3-fg: #faf4e1;
+  --treemap-tone-3-meta: #dfcfa0;
+  --treemap-tone-3-border: #b09648;
+  --treemap-tone-3-bar: #fcd34d;
+
+  /* Tone 4: Denim Stone */
+  --treemap-tone-4-bg: linear-gradient(180deg, #212a36 0%, #1a222c 100%);
+  --treemap-tone-4-hover: linear-gradient(180deg, #293443 0%, #212b38 100%);
+  --treemap-tone-4-fg: #ecf1f8;
+  --treemap-tone-4-meta: #b4c3d6;
+  --treemap-tone-4-border: #6f88a8;
+  --treemap-tone-4-bar: #94a3b8;
+
+  /* Tone 5: Warm Clay */
+  --treemap-tone-5-bg: linear-gradient(180deg, #302623 0%, #261e1b 100%);
+  --treemap-tone-5-hover: linear-gradient(180deg, #3b2f2b 0%, #2f2522 100%);
+  --treemap-tone-5-fg: #f5eeeb;
+  --treemap-tone-5-meta: #d1beb6;
+  --treemap-tone-5-border: #9c8177;
+  --treemap-tone-5-bar: #c4a599;
+
+  /* Semantic overrides */
+  --treemap-safe-bg: linear-gradient(180deg, #163229 0%, #112720 100%);
+  --treemap-safe-hover: linear-gradient(180deg, #1c3f34 0%, #153128 100%);
   --treemap-safe-fg: #e6f9f2;
   --treemap-safe-meta: #9fe0c8;
   --treemap-safe-border: #45a689;
   --treemap-safe-bar: #6ee7b7;
 
-  --treemap-locked-bg: #2b191f;
-  --treemap-locked-hover: #351e26;
+  --treemap-locked-bg: linear-gradient(180deg, #321c23 0%, #28151b 100%);
+  --treemap-locked-hover: linear-gradient(180deg, #3d222b 0%, #321b22 100%);
   --treemap-locked-fg: #fdecef;
   --treemap-locked-meta: #eab6c0;
   --treemap-locked-border: #b5546c;
   --treemap-locked-bar: #fda4af;
 
-  --treemap-focused-bg: #132b36;
-  --treemap-focused-fg: #f5f0e8;
-  --treemap-focused-meta: #bae6fd;
   --treemap-focused-border: #38bdf8;
   --treemap-focused-bar: #38bdf8;
 
@@ -330,4 +407,5 @@
   --treemap-others-fg: #e5ddd2;
   --treemap-others-meta: #b3a99d;
   --treemap-others-border: #7a7168;
+  --treemap-others-bar: #a3998e;
 }

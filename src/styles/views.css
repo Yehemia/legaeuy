@@ -1123,7 +1123,7 @@
   gap: var(--space-3);
 }
 
-/* Squarified Treemap Panel (Warm Paper & Safety-Coded architectural cards) */
+/* Squarified Treemap Panel (Warm Editorial Mineral cards with pixel-accurate non-clipping tiers) */
 .treemap-panel {
   display: flex;
   flex-direction: column;
@@ -1171,7 +1171,7 @@
 
 .treemap-canvas {
   width: 100%;
-  height: clamp(224px, 30vh, 288px);
+  height: clamp(260px, 34vh, 330px);
   padding: 4px;
   border-radius: var(--radius-card);
   background-color: var(--treemap-tray-bg);
@@ -1191,11 +1191,13 @@
 }
 
 .treemap-slot {
-  padding: 4px;
+  padding: 3px;
   box-sizing: border-box;
 }
 
 .treemap-tile {
+  --tile-meta: var(--treemap-tone-0-meta);
+  --tile-bar: var(--treemap-tone-0-bar);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1206,22 +1208,21 @@
   height: 100%;
   padding: 10px 12px;
   margin: 0;
-  border: 1px solid var(--treemap-paper-border);
+  border: 1px solid var(--treemap-tone-0-border);
   border-radius: var(--radius-btn);
-  background-color: var(--treemap-paper-0);
-  color: var(--treemap-paper-fg);
-  box-shadow: var(--treemap-paper-shadow);
+  background: var(--treemap-tone-0-bg);
+  color: var(--treemap-tone-0-fg);
+  box-shadow: var(--treemap-tile-shadow);
   font-family: inherit;
   text-align: left;
   overflow: hidden;
-  transition: background-color var(--motion-fast),
-    border-color var(--motion-fast), box-shadow var(--motion-fast),
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast),
     transform 120ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .treemap-tile--hero {
   padding: 14px 16px;
-  gap: var(--space-3);
+  gap: 10px;
 }
 
 .treemap-tile--medium {
@@ -1230,67 +1231,138 @@
 }
 
 .treemap-tile--compact {
-  padding: 8px 10px;
+  padding: 6px 10px;
   gap: 3px;
   justify-content: center;
 }
 
+.treemap-tile--micro {
+  padding: 0 9px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+}
+
 .treemap-tile--tiny {
   padding: 0;
+  border-radius: 6px;
 }
 
-.treemap-tile--paper-0 {
-  background-color: var(--treemap-paper-0);
+.treemap-tile--tone-0 {
+  --tile-meta: var(--treemap-tone-0-meta);
+  --tile-bar: var(--treemap-tone-0-bar);
+  background: var(--treemap-tone-0-bg);
+  color: var(--treemap-tone-0-fg);
+  border-color: var(--treemap-tone-0-border);
 }
 
-.treemap-tile--paper-1 {
-  background-color: var(--treemap-paper-1);
+.treemap-tile--tone-0:hover {
+  background: var(--treemap-tone-0-hover);
 }
 
-.treemap-tile--paper-2 {
-  background-color: var(--treemap-paper-2);
+.treemap-tile--tone-1 {
+  --tile-meta: var(--treemap-tone-1-meta);
+  --tile-bar: var(--treemap-tone-1-bar);
+  background: var(--treemap-tone-1-bg);
+  color: var(--treemap-tone-1-fg);
+  border-color: var(--treemap-tone-1-border);
+}
+
+.treemap-tile--tone-1:hover {
+  background: var(--treemap-tone-1-hover);
+}
+
+.treemap-tile--tone-2 {
+  --tile-meta: var(--treemap-tone-2-meta);
+  --tile-bar: var(--treemap-tone-2-bar);
+  background: var(--treemap-tone-2-bg);
+  color: var(--treemap-tone-2-fg);
+  border-color: var(--treemap-tone-2-border);
+}
+
+.treemap-tile--tone-2:hover {
+  background: var(--treemap-tone-2-hover);
+}
+
+.treemap-tile--tone-3 {
+  --tile-meta: var(--treemap-tone-3-meta);
+  --tile-bar: var(--treemap-tone-3-bar);
+  background: var(--treemap-tone-3-bg);
+  color: var(--treemap-tone-3-fg);
+  border-color: var(--treemap-tone-3-border);
+}
+
+.treemap-tile--tone-3:hover {
+  background: var(--treemap-tone-3-hover);
+}
+
+.treemap-tile--tone-4 {
+  --tile-meta: var(--treemap-tone-4-meta);
+  --tile-bar: var(--treemap-tone-4-bar);
+  background: var(--treemap-tone-4-bg);
+  color: var(--treemap-tone-4-fg);
+  border-color: var(--treemap-tone-4-border);
+}
+
+.treemap-tile--tone-4:hover {
+  background: var(--treemap-tone-4-hover);
+}
+
+.treemap-tile--tone-5 {
+  --tile-meta: var(--treemap-tone-5-meta);
+  --tile-bar: var(--treemap-tone-5-bar);
+  background: var(--treemap-tone-5-bg);
+  color: var(--treemap-tone-5-fg);
+  border-color: var(--treemap-tone-5-border);
+}
+
+.treemap-tile--tone-5:hover {
+  background: var(--treemap-tone-5-hover);
 }
 
 .treemap-tile--safe {
-  background-color: var(--treemap-safe-bg);
+  --tile-meta: var(--treemap-safe-meta);
+  --tile-bar: var(--treemap-safe-bar);
+  background: var(--treemap-safe-bg);
   color: var(--treemap-safe-fg);
   border-color: var(--treemap-safe-border);
 }
 
+.treemap-tile--safe:hover {
+  background: var(--treemap-safe-hover);
+}
+
 .treemap-tile--locked {
-  background-color: var(--treemap-locked-bg);
+  --tile-meta: var(--treemap-locked-meta);
+  --tile-bar: var(--treemap-locked-bar);
+  background: var(--treemap-locked-bg);
   color: var(--treemap-locked-fg);
   border-color: var(--treemap-locked-border);
 }
 
+.treemap-tile--locked:hover {
+  background: var(--treemap-locked-hover);
+}
+
 .treemap-tile--others {
-  background-color: var(--treemap-others-bg);
+  --tile-meta: var(--treemap-others-meta);
+  --tile-bar: var(--treemap-others-bar);
+  background: var(--treemap-others-bg);
   color: var(--treemap-others-fg);
   border-color: var(--treemap-others-border);
   border-style: dashed;
   box-shadow: none;
 }
 
-.treemap-tile:hover {
-  background-color: var(--treemap-paper-hover);
-  border-color: var(--text-secondary);
-  box-shadow: var(--treemap-paper-shadow-hover);
-  z-index: 2;
-}
-
-.treemap-tile--safe:hover {
-  background-color: var(--treemap-safe-hover);
-  border-color: var(--safe-text);
-}
-
-.treemap-tile--locked:hover {
-  background-color: var(--treemap-locked-hover);
-  border-color: var(--locked-text);
-}
-
 .treemap-tile--others:hover {
-  background-color: var(--treemap-others-hover);
-  border-color: var(--text-secondary);
+  background: var(--treemap-others-hover);
+}
+
+.treemap-tile:hover {
+  border-color: currentColor;
+  box-shadow: var(--treemap-tile-shadow-hover);
+  z-index: 2;
 }
 
 .treemap-tile:active:not(:disabled) {
@@ -1305,11 +1377,10 @@
 
 .treemap-tile--focused,
 .treemap-tile--focused:hover {
-  background-color: var(--treemap-focused-bg);
-  color: var(--treemap-focused-fg);
+  --tile-bar: var(--treemap-focused-bar);
   border-color: var(--treemap-focused-border);
-  box-shadow: inset 0 0 0 1px var(--treemap-focused-border),
-    var(--treemap-paper-shadow-hover);
+  box-shadow: inset 0 0 0 1.5px var(--treemap-focused-border),
+    var(--treemap-tile-shadow-hover);
   z-index: 3;
 }
 
@@ -1344,24 +1415,9 @@
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background-color: var(--treemap-icon-bg);
-  color: var(--text-primary);
+  background-color: var(--treemap-chip-bg);
+  color: currentColor;
   flex-shrink: 0;
-}
-
-.treemap-tile--safe .treemap-tile__icon-chip {
-  background-color: var(--safe-bg);
-  color: var(--safe-text);
-}
-
-.treemap-tile--locked .treemap-tile__icon-chip {
-  background-color: var(--locked-bg);
-  color: var(--locked-text);
-}
-
-.treemap-tile--focused .treemap-tile__icon-chip {
-  background-color: var(--accent-subtle);
-  color: var(--accent-subtle-text);
 }
 
 .treemap-tile__icon {
@@ -1370,7 +1426,7 @@
 
 .treemap-tile__chevron {
   flex-shrink: 0;
-  color: var(--treemap-paper-meta);
+  color: var(--tile-meta);
   transition: transform var(--motion-fast), color var(--motion-fast);
 }
 
@@ -1383,7 +1439,7 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  color: var(--treemap-paper-meta);
+  color: var(--tile-meta);
 }
 
 .treemap-tile--safe .treemap-tile__compact-icon {
@@ -1410,10 +1466,32 @@
   letter-spacing: -0.015em;
 }
 
+.treemap-tile--micro .treemap-tile__label {
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.treemap-tile__micro-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.treemap-tile__micro-size {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--tile-meta);
+  white-space: nowrap;
+}
+
 .treemap-tile__bottom {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
   margin-top: auto;
   min-width: 0;
@@ -1428,7 +1506,7 @@
 
 .treemap-tile__size-hero {
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  font-size: clamp(1.5rem, 2.3vw, 1.95rem);
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.03em;
@@ -1437,19 +1515,7 @@
 .treemap-tile__items-meta {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--treemap-paper-meta);
-}
-
-.treemap-tile--safe .treemap-tile__items-meta {
-  color: var(--treemap-safe-meta);
-}
-
-.treemap-tile--locked .treemap-tile__items-meta {
-  color: var(--treemap-locked-meta);
-}
-
-.treemap-tile--focused .treemap-tile__items-meta {
-  color: var(--treemap-focused-meta);
+  color: var(--tile-meta);
 }
 
 .treemap-tile__pct-pill {
@@ -1457,18 +1523,16 @@
   align-items: center;
   padding: 2px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background-color: var(--treemap-icon-bg);
-  color: var(--treemap-paper-meta);
+  border: 1px solid rgba(30, 27, 24, 0.1);
+  background-color: var(--treemap-chip-bg);
+  color: currentColor;
   font-size: var(--text-xs);
   font-weight: 700;
   line-height: 1.35;
 }
 
-.treemap-tile--focused .treemap-tile__pct-pill {
-  border-color: var(--accent-border);
-  background-color: var(--accent-subtle);
-  color: var(--accent-subtle-text);
+[data-theme="darkLiquidGlass"] .treemap-tile__pct-pill {
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .treemap-tile__bar-track {
@@ -1480,35 +1544,23 @@
   overflow: hidden;
 }
 
+.treemap-tile__bar-track--sm {
+  height: 3px;
+}
+
 .treemap-tile__bar-fill {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background-color: var(--treemap-bar-fill);
+  background-color: var(--tile-bar);
   transition: width 220ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-.treemap-tile--safe .treemap-tile__bar-fill {
-  background-color: var(--treemap-safe-bar);
-}
-
-.treemap-tile--locked .treemap-tile__bar-fill {
-  background-color: var(--treemap-locked-bar);
-}
-
-.treemap-tile--focused .treemap-tile__bar-fill {
-  background-color: var(--treemap-focused-bar);
-}
-
-.treemap-tile__bar-track--sm {
-  height: 3px;
 }
 
 .treemap-tile__medium-body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 7px;
+  gap: 6px;
   width: 100%;
   margin-top: auto;
   min-width: 0;
@@ -1516,10 +1568,10 @@
 
 .treemap-tile__medium-footer {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 8px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
 }
@@ -1528,55 +1580,41 @@
 .treemap-tile__compact-metric {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 5px;
   max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .treemap-tile__size-medium {
-  font-size: var(--text-base);
+  font-size: var(--text-sm);
   font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .treemap-tile__size-compact {
   font-size: var(--text-xs);
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .treemap-tile__pct-inline {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 600;
-  color: var(--treemap-paper-meta);
-}
-
-.treemap-tile--safe .treemap-tile__pct-inline {
-  color: var(--treemap-safe-meta);
-}
-
-.treemap-tile--locked .treemap-tile__pct-inline {
-  color: var(--treemap-locked-meta);
-}
-
-.treemap-tile--focused .treemap-tile__pct-inline {
-  color: var(--treemap-focused-meta);
-}
-
-.treemap-tile--others .treemap-tile__pct-inline {
-  color: var(--treemap-others-meta);
+  color: var(--tile-meta);
 }
 
 .treemap-tile__footer {
   display: flex;
   width: 100%;
   flex-shrink: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
 
 .treemap-tile__status {
@@ -1621,12 +1659,10 @@
 .treemap-tile__drill-cue {
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--treemap-paper-meta);
+  color: var(--tile-meta);
   white-space: nowrap;
-}
-
-.treemap-tile--focused .treemap-tile__drill-cue {
-  color: var(--treemap-focused-meta);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Focused Selection Quick-Action Strip below the Treemap */

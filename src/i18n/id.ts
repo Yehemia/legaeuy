@@ -272,7 +272,7 @@ export const id: TranslationDict = {
     treemapLegendCheck: "Folder / Cek Dulu (klik 2x masuk)",
     treemapLegendContainsLocked: "Berisi Terkunci",
     treemapLegendLocked: "Sistem / Aplikasi Aktif",
-    treemapLegendNote: "Warna menandai status keamanan dan pilihan aktif.",
+    treemapLegendNote: "Warna membedakan folder. Ikon dan label menandai keamanan.",
   },
   history: {
     title: "Riwayat Pembersihan",

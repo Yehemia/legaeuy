@@ -324,4 +324,39 @@ describe("TreemapPanel", () => {
       screen.getByRole("button", { name: "Inspect Details" }),
     ).toBeInTheDocument();
   });
+
+  it("renders single-line micro layout on thin horizontal strips without leaving empty pills", () => {
+    const entries = [
+      makeEntry("CapCut", 29_000_000_000),
+      makeEntry("npm-cache", 13_100_000_000),
+      makeEntry("Android", 12_900_000_000),
+      makeEntry("Google", 8_960_000_000),
+      makeEntry("Programs", 8_570_000_000),
+      makeEntry("Docker", 7_170_000_000),
+      makeEntry("NetBeans", 7_100_000_000),
+      makeEntry("Roblox", 6_100_000_000),
+      makeEntry("Steam", 3_400_000_000),
+      makeEntry("Discord", 3_100_000_000),
+      makeEntry("Spotify", 2_800_000_000),
+      makeEntry("Slack", 2_600_000_000),
+      makeEntry("SmallA", 1_500_000_000),
+      makeEntry("SmallB", 1_500_000_000),
+    ];
+
+    render(
+      <TreemapPanel
+        entries={entries}
+        focusedItemId={null}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        onFocusEntry={vi.fn()}
+        onDrillDown={vi.fn()}
+        onFocusOthers={vi.fn()}
+      />,
+    );
+
+    const steamBtn = screen.getByRole("button", { name: /Steam,/i });
+    expect(steamBtn).toHaveClass("treemap-tile--micro");
+    expect(steamBtn.textContent).toContain("Steam");
+  });
 });

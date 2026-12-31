@@ -270,7 +270,7 @@ export const en = {
     treemapLegendCheck: "Folder / Check First (2x click)",
     treemapLegendContainsLocked: "Contains Locked",
     treemapLegendLocked: "System / Active App",
-    treemapLegendNote: "Color highlights safety status and active selection.",
+    treemapLegendNote: "Colors distinguish folders. Icons and badges mark safety.",
   },
   history: {
     title: "Cleanup History",
