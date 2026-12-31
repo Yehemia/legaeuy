@@ -388,7 +388,13 @@
 .settings-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+}
+
+.settings-group__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .settings-thresholds-grid {
@@ -417,6 +423,11 @@
   color: var(--text-primary);
   font-family: inherit;
   font-size: var(--text-sm);
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.settings-input:hover:not(:focus):not(:disabled) {
+  border-color: var(--text-muted);
 }
 
 @container workspace (max-width: 620px) {

@@ -61,7 +61,7 @@ export function CleanupConfirmModal() {
     >
       <div
         ref={dialogRef}
-        className="modal-surface"
+        className={`modal-surface${isPermanent ? " modal-surface--danger" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="cleanup-confirm-title"
@@ -145,6 +145,7 @@ export function CleanupConfirmModal() {
               <label className="modal-alert__confirm">
                 <input
                   type="checkbox"
+                  className="sr-checkbox"
                   checked={confirmedThreatenedKey === threatenedKey}
                   disabled={state.isCleaning}
                   onChange={(event) =>
@@ -168,18 +169,21 @@ export function CleanupConfirmModal() {
           ) : null}
 
           {selectionSummary.requiresAdmin ? (
-            <div className="safety-panel__notice" role="note">
+            <div className="modal-alert modal-alert--warning" role="note">
               {t.modals.adminNote}
             </div>
           ) : null}
 
           {state.isCleaning && state.cleanupProgress ? (
-            <div className="trust-strip num-tabular" role="status">
-              {t.modals.progressStatus(
-                state.cleanupProgress.processedCount,
-                state.cleanupProgress.totalCount,
-                state.cleanupProgress.currentItemName,
-              )}
+            <div className="trust-strip modal-progress-strip num-tabular" role="status">
+              <span className="scan-phase-indicator" aria-hidden="true" />
+              <span>
+                {t.modals.progressStatus(
+                  state.cleanupProgress.processedCount,
+                  state.cleanupProgress.totalCount,
+                  state.cleanupProgress.currentItemName,
+                )}
+              </span>
             </div>
           ) : null}
 

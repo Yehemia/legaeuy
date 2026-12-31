@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { useAppStore } from "../../state/appStore";
 import { formatPercent } from "../../utils/format";
-import { CloseIcon } from "../icons/LegaEuyIcons";
+import { ChevronRightIcon, CloseIcon } from "../icons/LegaEuyIcons";
 import { useModalFocusTrap } from "./useModalFocusTrap";
 
 export interface ScanTargetDialogProps {
@@ -121,11 +121,17 @@ export function ScanTargetDialog({
                         ? `${drive.label} (${drive.mountPoint})`
                         : drive.mountPoint}
                     </span>
-                    <span className="target-drive-btn__meta num-tabular">
-                      {formatPercent(drive.usedBytes, drive.totalBytes)} |{" "}
-                      {t.overview.driveAvailable(
-                        formatBytes(drive.availableBytes),
-                      )}
+                    <span className="target-drive-btn__right">
+                      <span className="target-drive-btn__meta num-tabular">
+                        {formatPercent(drive.usedBytes, drive.totalBytes)} ·{" "}
+                        {t.overview.driveAvailable(
+                          formatBytes(drive.availableBytes),
+                        )}
+                      </span>
+                      <ChevronRightIcon
+                        size={14}
+                        className="target-drive-btn__chevron"
+                      />
                     </span>
                   </button>
                 ))}
@@ -134,15 +140,21 @@ export function ScanTargetDialog({
           </div>
 
           <div className="settings-group">
-            <h3 className="section-heading">{t.modals.targetCustomHeading}</h3>
-            <p className="view-toolbar__sub">{t.modals.targetSubtitle}</p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void handlePickCustomFolder()}
-            >
-              {t.modals.targetBrowseBtn}
-            </button>
+            <div className="settings-group__head">
+              <h3 className="section-heading">
+                {t.modals.targetCustomHeading}
+              </h3>
+              <p className="view-toolbar__sub">{t.modals.targetSubtitle}</p>
+            </div>
+            <div className="action-row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handlePickCustomFolder()}
+              >
+                {t.modals.targetBrowseBtn}
+              </button>
+            </div>
           </div>
 
           {pickerMessage ? (
