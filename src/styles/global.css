@@ -1,4 +1,4 @@
-/* Base reset, accessibility affordances, typography, and reusable controls */
+/* Base reset, accessibility affordances, typography, and action-only controls */
 
 *,
 *::before,
@@ -22,7 +22,7 @@ body {
   font-size: var(--text-base);
   line-height: 1.5;
   color: var(--text-primary);
-  background-color: var(--bg-shell);
+  background-color: var(--bg-canvas);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -44,7 +44,7 @@ a {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--border-control) transparent;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -67,7 +67,7 @@ a {
   background-color: var(--border-control);
 }
 
-/* Base interaction affordances (R-39) */
+/* Base interaction affordances */
 a[href],
 button:not(:disabled),
 summary,
@@ -88,7 +88,7 @@ input:disabled,
   cursor: not-allowed;
 }
 
-/* Keyboard focus indicator (R-32) */
+/* Keyboard focus indicator */
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -107,7 +107,7 @@ input:disabled,
   border: 0;
 }
 
-/* Numeric tabular alignment (DESIGN.md Section 4) */
+/* Numeric tabular alignment */
 .num-tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -115,26 +115,26 @@ input:disabled,
 .mono-path {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
-  line-height: 1.45;
+  line-height: 1.48;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
-/* Recessed well for path blocks, tracks, and segmented controls */
+/* Recessed warm well for path blocks, tracks, and segmented controls */
 .well-box {
   background-color: var(--bg-well);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-well);
 }
 
-/* Buttons */
+/* Buttons (action-only cobalt-teal primary; disabled loses accent completely) */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   min-height: var(--target-min);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-5);
   border-radius: var(--radius-control);
   border: 1px solid transparent;
   font-family: inherit;
@@ -147,7 +147,7 @@ input:disabled,
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.985) translateY(1px);
 }
 
 .btn-primary {
@@ -174,11 +174,11 @@ input:disabled,
 
 .btn-secondary:hover:not(:disabled) {
   background-color: var(--bg-card-hover);
-  border-color: var(--text-muted);
+  border-color: var(--text-secondary);
 }
 
 .btn-secondary:active:not(:disabled) {
-  background-color: var(--bg-card);
+  background-color: var(--bg-well);
 }
 
 .btn-danger {
@@ -204,13 +204,13 @@ input:disabled,
 .btn-ghost {
   background-color: transparent;
   color: var(--text-secondary);
-  border-color: var(--border-subtle);
+  border-color: transparent;
 }
 
 .btn-ghost:hover:not(:disabled) {
   background-color: var(--bg-card-hover);
   color: var(--text-primary);
-  border-color: var(--border-control);
+  border-color: var(--border-subtle);
 }
 
 .btn-icon {
@@ -244,7 +244,7 @@ input:disabled,
   font-size: var(--text-xs);
 }
 
-/* 3-signal safety badge (color + icon + text) */
+/* 3-signal safety badge (color + distinct geometric icon + text) */
 .safety-badge {
   display: inline-flex;
   align-items: center;
@@ -276,26 +276,28 @@ input:disabled,
   border-color: var(--locked-border);
 }
 
-/* Flat solid matte cards (zero blur, zero floating shadow per R-10 & R-12) */
+/* Soft-cornered crisp consumer cards with subtle warm offset elevation */
 .surface-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
   padding: var(--space-5);
 }
 
 .surface-card--panel {
   border-radius: var(--radius-panel);
+  padding: var(--space-6);
 }
 
-/* Custom checkbox with 44x44px hit target (R-03, R-39) */
+/* Custom checkbox with 44x44px hit target */
 .sr-checkbox-hit {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: var(--target-min);
   height: var(--target-min);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-well);
   cursor: pointer;
 }
 
@@ -309,10 +311,10 @@ input:disabled,
   min-width: 18px;
   margin: 0;
   accent-color: var(--accent-primary);
-  border-radius: var(--radius-badge);
+  border-radius: 5px;
 }
 
-/* Respect prefers-reduced-motion (R-39 & MOTION 1) */
+/* Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

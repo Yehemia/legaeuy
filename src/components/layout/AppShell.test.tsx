@@ -116,12 +116,12 @@ const SAMPLE_SCAN_RESULT: ScanResultPayload = {
 };
 
 describe("AppShell, SafetyPanel, and theme toggle integration", () => {
-  it("switches theme cleanly from SettingsView between darkLiquidGlass and cleanAiryLight", async () => {
+  it("switches theme cleanly from SettingsView between cleanAiryLight and darkLiquidGlass", async () => {
     const ipc = createMockIpc();
     render(<App storeProps={{ ipc }} />);
 
     await waitFor(() => {
-      expect(document.documentElement.dataset.theme).toBe("darkLiquidGlass");
+      expect(document.documentElement.dataset.theme).toBe("cleanAiryLight");
     });
 
     // Header should not duplicate theme toggle or scan buttons
@@ -132,15 +132,15 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 
     const themeBtn = screen.getByRole("button", {
-      name: /Warm Paper Light/i,
+      name: /Warm Espresso Night/i,
     });
     fireEvent.click(themeBtn);
 
     await waitFor(() => {
-      expect(document.documentElement.dataset.theme).toBe("cleanAiryLight");
+      expect(document.documentElement.dataset.theme).toBe("darkLiquidGlass");
       expect(ipc.updateSettings).toHaveBeenCalledWith({
         ...DEFAULT_USER_SETTINGS,
-        theme: "cleanAiryLight",
+        theme: "darkLiquidGlass",
       });
     });
   });
@@ -262,17 +262,7 @@ describe("AppShell, SafetyPanel, and theme toggle integration", () => {
       screen.getByPlaceholderText("Search files or apps"),
     ).toHaveFocus();
 
-    // Expand and collapse sidebar rail toggle
-    const expandBtn = screen.getByRole("button", {
-      name: "Expand navigation sidebar",
-    });
-    expect(expandBtn).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(expandBtn);
-    expect(
-      screen.getByRole("button", { name: "Collapse navigation sidebar" }),
-    ).toHaveAttribute("aria-expanded", "true");
-
-    // Open responsive SafetyPanel drawer and close with Escape
+    // Open slide-over SafetyPanel drawer and close with Escape
     const toggleBtn = screen.getByRole("button", { name: "Safety Panel" });
     fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute("aria-expanded", "true");

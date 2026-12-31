@@ -186,42 +186,6 @@ export function SettingsView() {
           <button
             type="button"
             className={`theme-choice-card${
-              state.settings.theme === "darkLiquidGlass"
-                ? " theme-choice-card--active"
-                : ""
-            }`}
-            aria-pressed={state.settings.theme === "darkLiquidGlass"}
-            onClick={() => void updateTheme("darkLiquidGlass")}
-          >
-            <div
-              className="theme-preview-swatch theme-preview-swatch--dark"
-              aria-hidden="true"
-            >
-              <span className="theme-preview-dot theme-preview-dot--dark" />
-              <span className="theme-preview-lines">
-                <span className="theme-preview-line theme-preview-line--dark-primary" />
-                <span className="theme-preview-line theme-preview-line--dark-muted" />
-              </span>
-            </div>
-            <span className="theme-choice-card__header">
-              <span className="theme-choice-card__title">
-                {t.settings.themeDarkTitle}
-              </span>
-              {state.settings.theme === "darkLiquidGlass" ? (
-                <span
-                  className="theme-choice-card__active-dot"
-                  aria-hidden="true"
-                />
-              ) : null}
-            </span>
-            <span className="theme-choice-card__desc">
-              {t.settings.themeDarkDesc}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`theme-choice-card${
               state.settings.theme === "cleanAiryLight"
                 ? " theme-choice-card--active"
                 : ""
@@ -252,6 +216,42 @@ export function SettingsView() {
             </span>
             <span className="theme-choice-card__desc">
               {t.settings.themeLightDesc}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`theme-choice-card${
+              state.settings.theme === "darkLiquidGlass"
+                ? " theme-choice-card--active"
+                : ""
+            }`}
+            aria-pressed={state.settings.theme === "darkLiquidGlass"}
+            onClick={() => void updateTheme("darkLiquidGlass")}
+          >
+            <div
+              className="theme-preview-swatch theme-preview-swatch--dark"
+              aria-hidden="true"
+            >
+              <span className="theme-preview-dot theme-preview-dot--dark" />
+              <span className="theme-preview-lines">
+                <span className="theme-preview-line theme-preview-line--dark-primary" />
+                <span className="theme-preview-line theme-preview-line--dark-muted" />
+              </span>
+            </div>
+            <span className="theme-choice-card__header">
+              <span className="theme-choice-card__title">
+                {t.settings.themeDarkTitle}
+              </span>
+              {state.settings.theme === "darkLiquidGlass" ? (
+                <span
+                  className="theme-choice-card__active-dot"
+                  aria-hidden="true"
+                />
+              ) : null}
+            </span>
+            <span className="theme-choice-card__desc">
+              {t.settings.themeDarkDesc}
             </span>
           </button>
         </div>

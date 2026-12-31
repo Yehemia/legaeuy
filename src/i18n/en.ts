@@ -303,13 +303,13 @@ export const en = {
     langIdDesc: "Gunakan Bahasa Indonesia di seluruh menu, panel keamanan, dan laporan.",
     themeHeading: "Appearance",
     themeSub:
-      "Pick a theme that is comfortable for your eyes. Both use solid matte surfaces that meet WCAG AA contrast.",
-    themeDarkTitle: "Mineral Studio Dark",
+      "Pick the surface that feels best for your workspace. Both themes meet WCAG AA contrast with action-only color.",
+    themeDarkTitle: "Warm Espresso Night",
     themeDarkDesc:
-      "Calm dark mineral canvas with Botanical Jade and Harbour Cobalt accents.",
-    themeLightTitle: "Warm Paper Light",
+      "Warm charcoal surfaces with clear sky-teal actions for low-light sessions.",
+    themeLightTitle: "Warm Daylight (Default)",
     themeLightDesc:
-      "Crisp warm paper canvas with dark ink for bright environments.",
+      "Sunlit linen ground, crisp white cards, and cobalt-teal actions.",
     thresholdsHeading: "Scan Thresholds",
     thresholdsSub: "Changes apply to your next scan session.",
     minLargeLabel: "Minimum Large File size (MB)",

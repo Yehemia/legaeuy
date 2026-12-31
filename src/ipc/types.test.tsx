@@ -17,7 +17,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 describe("Fase 0 IPC contract and app shell baseline", () => {
   it("matches default settings thresholds from TDD", () => {
-    expect(DEFAULT_USER_SETTINGS.theme).toBe("darkLiquidGlass");
+    expect(DEFAULT_USER_SETTINGS.theme).toBe("cleanAiryLight");
     expect(DEFAULT_USER_SETTINGS.language).toBe("en");
     expect(DEFAULT_USER_SETTINGS.minLargeFileBytes).toBe(104_857_600);
     expect(DEFAULT_USER_SETTINGS.minDuplicateBytes).toBe(65_536);

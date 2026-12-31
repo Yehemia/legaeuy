@@ -305,13 +305,13 @@ export const id: TranslationDict = {
       "Gunakan Bahasa Indonesia di seluruh menu, panel keamanan, dan laporan.",
     themeHeading: "Tema Tampilan",
     themeSub:
-      "Pilih tema yang paling nyaman dilihat. Kedua tema menggunakan bidang matte solid yang memenuhi standar kontras WCAG AA.",
-    themeDarkTitle: "Mineral Studio Dark",
+      "Pilih permukaan yang paling nyaman untuk ruang kerjamu. Kedua tema memenuhi standar kontras WCAG AA dengan warna aksen khusus tombol aksi.",
+    themeDarkTitle: "Warm Espresso Night",
     themeDarkDesc:
-      "Kanvas mineral gelap tenang dengan aksen Botanical Jade dan Harbour Cobalt.",
-    themeLightTitle: "Warm Paper Light",
+      "Permukaan arang hangat dengan aksen biru-teal cerah untuk ruangan redup.",
+    themeLightTitle: "Warm Daylight (Bawaan)",
     themeLightDesc:
-      "Kertas hangat bersih dengan tinta gelap tajam untuk ruangan terang.",
+      "Latar linen hangat, kartu putih bersih, dan aksen cobalt-teal khusus aksi.",
     thresholdsHeading: "Ambang Batas Pemindaian",
     thresholdsSub:
       "Perubahan ambang batas berlaku pada sesi pemindaian berikutnya.",

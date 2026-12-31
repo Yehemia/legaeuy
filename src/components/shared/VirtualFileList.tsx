@@ -152,7 +152,10 @@ export function VirtualFileList({
           type="button"
           className="finding-row__select-btn"
           aria-pressed={isFocused}
-          onClick={() => focusItem(item.id)}
+          onClick={() => {
+            focusItem(item.id);
+            setInspectorOpen(true);
+          }}
           onKeyDown={(event) => handleRowKeyDown(event, index, item)}
         >
           <span className="finding-row__name">

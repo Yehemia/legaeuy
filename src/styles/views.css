@@ -168,61 +168,15 @@
   transform: translateX(2px);
 }
 
-/* Drive ring cards */
-.drive-ring-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-4);
-}
-
-.drive-ring-card__body {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.drive-ring-graphic {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 60px;
-  height: 60px;
-  flex-shrink: 0;
-}
-
-.drive-ring-graphic__arc {
-  transition: stroke-dashoffset 280ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-.drive-ring-graphic__pct {
-  position: absolute;
-  font-size: var(--text-xs);
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.drive-ring-card__info {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.drive-ring-card__detail {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-}
-
 /* Unified Ledger View Layout (zero double scrollbar) */
 .ledger-view-layout {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  flex: 1 1 auto;
   height: 100%;
   min-height: 0;
-  max-width: 1240px;
+  width: 100%;
 }
 
 .ledger-control-bar {
@@ -433,14 +387,14 @@
   color: var(--text-muted);
 }
 
-/* Segmented Safety Filter Tabs in recessed well */
+/* Segmented Safety Filter Tabs in recessed warm pill well */
 .filter-tab-bar {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius-control);
-  background-color: var(--bg-well);
+  background-color: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
 }
 
@@ -448,9 +402,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: var(--target-min);
+  min-height: 40px;
   padding: 0 var(--space-3);
-  border-radius: 6px;
+  border-radius: var(--radius-badge);
   border: 1px solid transparent;
   background-color: transparent;
   color: var(--text-secondary);
@@ -467,24 +421,28 @@
 }
 
 .filter-tab-btn--active {
-  background-color: var(--bg-card);
-  border-color: var(--accent-border);
-  color: var(--accent-subtle-text);
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary-text);
 }
 
 .filter-tab-btn__count {
   padding: 1px 6px;
-  border-radius: var(--radius-badge);
-  background-color: var(--bg-card);
-  color: var(--text-muted);
+  border-radius: 6px;
+  background-color: var(--bg-well);
+  color: var(--text-secondary);
   font-size: 0.7rem;
   font-weight: 700;
   line-height: 1.35;
 }
 
 .filter-tab-btn--active .filter-tab-btn__count {
-  background-color: var(--accent-subtle);
-  color: var(--accent-subtle-text);
+  background-color: rgba(255, 255, 255, 0.22);
+  color: var(--accent-primary-text);
+}
+
+[data-theme="darkLiquidGlass"] .filter-tab-btn--active .filter-tab-btn__count {
+  background-color: rgba(7, 33, 48, 0.22);
 }
 
 /* Duplicate group cards (unified sheet without nested card borders) */
@@ -692,28 +650,28 @@
 }
 
 .theme-preview-swatch--dark {
-  background-color: #161b1a;
-  border-color: rgba(200, 206, 201, 0.22);
+  background-color: #171513;
+  border-color: rgba(245, 240, 232, 0.2);
 }
 
 .theme-preview-swatch--light {
-  background-color: #f8f6f1;
-  border-color: rgba(26, 31, 29, 0.18);
+  background-color: #f5efe6;
+  border-color: #d4c8b8;
 }
 
 .theme-preview-dot {
   width: 16px;
   height: 16px;
-  border-radius: 4px;
+  border-radius: 5px;
   flex-shrink: 0;
 }
 
 .theme-preview-dot--dark {
-  background-color: #2ac3a2;
+  background-color: #38bdf8;
 }
 
 .theme-preview-dot--light {
-  background-color: #0d7a68;
+  background-color: #0c7199;
 }
 
 .theme-preview-lines {
@@ -730,22 +688,22 @@
 
 .theme-preview-line--dark-primary {
   width: 68%;
-  background-color: #f3f2ec;
+  background-color: #f5f0e8;
 }
 
 .theme-preview-line--dark-muted {
   width: 44%;
-  background-color: #95a09b;
+  background-color: #a3998e;
 }
 
 .theme-preview-line--light-primary {
   width: 68%;
-  background-color: #1a1f1d;
+  background-color: #1e1b18;
 }
 
 .theme-preview-line--light-muted {
   width: 44%;
-  background-color: #525c58;
+  background-color: #5c544b;
 }
 
 .theme-choice-card__title {
@@ -774,7 +732,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-4);
-  background-color: rgba(8, 11, 10, 0.68);
+  background-color: rgba(24, 21, 18, 0.52);
 }
 
 @keyframes legaeuy-modal-enter {

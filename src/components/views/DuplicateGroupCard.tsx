@@ -12,6 +12,7 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
     state,
     selectedIdSet,
     focusItem,
+    setInspectorOpen,
     toggleSelectItem,
     isItemSelectable,
     setDuplicateKeptItem,
@@ -131,7 +132,10 @@ export function DuplicateGroupCard({ group }: DuplicateGroupCardProps) {
                 type="button"
                 className="finding-row__select-btn"
                 aria-pressed={isFocused}
-                onClick={() => focusItem(member.id)}
+                onClick={() => {
+                  focusItem(member.id);
+                  setInspectorOpen(true);
+                }}
               >
                 <span className="finding-row__name">{member.displayName}</span>
                 <span className="finding-row__path" title={member.path}>
